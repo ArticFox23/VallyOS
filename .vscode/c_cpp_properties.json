@@ -1,0 +1,16 @@
+{
+    "configurations": [
+        {
+            "name": "Vally UEFI",
+            "includePath": [
+                "${workspaceFolder}/**",
+                "C:/msys64/usr/include/efi",
+                "C:/msys64/usr/include/efi/x86_64"
+            ],
+            "compilerPath": "C:/msys64/ucrt64/bin/clang.exe",
+            "cStandard": "c17",
+            "intelliSenseMode": "windows-clang-x64"
+        }
+    ],
+    "version": 4
+}
