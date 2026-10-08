@@ -1,14 +1,7 @@
-Vally OS
-
-Versione:
-0.0.1 Seed
-
-Descrizione:
-Sistema operativo open source leggero,
-sicuro ed ecologico.
-
-Architettura iniziale:
-x86-64 UEFI
-
-Boot:
-Vally Boot Manager
+echo "# VallyOS" >> README.md
+git init
+git add README.md
+git commit -m "first commit"
+git branch -M main
+git remote add origin https://github.com/ArticFox23/VallyOS.git
+git push -u origin main
