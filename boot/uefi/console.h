@@ -37,8 +37,10 @@ typedef struct {
     void *reserved_to_load_image[5];
     efi_status (EFIAPI *load_image)(u8, void *, void *, void *, usize, void **);
     efi_status (EFIAPI *start_image)(void *, usize *, efi_char16 **);
+    void *exit_image;
+    void *unload_image;
     efi_status (EFIAPI *exit_boot_services)(void *, usize);
-    void *reserved_before_locate_protocol[12];
+    void *reserved_before_locate_protocol[10];
     efi_status (EFIAPI *locate_protocol)(efi_guid *, void *, void **);
 } efi_boot_services;
 typedef struct {
@@ -54,7 +56,8 @@ typedef struct {
 } efi_system_table;
 typedef char check_handle_protocol_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, handle_protocol) == 152) ? 1 : -1];
 typedef char check_load_image_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, load_image) == 200) ? 1 : -1];
-typedef char check_exit_boot_services_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, exit_boot_services) == 216) ? 1 : -1];
+typedef char check_exit_image_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, exit_image) == 216) ? 1 : -1];
+typedef char check_exit_boot_services_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, exit_boot_services) == 232) ? 1 : -1];
 typedef char check_locate_protocol_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, locate_protocol) == 320) ? 1 : -1];
 void console_apply_theme(efi_system_table *, const vally_theme *);
 void console_clear(efi_system_table *);
