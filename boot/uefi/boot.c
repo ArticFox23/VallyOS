@@ -18,7 +18,7 @@ static const efi_char16 *theme_names[] = { L"Midnight blue", L"Soft light", L"Wa
 static void draw_menu(efi_system_table *st, u32 theme, u32 selected) {
     console_apply_theme(st, &screen_themes[theme]);
     console_clear(st);
-    console_write(st, L"\r\n  V A L L Y O S\r\n  Boot manager 0.5.3\r\n\r\n");
+    console_write(st, L"\r\n  V A L L Y O S\r\n  Boot manager 0.5.4\r\n\r\n");
     console_write(st, selected == MENU_BOOT ? L"  > Start VallyOS\r\n" : L"    Start VallyOS\r\n");
     console_write(st, selected == MENU_THEME ? L"  > Appearance\r\n" : L"    Appearance\r\n");
     console_write(st, selected == MENU_INFO ? L"  > System information\r\n" : L"    System information\r\n");
@@ -40,6 +40,15 @@ static void draw_appearance(efi_system_table *st, u32 preview, u32 active) {
     console_write(st, L"\r\n  Up/Down: preview   Enter: save   Esc: cancel\r\n");
 }
 
+static void wait_for_key(efi_system_table *st) {
+    efi_input_key key;
+    for (;;) {
+        efi_status status = console_read_key(st, &key);
+        if (status != EFI_NOT_READY) return;
+        if (console_wait_for_key(st) != 0) return;
+    }
+}
+
 static void show_message(efi_system_table *st, u32 theme, efi_char16 *title, efi_char16 *message) {
     console_apply_theme(st, &screen_themes[theme]);
     console_clear(st);
@@ -48,12 +57,7 @@ static void show_message(efi_system_table *st, u32 theme, efi_char16 *title, efi
     console_write(st, L"\r\n\r\n  ");
     console_write(st, message);
     console_write(st, L"\r\n\r\n  Press any key to return to the menu.");
-    efi_input_key key;
-    for (;;) {
-        efi_status status = console_read_key(st, &key);
-        if (status != EFI_NOT_READY) break;
-        if (console_wait_for_key(st) != 0) break;
-    }
+    wait_for_key(st);
 }
 
 static efi_status appearance_screen(efi_system_table *st, u32 *theme) {
@@ -63,8 +67,8 @@ static efi_status appearance_screen(efi_system_table *st, u32 *theme) {
     for (;;) {
         efi_status status = console_read_key(st, &key);
         if (status == EFI_NOT_READY) {
-            efi_status wait_status = console_wait_for_key(st);
-            if (wait_status != 0) return wait_status;
+            status = console_wait_for_key(st);
+            if (status != 0) return status;
             continue;
         }
         if (status != 0) return status;
@@ -73,7 +77,8 @@ static efi_status appearance_screen(efi_system_table *st, u32 *theme) {
         else if (key.scan_code == EFI_SCAN_ESC) return 0;
         else if (key.unicode_char == EFI_KEY_ENTER) {
             *theme = preview;
-            theme_save(st, (u8)preview);
+            status = theme_save(st, (u8)preview);
+            if (status != 0) show_message(st, preview, L"Theme changed for this session", L"The firmware could not save the theme. It may reset after reboot.");
             return 0;
         }
         draw_appearance(st, preview, active);
@@ -90,8 +95,8 @@ efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
     for (;;) {
         efi_status status = console_read_key(system_table, &key);
         if (status == EFI_NOT_READY) {
-            efi_status wait_status = console_wait_for_key(system_table);
-            if (wait_status != 0) return wait_status;
+            status = console_wait_for_key(system_table);
+            if (status != 0) return status;
             continue;
         }
         if (status != 0) return status;
