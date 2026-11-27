@@ -23,7 +23,7 @@ static void show_welcome(efi_system_table *system_table, u32 theme_index) {
     console_write(system_table, L"  Current screen theme: ");
     console_write(system_table, (efi_char16 *)theme_names[theme_index]);
     console_write(system_table, L"\r\n\r\n");
-    console_write(system_table, L"  Press T to change this screen's theme.\r\n");
+    console_write(system_table, L"  This screen uses a theme selected by the screen itself.\r\n");
     console_write(system_table, L"  Kernel loading is not available yet.\r\n");
 }
 
