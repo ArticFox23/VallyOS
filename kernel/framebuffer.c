@@ -24,6 +24,33 @@ void framebuffer_fill_rect(const vally_boot_info *boot, vally_u32 x, vally_u32 y
             framebuffer_put_pixel(boot, x + col, y + row, color);
 }
 
+void framebuffer_draw_text(const vally_boot_info *boot, vally_u32 x, vally_u32 y,
+                            vally_u32 scale, const char *text, vally_u32 color) {
+    static const vally_u8 font[26][7] = {
+        {14,17,17,31,17,17,17}, {0}, {0}, {0},
+        {31,16,16,30,16,16,31}, {0}, {0}, {0}, {0}, {0},
+        {17,18,20,24,20,18,17}, {16,16,16,16,16,16,31},
+        {17,27,21,21,17,17,17}, {17,25,25,21,19,19,17},
+        {14,17,17,17,17,17,14}, {0},
+        {30,17,17,30,20,18,17}, {15,16,16,14,1,1,30}, {0}, {0},
+        {0}, {17,17,17,17,10,10,4}, {0}, {0},
+        {31,4,4,4,4,4,4}, {17,17,10,4,10,17,17}
+    };
+
+    if (!boot || !text || scale == 0) return;
+    for (vally_u32 i = 0; text[i]; ++i) {
+        char ch = text[i];
+        if (ch >= 'A' && ch <= 'Z') {
+            const vally_u8 *glyph = font[ch - 'A'];
+            for (vally_u32 row = 0; row < 7; ++row)
+                for (vally_u32 col = 0; col < 5; ++col)
+                    if (glyph[row] & (1u << (4 - col)))
+                        framebuffer_fill_rect(boot, x + i * 6 * scale + col * scale,
+                                              y + row * scale, scale, scale, color);
+        }
+    }
+}
+
 void framebuffer_draw_line(const vally_boot_info *boot, int x0, int y0, int x1, int y1, vally_u32 color) {
     int dx = x1 >= x0 ? x1 - x0 : x0 - x1;
     int sx = x0 < x1 ? 1 : -1;
