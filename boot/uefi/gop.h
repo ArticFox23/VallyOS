@@ -28,6 +28,8 @@ typedef struct {
     efi_gop_mode *mode;
 } efi_graphics_output_protocol;
 
+typedef char check_gop_framebuffer_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_gop_mode, framebuffer_base) == 24) ? 1 : -1];
+
 efi_status efi_locate_gop(efi_system_table *system_table, efi_graphics_output_protocol **gop);
 
 #endif
