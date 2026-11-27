@@ -16,6 +16,12 @@ static const vally_memory_map_info *memory_map;
 static vally_u64 descriptor_count;
 static vally_u64 descriptor_index;
 static vally_u64 page_index;
+static vally_u64 free_list;
+static vally_u64 available_pages;
+
+static const efi_memory_descriptor *get_descriptor(vally_u64 index) {
+    return (const efi_memory_descriptor *)(memory_map->buffer + index * memory_map->descriptor_size);
+}
 
 int memory_init(const vally_boot_info *boot_info) {
     if (!boot_info || boot_info->magic != VALLY_BOOT_INFO_MAGIC ||
@@ -30,24 +36,67 @@ int memory_init(const vally_boot_info *boot_info) {
     descriptor_count = map->size / map->descriptor_size;
     descriptor_index = 0;
     page_index = 0;
-    return descriptor_count != 0;
+    free_list = 0;
+    available_pages = 0;
+    for (vally_u64 i = 0; i < descriptor_count; ++i) {
+        const efi_memory_descriptor *descriptor = get_descriptor(i);
+        if (descriptor->type == EFI_CONVENTIONAL_MEMORY)
+            available_pages += descriptor->number_of_pages;
+    }
+    return available_pages != 0;
 }
 
 vally_u64 memory_alloc_page(void) {
-    if (!memory_map) return 0;
+    if (!memory_map || available_pages == 0) return 0;
+
+    if (free_list) {
+        vally_u64 address = free_list;
+        free_list = *(volatile vally_u64 *)(vally_u64)address;
+        --available_pages;
+        return address;
+    }
 
     while (descriptor_index < descriptor_count) {
-        const efi_memory_descriptor *descriptor =
-            (const efi_memory_descriptor *)(memory_map->buffer + descriptor_index * memory_map->descriptor_size);
-
+        const efi_memory_descriptor *descriptor = get_descriptor(descriptor_index);
         if (descriptor->type == EFI_CONVENTIONAL_MEMORY && page_index < descriptor->number_of_pages) {
             vally_u64 address = descriptor->physical_start + page_index * PAGE_SIZE;
             ++page_index;
-            if (address != 0) return address;
+            if (address) {
+                --available_pages;
+                return address;
+            }
             continue;
         }
         ++descriptor_index;
         page_index = 0;
     }
     return 0;
+}
+
+int memory_free_page(vally_u64 address) {
+    if (!memory_map || address == 0 || address % PAGE_SIZE != 0) return 0;
+
+    int belongs_to_ram = 0;
+    for (vally_u64 i = 0; i < descriptor_count; ++i) {
+        const efi_memory_descriptor *descriptor = get_descriptor(i);
+        if (descriptor->type != EFI_CONVENTIONAL_MEMORY || address < descriptor->physical_start) continue;
+        vally_u64 page = (address - descriptor->physical_start) / PAGE_SIZE;
+        if (page < descriptor->number_of_pages) {
+            belongs_to_ram = 1;
+            break;
+        }
+    }
+    if (!belongs_to_ram) return 0;
+
+    for (vally_u64 node = free_list; node; node = *(volatile vally_u64 *)(vally_u64)node)
+        if (node == address) return 0;
+
+    *(volatile vally_u64 *)(vally_u64)address = free_list;
+    free_list = address;
+    ++available_pages;
+    return 1;
+}
+
+vally_u64 memory_available_pages(void) {
+    return available_pages;
 }
