@@ -24,28 +24,12 @@ static const vally_graphics_theme kernel_theme = {
 };
 
 static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *theme, int memory_ready) {
-    static const vally_u8 glyphs[6][7] = {
-        {17,17,17,17,10,10,4}, {14,17,17,31,17,17,17},
-        {16,16,16,16,16,16,31}, {17,17,17,10,10,4,4},
-        {14,17,17,17,17,17,14}, {15,16,16,14,1,1,30}
-    };
-    static const vally_u8 word[7] = {0,1,2,2,3,4,5};
-    const vally_framebuffer_info *fb = &boot->framebuffer;
-    vally_u32 scale = (fb->width - 40) / 69;
-    vally_u32 height_scale = (fb->height - 24) / 18;
-    if (scale > height_scale) scale = height_scale;
-    if (scale > 8) scale = 8;
+    vally_u32 text_x = x0 + icon_size + 4 * scale + 2 * scale;
+    vally_u32 text_y = y0 + (icon_size - 7 * scale) / 2;
+    framebuffer_clear(boot, theme->background);
 
-    vally_u32 icon_size = 18 * scale;
-    vally_u32 glyph_width = 5 * scale, gap = 2 * scale;
-    vally_u32 word_width = 7 * glyph_width + 6 * gap;
-    vally_u32 total_width = icon_size + 4 * scale + word_width;
-    vally_u32 x0 = (fb->width - total_width) / 2;
-    vally_u32 y0 = (fb->height - icon_size) / 2;
     int center_x = (int)(x0 + 9 * scale);
     int center_y = (int)(y0 + 9 * scale);
-
-    framebuffer_clear(boot, theme->background);
     framebuffer_draw_circle(boot, center_x, center_y, (int)(9 * scale), theme->accent);
     framebuffer_draw_circle(boot, center_x, center_y, (int)(9 * scale - 2), theme->accent);
     framebuffer_fill_circle(boot, center_x, center_y - (int)(2 * scale),
@@ -66,17 +50,12 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
     framebuffer_draw_line(boot, center_x + (int)(6 * scale), center_y - (int)(1 * scale),
                           center_x + (int)(8 * scale), center_y + (int)(4 * scale), theme->mountain);
 
-    vally_u32 text_x = x0 + icon_size + 4 * scale;
-    vally_u32 text_y = y0 + (icon_size - 7 * scale) / 2;
-    for (vally_u32 i = 0; i < 7; ++i) {
-        const vally_u8 *glyph = glyphs[word[i]];
-        for (vally_u32 row = 0; row < 7; ++row)
-            for (vally_u32 col = 0; col < 5; ++col)
-                if (glyph[row] & (1u << (4 - col)))
-                    framebuffer_fill_rect(boot,
-                        text_x + i * (glyph_width + gap) + col * scale,
-                        text_y + row * scale, scale - 1, scale - 1, theme->foreground);
-    }
+    framebuffer_draw_text(boot, text_x, text_y, scale, "VALLYOS", theme->foreground);
+    vally_u32 small_text_scale = 1;
+    vally_u32 status_width = 12 * 6 * small_text_scale;
+    framebuffer_draw_text(boot, (fb->width - status_width) / 2,
+                          y0 + icon_size + 16, small_text_scale,
+                          "KERNEL READY", theme->foreground);
 
     framebuffer_fill_rect(boot, x0, y0 + icon_size + 8,
                           total_width, 3, memory_ready ? theme->accent : theme->error);
