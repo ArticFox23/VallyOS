@@ -4,6 +4,7 @@
 #define GOP_PIXEL_RGB 1
 
 void framebuffer_put_pixel(const vally_boot_info *boot, vally_u32 x, vally_u32 y, vally_u32 color) {
+    if (!boot || !boot->framebuffer.base_address) return;
     const vally_framebuffer_info *fb = &boot->framebuffer;
     if (x >= fb->width || y >= fb->height ||
         (vally_u64)y * fb->pixels_per_scanline + x >= fb->buffer_size / 4) return;
@@ -15,12 +16,16 @@ void framebuffer_put_pixel(const vally_boot_info *boot, vally_u32 x, vally_u32 y
 
 void framebuffer_fill_rect(const vally_boot_info *boot, vally_u32 x, vally_u32 y,
                            vally_u32 width, vally_u32 height, vally_u32 color) {
+    if (!boot || x >= boot->framebuffer.width || y >= boot->framebuffer.height) return;
+    if (width > boot->framebuffer.width - x) width = boot->framebuffer.width - x;
+    if (height > boot->framebuffer.height - y) height = boot->framebuffer.height - y;
     for (vally_u32 row = 0; row < height; ++row)
         for (vally_u32 col = 0; col < width; ++col)
             framebuffer_put_pixel(boot, x + col, y + row, color);
 }
 
 void framebuffer_clear(const vally_boot_info *boot, vally_u32 color) {
+    if (!boot || !boot->framebuffer.base_address) return;
     for (vally_u32 y = 0; y < boot->framebuffer.height; ++y)
         for (vally_u32 x = 0; x < boot->framebuffer.width; ++x)
             framebuffer_put_pixel(boot, x, y, color);
