@@ -1,4 +1,5 @@
 #include "boot_info.h"
+#include "memory.h"
 
 #define GOP_PIXEL_BGR 0
 #define GOP_PIXEL_RGB 1
@@ -24,7 +25,7 @@ static void fill_rect(const vally_boot_info *boot, vally_u32 x, vally_u32 y,
             put_pixel(boot, x + col, y + row, color);
 }
 
-static void draw_logo(const vally_boot_info *boot) {
+static void draw_logo(const vally_boot_info *boot, int memory_ready) {
     static const vally_u8 glyphs[6][7] = {
         {17,17,17,17,10,10,4}, {14,17,17,31,17,17,17},
         {16,16,16,16,16,16,31}, {17,17,17,10,10,4,4},
@@ -40,7 +41,7 @@ static void draw_logo(const vally_boot_info *boot) {
     for (vally_u32 y = 0; y < fb->height; ++y)
         for (vally_u32 x = 0; x < fb->width; ++x)
             put_pixel(boot, x, y, 0x00102038);
-    fill_rect(boot, x0 - 24, y0 + 7 * scale + 20, total_width + 48, 4, 0x0030c8d8);
+    fill_rect(boot, x0 - 24, y0 + 7 * scale + 20, total_width + 48, 4, memory_ready ? 0x0030c8d8 : 0x00e05050);
 
     for (vally_u32 i = 0; i < 7; ++i) {
         const vally_u8 *glyph = glyphs[word[i]];
@@ -59,8 +60,9 @@ void kernel_main(const vally_boot_info *boot_info) {
         (boot_info->framebuffer.pixel_format != GOP_PIXEL_BGR &&
          boot_info->framebuffer.pixel_format != GOP_PIXEL_RGB) ||
         boot_info->framebuffer.pixels_per_scanline < boot_info->framebuffer.width ||
-        boot_info->framebuffer.width == 0 || boot_info->framebuffer.height == 0) halt_cpu();
+        boot_info->framebuffer.width < 420 || boot_info->framebuffer.height < 100) halt_cpu();
 
-    draw_logo(boot_info);
+    int memory_ready = memory_init(boot_info) && memory_alloc_page() != 0;
+    draw_logo(boot_info, memory_ready);
     halt_cpu();
 }
