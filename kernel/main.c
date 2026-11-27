@@ -62,7 +62,11 @@ void kernel_main(const vally_boot_info *boot_info) {
         boot_info->framebuffer.pixels_per_scanline < boot_info->framebuffer.width ||
         boot_info->framebuffer.width < 420 || boot_info->framebuffer.height < 100) halt_cpu();
 
-    int memory_ready = memory_init(boot_info) && memory_alloc_page() != 0;
+    int memory_ready = 0;
+    if (memory_init(boot_info)) {
+        vally_u64 page = memory_alloc_page();
+        memory_ready = page != 0 && memory_free_page(page) && memory_alloc_page() == page;
+    }
     draw_logo(boot_info, memory_ready);
     halt_cpu();
 }
