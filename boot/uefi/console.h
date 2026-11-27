@@ -32,9 +32,15 @@ typedef struct {
 
 typedef struct {
     u8 header[24];
-    void *reserved_before_wait[9];
+    void *reserved_before_memory_map[4];
+    efi_status (EFIAPI *get_memory_map)(usize *, void *, usize *, usize *, u32 *);
+    efi_status (EFIAPI *allocate_pool)(u32, usize, void **);
+    void *free_pool;
+    void *reserved_to_wait[2];
     efi_status (EFIAPI *wait_for_event)(usize, void **, usize *);
-    void *reserved_before_locate_protocol[27];
+    void *reserved_to_exit[14];
+    efi_status (EFIAPI *exit_boot_services)(void *, usize);
+    void *reserved_before_locate_protocol[12];
     efi_status (EFIAPI *locate_protocol)(efi_guid *, void *, void **);
 } efi_boot_services;
 
@@ -50,9 +56,11 @@ typedef struct {
     efi_boot_services *boot_services;
 } efi_system_table;
 
-typedef char efi_system_table_runtime_offset_must_be_88[(sizeof(void *) == 8 && __builtin_offsetof(efi_system_table, runtime_services) == 88) ? 1 : -1];
-typedef char efi_boot_wait_offset_must_be_96[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, wait_for_event) == 96) ? 1 : -1];
-typedef char efi_boot_locate_offset_must_be_320[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, locate_protocol) == 320) ? 1 : -1];
+typedef char efi_system_table_runtime_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_system_table, runtime_services) == 88) ? 1 : -1];
+typedef char efi_boot_get_map_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, get_memory_map) == 56) ? 1 : -1];
+typedef char efi_boot_wait_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, wait_for_event) == 96) ? 1 : -1];
+typedef char efi_boot_exit_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, exit_boot_services) == 216) ? 1 : -1];
+typedef char efi_boot_locate_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, locate_protocol) == 320) ? 1 : -1];
 
 void console_apply_theme(efi_system_table *system_table, const vally_theme *theme);
 void console_clear(efi_system_table *system_table);
