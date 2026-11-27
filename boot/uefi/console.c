@@ -28,3 +28,12 @@ void console_write(efi_system_table *system_table, efi_char16 *text) {
 
     system_table->con_out->output_string(system_table->con_out, text);
 }
+
+efi_status console_read_key(efi_system_table *system_table, efi_input_key *key) {
+    if (system_table == 0 || system_table->con_in == 0 || key == 0 ||
+        system_table->con_in->read_key_stroke == 0) {
+        return 1;
+    }
+
+    return system_table->con_in->read_key_stroke(system_table->con_in, key);
+}
