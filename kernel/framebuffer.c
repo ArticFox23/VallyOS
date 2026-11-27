@@ -27,8 +27,8 @@ void framebuffer_fill_rect(const vally_boot_info *boot, vally_u32 x, vally_u32 y
 void framebuffer_draw_text(const vally_boot_info *boot, vally_u32 x, vally_u32 y,
                             vally_u32 scale, const char *text, vally_u32 color) {
     static const vally_u8 font[26][7] = {
-        {14,17,17,31,17,17,17}, {0}, {14,17,16,16,16,17,14}, {0},
-        {31,16,16,30,16,16,31}, {0}, {0}, {0}, {0}, {0},
+        {14,17,17,31,17,17,17}, {0}, {14,17,16,16,16,17,14}, {30,17,17,17,17,17,30},
+        {31,16,16,30,16,16,31}, {0}, {0}, {0}, {14,4,4,4,4,4,14}, {0},
         {17,18,20,24,20,18,17}, {16,16,16,16,16,16,31},
         {17,27,21,21,17,17,17}, {17,25,25,21,19,19,17},
         {14,17,17,17,17,17,14}, {30,17,17,30,16,16,16},
@@ -113,6 +113,7 @@ void kernel_panic(const vally_boot_info *boot) {
             framebuffer_fill_rect(boot, center_x - i, center_y + i, 3, 3, 0x00ffffff);
             framebuffer_fill_rect(boot, center_x + i, center_y + i, 3, 3, 0x00ffffff);
         }
+        framebuffer_draw_text(boot, center_x - 36, center_y + size / 8 + 12, 2, "KERNEL PANIC", 0x00ffffff);
     }
     for (;;) __asm__ volatile ("hlt");
 }
