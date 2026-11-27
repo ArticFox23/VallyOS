@@ -24,6 +24,50 @@ void framebuffer_fill_rect(const vally_boot_info *boot, vally_u32 x, vally_u32 y
             framebuffer_put_pixel(boot, x + col, y + row, color);
 }
 
+void framebuffer_draw_line(const vally_boot_info *boot, int x0, int y0, int x1, int y1, vally_u32 color) {
+    int dx = x1 >= x0 ? x1 - x0 : x0 - x1;
+    int sx = x0 < x1 ? 1 : -1;
+    int dy_abs = y1 >= y0 ? y1 - y0 : y0 - y1;
+    int dy = -dy_abs;
+    int sy = y0 < y1 ? 1 : -1;
+    int error = dx + dy;
+
+    for (;;) {
+        if (x0 >= 0 && y0 >= 0)
+            framebuffer_put_pixel(boot, (vally_u32)x0, (vally_u32)y0, color);
+        if (x0 == x1 && y0 == y1) break;
+        int twice_error = 2 * error;
+        if (twice_error >= dy) { error += dy; x0 += sx; }
+        if (twice_error <= dx) { error += dx; y0 += sy; }
+    }
+}
+
+void framebuffer_draw_circle(const vally_boot_info *boot, int center_x, int center_y, int radius, vally_u32 color) {
+    if (!boot || radius < 0) return;
+    int x = radius, y = 0, error = 1 - radius;
+    while (x >= y) {
+        framebuffer_put_pixel(boot, (vally_u32)(center_x + x), (vally_u32)(center_y + y), color);
+        framebuffer_put_pixel(boot, (vally_u32)(center_x + y), (vally_u32)(center_y + x), color);
+        framebuffer_put_pixel(boot, (vally_u32)(center_x - y), (vally_u32)(center_y + x), color);
+        framebuffer_put_pixel(boot, (vally_u32)(center_x - x), (vally_u32)(center_y + y), color);
+        framebuffer_put_pixel(boot, (vally_u32)(center_x - x), (vally_u32)(center_y - y), color);
+        framebuffer_put_pixel(boot, (vally_u32)(center_x - y), (vally_u32)(center_y - x), color);
+        framebuffer_put_pixel(boot, (vally_u32)(center_x + y), (vally_u32)(center_y - x), color);
+        framebuffer_put_pixel(boot, (vally_u32)(center_x + x), (vally_u32)(center_y - y), color);
+        ++y;
+        if (error < 0) error += 2 * y + 1;
+        else { --x; error += 2 * (y - x) + 1; }
+    }
+}
+
+void framebuffer_fill_circle(const vally_boot_info *boot, int center_x, int center_y, int radius, vally_u32 color) {
+    if (!boot || radius < 0) return;
+    for (int y = -radius; y <= radius; ++y)
+        for (int x = -radius; x <= radius; ++x)
+            if (x * x + y * y <= radius * radius)
+                framebuffer_put_pixel(boot, (vally_u32)(center_x + x), (vally_u32)(center_y + y), color);
+}
+
 void framebuffer_clear(const vally_boot_info *boot, vally_u32 color) {
     if (!boot || !boot->framebuffer.base_address) return;
     for (vally_u32 y = 0; y < boot->framebuffer.height; ++y)
