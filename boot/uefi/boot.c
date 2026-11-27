@@ -49,7 +49,8 @@ static void show_message(efi_system_table *st, u32 theme, efi_char16 *title, efi
     console_write(st, message);
     console_write(st, L"\r\n\r\n  Press any key to return to the menu.");
     efi_input_key key;
-    for (;;) {\n        efi_status status = console_read_key(st, &key);\n        if (status != EFI_NOT_READY) break;\n        if (console_wait_for_key(st) != 0) break;\n    }
+    for (;;) {
+        efi_status status = console_read_key(st, &key);\n        if (status != EFI_NOT_READY) break;\n        if (console_wait_for_key(st) != 0) break;\n    }
 }
 
 static efi_status appearance_screen(efi_system_table *st, u32 *theme) {
@@ -58,7 +59,8 @@ static efi_status appearance_screen(efi_system_table *st, u32 *theme) {
     draw_appearance(st, preview, active);
     for (;;) {
         efi_status status = console_read_key(st, &key);
-        if (status == EFI_NOT_READY) {\n            efi_status wait_status = console_wait_for_key(st);\n            if (wait_status != 0) return wait_status;\n            continue;\n        }
+        if (status == EFI_NOT_READY) {
+            efi_status wait_status = console_wait_for_key(st);\n            if (wait_status != 0) return wait_status;\n            continue;\n        }
         if (status != 0) return status;
         if (key.scan_code == EFI_SCAN_UP) preview = (preview + THEME_COUNT - 1) % THEME_COUNT;
         else if (key.scan_code == EFI_SCAN_DOWN) preview = (preview + 1) % THEME_COUNT;
