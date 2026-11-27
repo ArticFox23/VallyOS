@@ -2,6 +2,7 @@
 #include "../boot/uefi/gop.h"
 
 #define EFI_BUFFER_TOO_SMALL 0x8000000000000005ULL
+#define EFI_INVALID_PARAMETER 0x8000000000000002ULL
 #define EFI_MEMORY_TYPE_LOADER_DATA 2
 #define GOP_PIXEL_BGR 0
 #define GOP_PIXEL_RGB 1
@@ -34,6 +35,7 @@ static efi_status prepare_handoff(efi_system_table *st, void *image, vally_boot_
         info->memory_map.descriptor_version = descriptor_version;
         status = bs->exit_boot_services(image, key);
         if (status == 0) return 0;
+        if (status != EFI_INVALID_PARAMETER) halt_cpu();
     }
     halt_cpu();
 }
