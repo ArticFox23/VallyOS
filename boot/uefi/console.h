@@ -37,8 +37,8 @@ typedef struct {
     void *reserved_to_load_image[5];
     efi_status (EFIAPI *load_image)(u8, void *, void *, void *, usize, void **);
     efi_status (EFIAPI *start_image)(void *, usize *, efi_char16 **);
-    void *exit_image;
-    void *unload_image;
+    efi_status (EFIAPI *exit_image)(void *, efi_status, usize, efi_char16 *);
+    efi_status (EFIAPI *unload_image)(void *);
     efi_status (EFIAPI *exit_boot_services)(void *, usize);
     void *reserved_before_locate_protocol[10];
     efi_status (EFIAPI *locate_protocol)(efi_guid *, void *, void **);
