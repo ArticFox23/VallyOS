@@ -24,12 +24,23 @@ static const vally_graphics_theme kernel_theme = {
 };
 
 static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *theme, int memory_ready) {
-    vally_u32 text_x = x0 + icon_size + 4 * scale + 2 * scale;
-    vally_u32 text_y = y0 + (icon_size - 7 * scale) / 2;
-    framebuffer_clear(boot, theme->background);
+    const vally_framebuffer_info *fb = &boot->framebuffer;
+    vally_u32 scale = (fb->width - 40) / 69;
+    vally_u32 height_scale = (fb->height - 40) / 18;
+    if (scale > height_scale) scale = height_scale;
+    if (scale > 8) scale = 8;
 
+    vally_u32 icon_size = 18 * scale;
+    vally_u32 word_width = 47 * scale;
+    vally_u32 total_width = icon_size + 4 * scale + word_width;
+    vally_u32 x0 = (fb->width - total_width) / 2;
+    vally_u32 y0 = (fb->height - icon_size) / 2;
     int center_x = (int)(x0 + 9 * scale);
     int center_y = (int)(y0 + 9 * scale);
+    vally_u32 text_x = x0 + icon_size + 6 * scale;
+    vally_u32 text_y = y0 + (icon_size - 7 * scale) / 2;
+
+    framebuffer_clear(boot, theme->background);
     framebuffer_draw_circle(boot, center_x, center_y, (int)(9 * scale), theme->accent);
     framebuffer_draw_circle(boot, center_x, center_y, (int)(9 * scale - 2), theme->accent);
     framebuffer_fill_circle(boot, center_x, center_y - (int)(2 * scale),
@@ -51,14 +62,10 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
                           center_x + (int)(8 * scale), center_y + (int)(4 * scale), theme->mountain);
 
     framebuffer_draw_text(boot, text_x, text_y, scale, "VALLYOS", theme->foreground);
-    vally_u32 small_text_scale = 1;
-    vally_u32 status_width = 12 * 6 * small_text_scale;
-    framebuffer_draw_text(boot, (fb->width - status_width) / 2,
-                          y0 + icon_size + 16, small_text_scale,
-                          "KERNEL READY", theme->foreground);
-
     framebuffer_fill_rect(boot, x0, y0 + icon_size + 8,
                           total_width, 3, memory_ready ? theme->accent : theme->error);
+    framebuffer_draw_text(boot, (fb->width - 72) / 2, y0 + icon_size + 16,
+                          1, "KERNEL READY", theme->foreground);
 }
 
 static int check_page_allocator(void) {
