@@ -1,10 +1,14 @@
 #include "console.h"
+#include "gop.h"
+#include "../../kernel/boot_info.h"
 
 #define EFI_SCAN_UP 1
 #define EFI_SCAN_DOWN 2
 #define EFI_SCAN_ESC 23
 #define EFI_KEY_ENTER 13
 #define EFI_NOT_READY 0x8000000000000006ULL
+#define GOP_PIXEL_BGR 0
+#define GOP_PIXEL_RGB 1
 
 typedef enum { MENU_BOOT, MENU_THEME, MENU_INFO, MENU_COUNT } menu_item;
 static const vally_theme screen_themes[] = {
@@ -18,7 +22,7 @@ static const efi_char16 *theme_names[] = { L"Midnight blue", L"Soft light", L"Wa
 static void draw_menu(efi_system_table *st, u32 theme, u32 selected) {
     console_apply_theme(st, &screen_themes[theme]);
     console_clear(st);
-    console_write(st, L"\r\n  V A L L Y O S\r\n  Boot manager 0.5.4\r\n\r\n");
+    console_write(st, L"\r\n  V A L L Y O S\r\n  Boot manager 0.6.0\r\n\r\n");
     console_write(st, selected == MENU_BOOT ? L"  > Start VallyOS\r\n" : L"    Start VallyOS\r\n");
     console_write(st, selected == MENU_THEME ? L"  > Appearance\r\n" : L"    Appearance\r\n");
     console_write(st, selected == MENU_INFO ? L"  > System information\r\n" : L"    System information\r\n");
@@ -85,6 +89,34 @@ static efi_status appearance_screen(efi_system_table *st, u32 *theme) {
     }
 }
 
+static void start_kernel(efi_system_table *st) {
+    efi_graphics_output_protocol *gop = 0;
+    if (efi_locate_gop(st, &gop) != 0 || !gop || !gop->mode || !gop->mode->info) {
+        show_message(st, 0, L"Graphics unavailable", L"VallyOS needs a UEFI graphics mode to start the kernel.");
+        return;
+    }
+    if (gop->mode->info->pixel_format != GOP_PIXEL_BGR &&
+        gop->mode->info->pixel_format != GOP_PIXEL_RGB) {
+        show_message(st, 0, L"Unsupported pixel format", L"This kernel preview supports standard RGB and BGR framebuffer modes.");
+        return;
+    }
+
+    vally_boot_info boot_info = {
+        .magic = VALLY_BOOT_INFO_MAGIC,
+        .version = VALLY_BOOT_INFO_VERSION,
+        .structure_size = sizeof(vally_boot_info),
+        .framebuffer = {
+            .base_address = gop->mode->framebuffer_base,
+            .buffer_size = gop->mode->framebuffer_size,
+            .width = gop->mode->info->horizontal_resolution,
+            .height = gop->mode->info->vertical_resolution,
+            .pixels_per_scanline = gop->mode->info->pixels_per_scanline,
+            .pixel_format = gop->mode->info->pixel_format
+        }
+    };
+    kernel_main(&boot_info);
+}
+
 efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
     (void)image_handle;
     u32 theme = 0, selected = MENU_BOOT;
@@ -104,11 +136,11 @@ efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
         else if (key.scan_code == EFI_SCAN_DOWN) selected = (selected + 1) % MENU_COUNT;
         else if (key.scan_code == EFI_SCAN_ESC) return 0;
         else if (key.unicode_char == EFI_KEY_ENTER) {
-            if (selected == MENU_BOOT) show_message(system_table, theme, L"VallyOS is not ready", L"The kernel has not been implemented yet.");
+            if (selected == MENU_BOOT) start_kernel(system_table);
             else if (selected == MENU_THEME) {
                 status = appearance_screen(system_table, &theme);
                 if (status != 0) return status;
-            } else show_message(system_table, theme, L"System information", L"Architecture: x86-64 UEFI. Kernel: not loaded.");
+            } else show_message(system_table, theme, L"System information", L"Architecture: x86-64 UEFI. Kernel preview: linked into boot manager.");
         }
         draw_menu(system_table, theme, selected);
     }
