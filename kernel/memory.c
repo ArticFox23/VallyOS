@@ -59,24 +59,25 @@ vally_u64 memory_alloc_pages(vally_u64 count) {
 
     while (descriptor_index < descriptor_count) {
         const efi_memory_descriptor *descriptor = get_descriptor(descriptor_index);
-        if (descriptor->type == EFI_CONVENTIONAL_MEMORY &&
-            page_index <= descriptor->number_of_pages) {
-            vally_u64 remaining = descriptor->number_of_pages - page_index;
-            if (count <= remaining) {
-                vally_u64 address = descriptor->physical_start + page_index * PAGE_SIZE;
-                if (address == 0) {
-                    ++page_index;
-                    --available_pages;
-                    continue;
-                }
-                page_index += count;
-                available_pages -= count;
-                return address;
-            }
-            available_pages -= remaining;
+        if (descriptor->type != EFI_CONVENTIONAL_MEMORY) {
+            ++descriptor_index;
+            page_index = 0;
+            continue;
         }
-        ++descriptor_index;
-        page_index = 0;
+
+        if (page_index > descriptor->number_of_pages) return 0;
+        vally_u64 remaining = descriptor->number_of_pages - page_index;
+        if (count > remaining) return 0;
+
+        vally_u64 address = descriptor->physical_start + page_index * PAGE_SIZE;
+        if (address == 0) {
+            ++page_index;
+            --available_pages;
+            continue;
+        }
+        page_index += count;
+        available_pages -= count;
+        return address;
     }
     return 0;
 }
@@ -118,8 +119,11 @@ int memory_free_pages(vally_u64 address, vally_u64 count) {
         const efi_memory_descriptor *descriptor = get_descriptor(i);
         if (descriptor->type != EFI_CONVENTIONAL_MEMORY || address < descriptor->physical_start) continue;
         vally_u64 first_page = (address - descriptor->physical_start) / PAGE_SIZE;
-        if (first_page <= descriptor->number_of_pages &&
-            count <= descriptor->number_of_pages - first_page) {
+        vally_u64 allocated_pages = i < descriptor_index
+            ? descriptor->number_of_pages
+            : (i == descriptor_index ? page_index : 0);
+        if (first_page <= allocated_pages &&
+            count <= allocated_pages - first_page) {
             in_one_region = 1;
             break;
         }
