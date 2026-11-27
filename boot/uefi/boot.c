@@ -1,16 +1,11 @@
 #include "console.h"
-#include "gop.h"
-#include "../../kernel/boot_info.h"
+#include "loader.h"
 
 #define EFI_SCAN_UP 1
 #define EFI_SCAN_DOWN 2
 #define EFI_SCAN_ESC 23
 #define EFI_KEY_ENTER 13
 #define EFI_NOT_READY 0x8000000000000006ULL
-#define GOP_PIXEL_BGR 0
-#define GOP_PIXEL_RGB 1
-#define EFI_BUFFER_TOO_SMALL 0x8000000000000005ULL
-#define EFI_MEMORY_TYPE_LOADER_DATA 2
 
 typedef enum { MENU_BOOT, MENU_THEME, MENU_INFO, MENU_COUNT } menu_item;
 static const vally_theme screen_themes[] = {
@@ -24,7 +19,7 @@ static const efi_char16 *theme_names[] = { L"Midnight blue", L"Soft light", L"Wa
 static void draw_menu(efi_system_table *st, u32 theme, u32 selected) {
     console_apply_theme(st, &screen_themes[theme]);
     console_clear(st);
-    console_write(st, L"\r\n  V A L L Y O S\r\n  Boot manager 0.6.0\r\n\r\n");
+    console_write(st, L"\r\n  V A L L Y O S\r\n  Boot manager 0.7.0\r\n\r\n");
     console_write(st, selected == MENU_BOOT ? L"  > Start VallyOS\r\n" : L"    Start VallyOS\r\n");
     console_write(st, selected == MENU_THEME ? L"  > Appearance\r\n" : L"    Appearance\r\n");
     console_write(st, selected == MENU_INFO ? L"  > System information\r\n" : L"    System information\r\n");
@@ -91,67 +86,10 @@ static efi_status appearance_screen(efi_system_table *st, u32 *theme) {
     }
 }
 
-static efi_status exit_boot_services(efi_system_table *st, void *image_handle, vally_boot_info *boot_info) {
-    if (!st->boot_services || !st->boot_services->get_memory_map ||
-        !st->boot_services->allocate_pool || !st->boot_services->exit_boot_services) return 1;
-
-    usize map_size = 0, map_key = 0, descriptor_size = 0;
-    u32 descriptor_version = 0;
-    efi_status status = st->boot_services->get_memory_map(
-        &map_size, 0, &map_key, &descriptor_size, &descriptor_version);
-    if (status != EFI_BUFFER_TOO_SMALL || descriptor_size == 0) return status;
-
-    map_size += descriptor_size * 2;
-    void *map = 0;
-    status = st->boot_services->allocate_pool(EFI_MEMORY_TYPE_LOADER_DATA, map_size, &map);
-    if (status != 0 || !map) return status ? status : 1;
-
-    for (u32 attempt = 0; attempt < 3; ++attempt) {
-        usize actual_size = map_size;
-        status = st->boot_services->get_memory_map(
-            &actual_size, map, &map_key, &descriptor_size, &descriptor_version);
-        if (status != 0) return status;
-        boot_info->memory_map.buffer = (vally_u64)map;
-        boot_info->memory_map.size = actual_size;
-        boot_info->memory_map.descriptor_size = descriptor_size;
-        boot_info->memory_map.descriptor_version = descriptor_version;
-        status = st->boot_services->exit_boot_services(image_handle, map_key);
-        if (status == 0) return 0;
-    }
-    for (;;) __asm__ volatile ("hlt");
-}
-
 static void start_kernel(efi_system_table *st, void *image_handle) {
-    efi_graphics_output_protocol *gop = 0;
-    if (efi_locate_gop(st, &gop) != 0 || !gop || !gop->mode || !gop->mode->info) {
-        show_message(st, 0, L"Graphics unavailable", L"VallyOS needs a UEFI graphics mode to start the kernel.");
-        return;
-    }
-    if (gop->mode->info->pixel_format != GOP_PIXEL_BGR &&
-        gop->mode->info->pixel_format != GOP_PIXEL_RGB) {
-        show_message(st, 0, L"Unsupported pixel format", L"This kernel preview supports standard RGB and BGR framebuffer modes.");
-        return;
-    }
-
-    vally_boot_info boot_info = {
-        .magic = VALLY_BOOT_INFO_MAGIC,
-        .version = VALLY_BOOT_INFO_VERSION,
-        .structure_size = sizeof(vally_boot_info),
-        .framebuffer = {
-            .base_address = gop->mode->framebuffer_base,
-            .buffer_size = gop->mode->framebuffer_size,
-            .width = gop->mode->info->horizontal_resolution,
-            .height = gop->mode->info->vertical_resolution,
-            .pixels_per_scanline = gop->mode->info->pixels_per_scanline,
-            .pixel_format = gop->mode->info->pixel_format
-        }
-    };
-    efi_status status = exit_boot_services(st, image_handle, &boot_info);
-    if (status != 0) {
-        show_message(st, 0, L"Could not start kernel", L"The UEFI memory map handoff failed.");
-        return;
-    }
-    kernel_main(&boot_info);
+    efi_status status = boot_start_kernel(image_handle, st);
+    if (status != 0)
+        show_message(st, 0, L"Kernel could not start", L"Check that EFI/VALLYOS/KERNEL.EFI exists and is a valid UEFI application.");
 }
 
 efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
