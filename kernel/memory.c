@@ -54,14 +54,19 @@ vally_u64 memory_alloc_pages(vally_u64 count) {
     while (descriptor_index < descriptor_count) {
         const efi_memory_descriptor *descriptor = get_descriptor(descriptor_index);
         if (descriptor->type == EFI_CONVENTIONAL_MEMORY &&
-            page_index <= descriptor->number_of_pages &&
-            count <= descriptor->number_of_pages - page_index) {
-            vally_u64 address = descriptor->physical_start + page_index * PAGE_SIZE;
-            page_index += count;
-            if (address != 0) {
-                available_pages -= count;
-                return address;
+            page_index <= descriptor->number_of_pages) {
+            vally_u64 remaining = descriptor->number_of_pages - page_index;
+            if (count <= remaining) {
+                vally_u64 address = descriptor->physical_start + page_index * PAGE_SIZE;
+                page_index += count;
+                if (address != 0) {
+                    available_pages -= count;
+                    return address;
+                }
+                --available_pages;
+                continue;
             }
+            available_pages -= remaining;
         }
         ++descriptor_index;
         page_index = 0;
@@ -84,10 +89,8 @@ vally_u64 memory_alloc_page(void) {
         if (descriptor->type == EFI_CONVENTIONAL_MEMORY && page_index < descriptor->number_of_pages) {
             vally_u64 address = descriptor->physical_start + page_index * PAGE_SIZE;
             ++page_index;
-            if (address) {
-                --available_pages;
-                return address;
-            }
+            --available_pages;
+            if (address) return address;
             continue;
         }
         ++descriptor_index;
