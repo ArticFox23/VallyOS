@@ -46,6 +46,27 @@ int memory_init(const vally_boot_info *boot_info) {
     return available_pages != 0;
 }
 
+vally_u64 memory_alloc_pages(vally_u64 count) {
+    if (!memory_map || count == 0 || count > available_pages) return 0;
+
+    while (descriptor_index < descriptor_count) {
+        const efi_memory_descriptor *descriptor = get_descriptor(descriptor_index);
+        if (descriptor->type == EFI_CONVENTIONAL_MEMORY &&
+            page_index <= descriptor->number_of_pages &&
+            count <= descriptor->number_of_pages - page_index) {
+            vally_u64 address = descriptor->physical_start + page_index * PAGE_SIZE;
+            page_index += count;
+            if (address != 0) {
+                available_pages -= count;
+                return address;
+            }
+        }
+        ++descriptor_index;
+        page_index = 0;
+    }
+    return 0;
+}
+
 vally_u64 memory_alloc_page(void) {
     if (!memory_map || available_pages == 0) return 0;
 
