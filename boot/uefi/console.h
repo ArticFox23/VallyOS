@@ -24,6 +24,15 @@ typedef struct efi_simple_text_output_protocol {
 } efi_simple_text_output_protocol;
 
 typedef struct {
+    u8 header[24];
+    void *get_time; void *set_time; void *get_wakeup_time; void *set_wakeup_time;
+    void *set_virtual_address_map; void *convert_pointer;
+    efi_status (EFIAPI *get_variable)(efi_char16 *, efi_guid *, u32 *, usize *, void *);
+    void *get_next_variable_name;
+    efi_status (EFIAPI *set_variable)(efi_char16 *, efi_guid *, u32, usize, void *);
+} efi_runtime_services;
+
+typedef struct {
     char unused[40];
     void *console_in_handle;
     efi_simple_text_input_protocol *con_in;
@@ -31,8 +40,11 @@ typedef struct {
     efi_simple_text_output_protocol *con_out;
     void *standard_error_handle;
     void *std_err;
-    void *runtime_services;
+    efi_runtime_services *runtime_services;
 } efi_system_table;
+
+typedef char efi_system_table_runtime_offset_must_be_88[(sizeof(void *) == 8 && __builtin_offsetof(efi_system_table, runtime_services) == 88) ? 1 : -1];
+typedef char efi_runtime_set_variable_offset_must_be_88[(sizeof(void *) == 8 && __builtin_offsetof(efi_runtime_services, set_variable) == 88) ? 1 : -1];
 
 void console_apply_theme(efi_system_table *system_table, const vally_theme *theme);
 void console_clear(efi_system_table *system_table);
