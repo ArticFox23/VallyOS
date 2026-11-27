@@ -21,7 +21,7 @@ CFLAGS = --target=x86_64-pc-win32-coff \
 LDFLAGS = -subsystem:efi_application -nodefaultlib
 
 BOOT_OBJECTS = $(BUILD_DIR)/boot.obj $(BUILD_DIR)/console.obj $(BUILD_DIR)/loader.obj
-KERNEL_OBJECTS = $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/gop.obj
+KERNEL_OBJECTS = $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/gop.obj
 BOOT_OUTPUT = $(EFI_DIR)/BOOTX64.EFI
 KERNEL_OUTPUT = $(KERNEL_EFI_DIR)/KERNEL.EFI
 
@@ -45,6 +45,9 @@ $(BUILD_DIR)/gop.obj: $(SOURCE_DIR)/gop.c $(SOURCE_DIR)/gop.h $(SOURCE_DIR)/cons
 
 $(BUILD_DIR)/kernel.obj: $(KERNEL_DIR)/main.c $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $< -o $@
+
+$(BUILD_DIR)/memory.obj: $(KERNEL_DIR)/memory.c $(KERNEL_DIR)/memory.h $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
 $(BUILD_DIR)/kernel_entry.obj: $(KERNEL_DIR)/efi_entry.c $(KERNEL_DIR)/boot_info.h $(SOURCE_DIR)/gop.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
