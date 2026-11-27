@@ -11,6 +11,7 @@ typedef struct {
     vally_u64 number_of_pages;
     vally_u64 attributes;
 } efi_memory_descriptor;
+typedef char check_efi_memory_descriptor_size[(sizeof(efi_memory_descriptor) == 40) ? 1 : -1];
 
 static const vally_memory_map_info *memory_map;
 static vally_u64 descriptor_count;
