@@ -31,6 +31,14 @@ efi_status console_read_key(efi_system_table *system_table, efi_input_key *key) 
     return system_table->con_in->read_key_stroke(system_table->con_in, key);
 }
 
+efi_status console_wait_for_key(efi_system_table *system_table) {
+    if (!system_table || !system_table->con_in || !system_table->con_in->wait_for_key ||
+        !system_table->boot_services || !system_table->boot_services->wait_for_event) return 1;
+    void *event = system_table->con_in->wait_for_key;
+    usize event_index = 0;
+    return system_table->boot_services->wait_for_event(1, &event, &event_index);
+}
+
 efi_status theme_load(efi_system_table *system_table, u8 *theme_index) {
     if (!system_table || !system_table->runtime_services || !theme_index ||
         !system_table->runtime_services->get_variable) return 1;
