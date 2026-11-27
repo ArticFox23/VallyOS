@@ -18,7 +18,7 @@ static const efi_char16 *theme_names[] = { L"Midnight blue", L"Soft light", L"Wa
 static void draw_menu(efi_system_table *st, u32 theme, u32 selected) {
     console_apply_theme(st, &screen_themes[theme]);
     console_clear(st);
-    console_write(st, L"\r\n  V A L L Y O S\r\n  Boot manager 0.5.2\r\n\r\n");
+    console_write(st, L"\r\n  V A L L Y O S\r\n  Boot manager 0.5.3\r\n\r\n");
     console_write(st, selected == MENU_BOOT ? L"  > Start VallyOS\r\n" : L"    Start VallyOS\r\n");
     console_write(st, selected == MENU_THEME ? L"  > Appearance\r\n" : L"    Appearance\r\n");
     console_write(st, selected == MENU_INFO ? L"  > System information\r\n" : L"    System information\r\n");
@@ -50,7 +50,10 @@ static void show_message(efi_system_table *st, u32 theme, efi_char16 *title, efi
     console_write(st, L"\r\n\r\n  Press any key to return to the menu.");
     efi_input_key key;
     for (;;) {
-        efi_status status = console_read_key(st, &key);\n        if (status != EFI_NOT_READY) break;\n        if (console_wait_for_key(st) != 0) break;\n    }
+        efi_status status = console_read_key(st, &key);
+        if (status != EFI_NOT_READY) break;
+        if (console_wait_for_key(st) != 0) break;
+    }
 }
 
 static efi_status appearance_screen(efi_system_table *st, u32 *theme) {
@@ -60,7 +63,10 @@ static efi_status appearance_screen(efi_system_table *st, u32 *theme) {
     for (;;) {
         efi_status status = console_read_key(st, &key);
         if (status == EFI_NOT_READY) {
-            efi_status wait_status = console_wait_for_key(st);\n            if (wait_status != 0) return wait_status;\n            continue;\n        }
+            efi_status wait_status = console_wait_for_key(st);
+            if (wait_status != 0) return wait_status;
+            continue;
+        }
         if (status != 0) return status;
         if (key.scan_code == EFI_SCAN_UP) preview = (preview + THEME_COUNT - 1) % THEME_COUNT;
         else if (key.scan_code == EFI_SCAN_DOWN) preview = (preview + 1) % THEME_COUNT;
@@ -83,7 +89,11 @@ efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
     draw_menu(system_table, theme, selected);
     for (;;) {
         efi_status status = console_read_key(system_table, &key);
-        if (status == EFI_NOT_READY) continue;
+        if (status == EFI_NOT_READY) {
+            efi_status wait_status = console_wait_for_key(system_table);
+            if (wait_status != 0) return wait_status;
+            continue;
+        }
         if (status != 0) return status;
         if (key.scan_code == EFI_SCAN_UP) selected = (selected + MENU_COUNT - 1) % MENU_COUNT;
         else if (key.scan_code == EFI_SCAN_DOWN) selected = (selected + 1) % MENU_COUNT;
