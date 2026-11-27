@@ -33,6 +33,12 @@ typedef struct {
 } efi_runtime_services;
 
 typedef struct {
+    u8 header[24];
+    void *reserved[9];
+    efi_status (EFIAPI *wait_for_event)(usize, void **, usize *);
+} efi_boot_services;
+
+typedef struct {
     char unused[40];
     void *console_in_handle;
     efi_simple_text_input_protocol *con_in;
@@ -41,15 +47,17 @@ typedef struct {
     void *standard_error_handle;
     void *std_err;
     efi_runtime_services *runtime_services;
+    efi_boot_services *boot_services;
 } efi_system_table;
 
 typedef char efi_system_table_runtime_offset_must_be_88[(sizeof(void *) == 8 && __builtin_offsetof(efi_system_table, runtime_services) == 88) ? 1 : -1];
-typedef char efi_runtime_set_variable_offset_must_be_88[(sizeof(void *) == 8 && __builtin_offsetof(efi_runtime_services, set_variable) == 88) ? 1 : -1];
+typedef char efi_boot_services_offset_must_be_96[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, wait_for_event) == 96) ? 1 : -1];
 
 void console_apply_theme(efi_system_table *system_table, const vally_theme *theme);
 void console_clear(efi_system_table *system_table);
 void console_write(efi_system_table *system_table, efi_char16 *text);
 efi_status console_read_key(efi_system_table *system_table, efi_input_key *key);
+efi_status console_wait_for_key(efi_system_table *system_table);
 efi_status theme_load(efi_system_table *system_table, u8 *theme_index);
 efi_status theme_save(efi_system_table *system_table, u8 theme_index);
 
