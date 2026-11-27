@@ -38,6 +38,7 @@ static efi_status prepare_handoff(efi_system_table *st, void *image, vally_boot_
         if (status != EFI_INVALID_PARAMETER) halt_cpu();
     }
     halt_cpu();
+    return 1;
 }
 
 efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
@@ -63,4 +64,6 @@ efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
     status = prepare_handoff(system_table, image_handle, &boot_info);
     if (status) return status;
     kernel_main(&boot_info);
+    halt_cpu();
+    return 1;
 }
