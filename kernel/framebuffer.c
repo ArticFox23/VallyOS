@@ -68,8 +68,10 @@ void framebuffer_draw_text(const vally_boot_info *boot, vally_u32 x, vally_u32 y
     if (!boot || !text || scale == 0) return;
     for (vally_u32 i = 0; text[i]; ++i) {
         char ch = text[i];
-        if (ch >= 'A' && ch <= 'Z') {
-            const vally_u8 *glyph = font[ch - 'A'];
+        int glyph_index = ch >= 'A' && ch <= 'Z' ? ch - 'A' :
+                          ch >= '0' && ch <= '9' ? 26 + ch - '0' : -1;
+        if (glyph_index >= 0) {
+            const vally_u8 *glyph = font[glyph_index];
             for (vally_u32 row = 0; row < 7; ++row)
                 for (vally_u32 col = 0; col < 5; ++col)
                     if (glyph[row] & (1u << (4 - col)))
