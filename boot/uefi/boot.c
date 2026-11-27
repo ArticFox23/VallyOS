@@ -9,6 +9,8 @@
 #define EFI_NOT_READY 0x8000000000000006ULL
 #define GOP_PIXEL_BGR 0
 #define GOP_PIXEL_RGB 1
+#define EFI_BUFFER_TOO_SMALL 0x8000000000000005ULL
+#define EFI_MEMORY_TYPE_LOADER_DATA 2
 
 typedef enum { MENU_BOOT, MENU_THEME, MENU_INFO, MENU_COUNT } menu_item;
 static const vally_theme screen_themes[] = {
@@ -89,7 +91,37 @@ static efi_status appearance_screen(efi_system_table *st, u32 *theme) {
     }
 }
 
-static void start_kernel(efi_system_table *st) {
+static efi_status exit_boot_services(efi_system_table *st, void *image_handle, vally_boot_info *boot_info) {
+    if (!st->boot_services || !st->boot_services->get_memory_map ||
+        !st->boot_services->allocate_pool || !st->boot_services->exit_boot_services) return 1;
+
+    usize map_size = 0, map_key = 0, descriptor_size = 0;
+    u32 descriptor_version = 0;
+    efi_status status = st->boot_services->get_memory_map(
+        &map_size, 0, &map_key, &descriptor_size, &descriptor_version);
+    if (status != EFI_BUFFER_TOO_SMALL || descriptor_size == 0) return status;
+
+    map_size += descriptor_size * 2;
+    void *map = 0;
+    status = st->boot_services->allocate_pool(EFI_MEMORY_TYPE_LOADER_DATA, map_size, &map);
+    if (status != 0 || !map) return status ? status : 1;
+
+    for (u32 attempt = 0; attempt < 3; ++attempt) {
+        usize actual_size = map_size;
+        status = st->boot_services->get_memory_map(
+            &actual_size, map, &map_key, &descriptor_size, &descriptor_version);
+        if (status != 0) return status;
+        boot_info->memory_map.buffer = (vally_u64)map;
+        boot_info->memory_map.size = actual_size;
+        boot_info->memory_map.descriptor_size = descriptor_size;
+        boot_info->memory_map.descriptor_version = descriptor_version;
+        status = st->boot_services->exit_boot_services(image_handle, map_key);
+        if (status == 0) return 0;
+    }
+    return status;
+}
+
+static void start_kernel(efi_system_table *st, void *image_handle) {
     efi_graphics_output_protocol *gop = 0;
     if (efi_locate_gop(st, &gop) != 0 || !gop || !gop->mode || !gop->mode->info) {
         show_message(st, 0, L"Graphics unavailable", L"VallyOS needs a UEFI graphics mode to start the kernel.");
@@ -114,6 +146,11 @@ static void start_kernel(efi_system_table *st) {
             .pixel_format = gop->mode->info->pixel_format
         }
     };
+    efi_status status = exit_boot_services(st, image_handle, &boot_info);
+    if (status != 0) {
+        show_message(st, 0, L"Could not start kernel", L"The UEFI memory map handoff failed.");
+        return;
+    }
     kernel_main(&boot_info);
 }
 
@@ -136,7 +173,7 @@ efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
         else if (key.scan_code == EFI_SCAN_DOWN) selected = (selected + 1) % MENU_COUNT;
         else if (key.scan_code == EFI_SCAN_ESC) return 0;
         else if (key.unicode_char == EFI_KEY_ENTER) {
-            if (selected == MENU_BOOT) start_kernel(system_table);
+            if (selected == MENU_BOOT) start_kernel(system_table, image_handle);
             else if (selected == MENU_THEME) {
                 status = appearance_screen(system_table, &theme);
                 if (status != 0) return status;
