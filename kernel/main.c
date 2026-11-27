@@ -53,6 +53,14 @@ static void draw_logo(const vally_boot_info *boot, int memory_ready) {
     }
 }
 
+static int check_page_allocator(void) {
+    vally_u64 block = memory_alloc_pages(2);
+    if (!block || !memory_free_page(block) || !memory_free_page(block + 4096)) return 0;
+    vally_u64 first = memory_alloc_page();
+    vally_u64 second = memory_alloc_page();
+    return first == block + 4096 && second == block;
+}
+
 void kernel_main(const vally_boot_info *boot_info) {
     if (!boot_info || boot_info->magic != VALLY_BOOT_INFO_MAGIC ||
         boot_info->version != VALLY_BOOT_INFO_VERSION ||
@@ -62,11 +70,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         boot_info->framebuffer.pixels_per_scanline < boot_info->framebuffer.width ||
         boot_info->framebuffer.width < 420 || boot_info->framebuffer.height < 100) halt_cpu();
 
-    int memory_ready = 0;
-    if (memory_init(boot_info)) {
-        vally_u64 page = memory_alloc_page();
-        memory_ready = page != 0 && memory_free_page(page) && memory_alloc_page() == page;
-    }
+    int memory_ready = memory_init(boot_info) && check_page_allocator();
     draw_logo(boot_info, memory_ready);
     halt_cpu();
 }
