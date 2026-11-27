@@ -115,7 +115,7 @@ efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
             else if (selected == MENU_THEME) {
                 status = appearance_screen(system_table, &theme);
                 if (status != 0) return status;
-            } else show_message(system_table, theme, L"System information", L"Architecture: x86-64 UEFI. Kernel preview: linked into boot manager.");
+            } else show_message(system_table, theme, L"System information", L"Architecture: x86-64 UEFI. Kernel: separate EFI image.");
         }
         draw_menu(system_table, theme, selected);
     }
