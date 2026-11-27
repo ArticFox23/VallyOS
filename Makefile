@@ -4,6 +4,7 @@ MKDIR = mkdir -p
 RMDIR = rm -rf
 
 SOURCE_DIR = boot/uefi
+KERNEL_DIR = kernel
 BUILD_DIR = build
 EFI_DIR = $(BUILD_DIR)/EFI/BOOT
 
@@ -21,11 +22,12 @@ LDFLAGS = -subsystem:efi_application \
           -nodefaultlib
 
 OBJECTS = $(BUILD_DIR)/boot.obj $(BUILD_DIR)/console.obj
+KERNEL_OBJECT = $(BUILD_DIR)/kernel.obj
 OUTPUT = $(EFI_DIR)/BOOTX64.EFI
 
 .PHONY: all clean
 
-all: $(OUTPUT)
+all: $(OUTPUT) $(KERNEL_OBJECT)
 
 $(BUILD_DIR):
 	$(MKDIR) $(BUILD_DIR)
@@ -38,6 +40,9 @@ $(BUILD_DIR)/boot.obj: $(SOURCE_DIR)/boot.c $(SOURCE_DIR)/console.h $(SOURCE_DIR
 
 $(BUILD_DIR)/console.obj: $(SOURCE_DIR)/console.c $(SOURCE_DIR)/console.h $(SOURCE_DIR)/types.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $< -o $@
+
+$(KERNEL_OBJECT): $(KERNEL_DIR)/main.c $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
 $(OUTPUT): $(OBJECTS) | $(EFI_DIR)
 	$(LD) $(LDFLAGS) -out:$@ $(OBJECTS)
