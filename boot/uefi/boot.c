@@ -2,8 +2,6 @@
 
 #define EFI_SCAN_UP 1
 #define EFI_SCAN_DOWN 2
-#define EFI_SCAN_RIGHT 3
-#define EFI_SCAN_LEFT 4
 #define EFI_SCAN_ESC 23
 #define EFI_KEY_ENTER 13
 #define EFI_NOT_READY 0x8000000000000006ULL
@@ -20,7 +18,7 @@ static const efi_char16 *theme_names[] = { L"Midnight blue", L"Soft light", L"Wa
 static void draw_menu(efi_system_table *st, u32 theme, u32 selected) {
     console_apply_theme(st, &screen_themes[theme]);
     console_clear(st);
-    console_write(st, L"\r\n  V A L L Y O S\r\n  Boot manager 0.5.1\r\n\r\n");
+    console_write(st, L"\r\n  V A L L Y O S\r\n  Boot manager 0.5.2\r\n\r\n");
     console_write(st, selected == MENU_BOOT ? L"  > Start VallyOS\r\n" : L"    Start VallyOS\r\n");
     console_write(st, selected == MENU_THEME ? L"  > Appearance\r\n" : L"    Appearance\r\n");
     console_write(st, selected == MENU_INFO ? L"  > System information\r\n" : L"    System information\r\n");
@@ -29,14 +27,14 @@ static void draw_menu(efi_system_table *st, u32 theme, u32 selected) {
     console_write(st, L"\r\n  Up/Down: select   Enter: open   Esc: exit\r\n");
 }
 
-static void draw_appearance(efi_system_table *st, u32 theme, u32 selected) {
-    console_apply_theme(st, &screen_themes[theme]);
+static void draw_appearance(efi_system_table *st, u32 preview, u32 active) {
+    console_apply_theme(st, &screen_themes[preview]);
     console_clear(st);
     console_write(st, L"\r\n  V A L L Y O S / APPEARANCE\r\n\r\n");
     for (u32 i = 0; i < THEME_COUNT; ++i) {
-        console_write(st, selected == i ? L"  > " : L"    ");
+        console_write(st, preview == i ? L"  > " : L"    ");
         console_write(st, (efi_char16 *)theme_names[i]);
-        if (theme == i) console_write(st, L"  (active)");
+        if (active == i) console_write(st, L"  (saved)");
         console_write(st, L"\r\n");
     }
     console_write(st, L"\r\n  Up/Down: preview   Enter: save   Esc: cancel\r\n");
@@ -55,9 +53,9 @@ static void show_message(efi_system_table *st, u32 theme, efi_char16 *title, efi
 }
 
 static efi_status appearance_screen(efi_system_table *st, u32 *theme) {
-    u32 preview = *theme;
+    u32 active = *theme, preview = *theme;
     efi_input_key key;
-    draw_appearance(st, preview, preview);
+    draw_appearance(st, preview, active);
     for (;;) {
         efi_status status = console_read_key(st, &key);
         if (status == EFI_NOT_READY) continue;
@@ -70,7 +68,7 @@ static efi_status appearance_screen(efi_system_table *st, u32 *theme) {
             theme_save(st, (u8)preview);
             return 0;
         }
-        draw_appearance(st, preview, preview);
+        draw_appearance(st, preview, active);
     }
 }
 
