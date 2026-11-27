@@ -16,9 +16,7 @@ typedef struct efi_simple_text_input_protocol {
 typedef struct efi_simple_text_output_protocol {
     void *reset;
     efi_status (EFIAPI *output_string)(struct efi_simple_text_output_protocol *, efi_char16 *);
-    void *test_string;
-    void *query_mode;
-    void *set_mode;
+    void *test_string; void *query_mode; void *set_mode;
     efi_status (EFIAPI *set_attribute)(struct efi_simple_text_output_protocol *, u64);
     efi_status (EFIAPI *clear_screen)(struct efi_simple_text_output_protocol *);
 } efi_simple_text_output_protocol;
@@ -34,8 +32,10 @@ typedef struct {
 
 typedef struct {
     u8 header[24];
-    void *reserved[9];
+    void *reserved_before_wait[9];
     efi_status (EFIAPI *wait_for_event)(usize, void **, usize *);
+    void *reserved_before_locate_protocol[27];
+    efi_status (EFIAPI *locate_protocol)(efi_guid *, void *, void **);
 } efi_boot_services;
 
 typedef struct {
@@ -51,7 +51,8 @@ typedef struct {
 } efi_system_table;
 
 typedef char efi_system_table_runtime_offset_must_be_88[(sizeof(void *) == 8 && __builtin_offsetof(efi_system_table, runtime_services) == 88) ? 1 : -1];
-typedef char efi_boot_services_offset_must_be_96[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, wait_for_event) == 96) ? 1 : -1];
+typedef char efi_boot_wait_offset_must_be_96[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, wait_for_event) == 96) ? 1 : -1];
+typedef char efi_boot_locate_offset_must_be_320[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, locate_protocol) == 320) ? 1 : -1];
 
 void console_apply_theme(efi_system_table *system_table, const vally_theme *theme);
 void console_clear(efi_system_table *system_table);
