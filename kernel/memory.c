@@ -54,6 +54,7 @@ int memory_init(const vally_boot_info *boot_info) {
 }
 
 vally_u64 memory_alloc_pages(vally_u64 count) {
+    if (count == 1) return memory_alloc_page();
     if (!memory_map || count == 0 || count > available_pages) return 0;
 
     while (descriptor_index < descriptor_count) {
