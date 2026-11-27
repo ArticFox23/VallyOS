@@ -118,7 +118,7 @@ static efi_status exit_boot_services(efi_system_table *st, void *image_handle, v
         status = st->boot_services->exit_boot_services(image_handle, map_key);
         if (status == 0) return 0;
     }
-    return status;
+    for (;;) __asm__ volatile ("hlt");
 }
 
 static void start_kernel(efi_system_table *st, void *image_handle) {
