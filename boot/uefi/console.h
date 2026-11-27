@@ -54,6 +54,9 @@ typedef struct {
     efi_runtime_services *runtime_services;
     efi_boot_services *boot_services;
 } efi_system_table;
+typedef char check_runtime_get_variable_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_runtime_services, get_variable) == 72) ? 1 : -1];
+typedef char check_runtime_set_variable_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_runtime_services, set_variable) == 88) ? 1 : -1];
+typedef char check_system_boot_services_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_system_table, boot_services) == 96) ? 1 : -1];
 typedef char check_handle_protocol_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, handle_protocol) == 152) ? 1 : -1];
 typedef char check_load_image_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, load_image) == 200) ? 1 : -1];
 typedef char check_exit_image_offset[(sizeof(void *) == 8 && __builtin_offsetof(efi_boot_services, exit_image) == 216) ? 1 : -1];
