@@ -49,8 +49,9 @@ void kernel_main(const vally_boot_info *boot_info) {
         (boot_info->framebuffer.pixel_format != GOP_PIXEL_BGR &&
          boot_info->framebuffer.pixel_format != GOP_PIXEL_RGB) ||
         boot_info->framebuffer.pixels_per_scanline < boot_info->framebuffer.width ||
+        !boot_info->framebuffer.base_address ||
         boot_info->framebuffer.width < 430 || boot_info->framebuffer.height < 140) {
-        kernel_panic(boot_info);
+        for (;;) __asm__ volatile ("hlt");
     }
 
     int memory_ready = memory_init(boot_info) && check_page_allocator();
