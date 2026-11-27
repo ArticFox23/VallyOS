@@ -42,8 +42,12 @@ int memory_init(const vally_boot_info *boot_info) {
     total_pages = 0;
     for (vally_u64 i = 0; i < descriptor_count; ++i) {
         const efi_memory_descriptor *descriptor = get_descriptor(i);
-        if (descriptor->type == EFI_CONVENTIONAL_MEMORY)
-            available_pages += descriptor->number_of_pages, total_pages += descriptor->number_of_pages;
+        if (descriptor->type == EFI_CONVENTIONAL_MEMORY) {
+            vally_u64 pages = descriptor->number_of_pages;
+            if (pages > (~(vally_u64)0) - total_pages) return 0;
+            total_pages += pages;
+            available_pages += pages;
+        }
     }
     return available_pages != 0;
 }
@@ -58,13 +62,14 @@ vally_u64 memory_alloc_pages(vally_u64 count) {
             vally_u64 remaining = descriptor->number_of_pages - page_index;
             if (count <= remaining) {
                 vally_u64 address = descriptor->physical_start + page_index * PAGE_SIZE;
-                page_index += count;
-                if (address != 0) {
-                    available_pages -= count;
-                    return address;
+                if (address == 0) {
+                    ++page_index;
+                    --available_pages;
+                    continue;
                 }
-                --available_pages;
-                continue;
+                page_index += count;
+                available_pages -= count;
+                return address;
             }
             available_pages -= remaining;
         }
