@@ -8,6 +8,17 @@ typedef struct {
     u8 background;
 } vally_theme;
 
+typedef struct {
+    u16 scan_code;
+    efi_char16 unicode_char;
+} efi_input_key;
+
+typedef struct efi_simple_text_input_protocol {
+    void *reset;
+    efi_status (EFIAPI *read_key_stroke)(struct efi_simple_text_input_protocol *, efi_input_key *);
+    void *wait_for_key;
+} efi_simple_text_input_protocol;
+
 typedef struct efi_simple_text_output_protocol {
     void *reset;
     efi_status (EFIAPI *output_string)(struct efi_simple_text_output_protocol *, efi_char16 *);
@@ -19,12 +30,16 @@ typedef struct efi_simple_text_output_protocol {
 } efi_simple_text_output_protocol;
 
 typedef struct {
-    char unused[60];
+    char unused[40];
+    void *console_in_handle;
+    efi_simple_text_input_protocol *con_in;
+    void *console_out_handle;
     efi_simple_text_output_protocol *con_out;
 } efi_system_table;
 
 void console_apply_theme(efi_system_table *system_table, const vally_theme *theme);
 void console_clear(efi_system_table *system_table);
 void console_write(efi_system_table *system_table, efi_char16 *text);
+efi_status console_read_key(efi_system_table *system_table, efi_input_key *key);
 
 #endif
