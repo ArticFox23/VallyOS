@@ -2,9 +2,9 @@
 
 VallyOS is an experimental x86-64 UEFI operating system project.
 
-The development branch contains a UEFI boot menu and an early framebuffer kernel preview. Selecting **Start VallyOS** locates the UEFI Graphics Output Protocol, builds a versioned boot information structure, and calls `kernel_main`, which draws a VallyOS logo directly to the framebuffer.
+The development branch contains a UEFI boot menu and an early framebuffer kernel preview. Selecting **Start VallyOS** locates the UEFI Graphics Output Protocol, obtains the memory map, exits UEFI boot services, and calls `kernel_main`. The kernel draws a VallyOS logo directly to the framebuffer.
 
-This preview is linked into the boot manager EFI application. It is not yet a separately loaded kernel and still runs before `ExitBootServices`; the memory map handoff is reserved for the next loader stage.
+The kernel entry code is linked into the boot manager EFI application for this first handoff milestone. Loading a separate kernel image and adding memory management remain future work.
 
 ## Build
 
