@@ -23,15 +23,9 @@ static const vally_graphics_theme kernel_themes[] = {
 static const char *kernel_theme_names[] = {
     "MIDNIGHT BLUE", "SOFT LIGHT", "WARM AMBER"
 };
-static vally_efi_guid theme_guid = {
-    0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x01}
-};
-static vally_u16 theme_variable_name[] = L"VallyOSTheme";
 #define KERNEL_THEME_COUNT VALLY_THEME_COUNT
 
 typedef char check_kernel_theme_count[(sizeof(kernel_themes) / sizeof(kernel_themes[0]) == VALLY_THEME_COUNT) ? 1 : -1];
-
-#define EFI_VARIABLE_FLAGS 7
 
 static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *theme, vally_u32 theme_index, vally_u64 free_pages, vally_u32 save_status) {
     const vally_framebuffer_info *fb = &boot->framebuffer;
@@ -148,10 +142,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             theme_index = (theme_index + 1) % KERNEL_THEME_COUNT;
             save_status = 0;
         } else if (key == VALLY_KEY_ENTER) {
-            vally_u8 selected_theme = (vally_u8)theme_index;
-            save_status = boot_info->set_variable &&
-                boot_info->set_variable(theme_variable_name, &theme_guid, EFI_VARIABLE_FLAGS,
-                                        sizeof(selected_theme), &selected_theme) == 0 ? 1 : 2;
+            save_status = efi_save_theme(theme_index) ? 1 : 2;
             if (save_status == 1) saved_theme_index = theme_index;
         } else if (key == VALLY_KEY_ESCAPE) {
             theme_index = saved_theme_index;
