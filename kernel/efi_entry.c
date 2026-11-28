@@ -10,6 +10,15 @@
 
 static efi_runtime_services *runtime_services;
 
+static vally_u32 detect_tpm2_interface(efi_system_table *st) {
+    static efi_guid tcg2_guid = {
+        0x607f766c, 0x7455, 0x42be, {0x93,0x0b,0xe4,0xd7,0x6d,0xb2,0x72,0x0f}
+    };
+    void *protocol = 0;
+    if (!st || !st->boot_services || !st->boot_services->locate_protocol) return 0;
+    return st->boot_services->locate_protocol(&tcg2_guid, 0, &protocol) == 0 && protocol != 0;
+}
+
 static efi_guid theme_guid = {
     0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x01}
 };
@@ -86,7 +95,8 @@ efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
             .pixels_per_scanline = gop->mode->info->pixels_per_scanline,
             .pixel_format = gop->mode->info->pixel_format
         },
-        .theme_index = load_saved_theme()
+        .theme_index = load_saved_theme(),
+        .tpm2_interface_available = detect_tpm2_interface(system_table)
     };
     status = prepare_handoff(system_table, image_handle, &boot_info);
     if (status) return status;
