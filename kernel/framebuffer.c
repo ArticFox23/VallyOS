@@ -145,5 +145,5 @@ void kernel_panic(const vally_boot_info *boot) {
         }
         framebuffer_draw_text(boot, center_x - 72, center_y + size / 8 + 12, 2, "KERNEL PANIC", 0x00ffffff);
     }
-    for (;;) __asm__ volatile ("hlt");
+    for (;;) __asm__ volatile ("cli; hlt");
 }
