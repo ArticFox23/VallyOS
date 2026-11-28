@@ -1,6 +1,7 @@
 #include "keyboard.h"
 
 typedef unsigned char u8;
+typedef unsigned short u16;
 
 static u8 read_port(u16 port) {
     u8 value;
