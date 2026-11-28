@@ -2,8 +2,8 @@
 #include "framebuffer.h"
 #include "memory.h"
 
-#define GOP_PIXEL_BGR 0
-#define GOP_PIXEL_RGB 1
+#define GOP_PIXEL_RGB 0
+#define GOP_PIXEL_BGR 1
 
 typedef struct {
     vally_u32 background;
