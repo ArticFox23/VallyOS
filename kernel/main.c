@@ -1,6 +1,7 @@
 #include "boot_info.h"
 #include "framebuffer.h"
 #include "memory.h"
+#include "keyboard.h"
 
 #define GOP_PIXEL_RGB 0
 #define GOP_PIXEL_BGR 1
@@ -11,22 +12,22 @@ typedef struct {
     vally_u32 accent;
     vally_u32 mountain;
     vally_u32 sunlight;
-    vally_u32 error;
 } vally_graphics_theme;
 
-static const vally_graphics_theme kernel_theme = {
-    .background = 0x00f6f6f4,
-    .foreground = 0x00656565,
-    .accent = 0x0038add0,
-    .mountain = 0x00916c46,
-    .sunlight = 0x00f9b83f,
-    .error = 0x00d74747
+static const vally_graphics_theme kernel_themes[] = {
+    { 0x00141f33, 0x00f1f3f5, 0x0038add0, 0x00916c46, 0x00f9b83f },
+    { 0x00f6f6f4, 0x00656565, 0x0038add0, 0x00916c46, 0x00f9b83f },
+    { 0x00150f05, 0x00f9b83f, 0x00d49225, 0x00916c46, 0x00ffc24b }
 };
+static const char *kernel_theme_names[] = {
+    "MIDNIGHT BLUE", "SOFT LIGHT", "WARM AMBER"
+};
+#define KERNEL_THEME_COUNT (sizeof(kernel_themes) / sizeof(kernel_themes[0]))
 
-static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *theme, int memory_ready, vally_u64 free_pages) {
+static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *theme, vally_u32 theme_index, vally_u64 free_pages) {
     const vally_framebuffer_info *fb = &boot->framebuffer;
     vally_u32 scale = (fb->width - 40) / 69;
-    vally_u32 height_scale = (fb->height - 40) / 18;
+    vally_u32 height_scale = (fb->height - 62) / 18;
     if (scale > height_scale) scale = height_scale;
     if (scale > 8) scale = 8;
 
@@ -34,7 +35,7 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
     vally_u32 word_width = 47 * scale;
     vally_u32 total_width = icon_size + 4 * scale + word_width;
     vally_u32 x0 = (fb->width - total_width) / 2;
-    vally_u32 total_height = icon_size + 38;
+    vally_u32 total_height = icon_size + 62;
     vally_u32 y0 = (fb->height - total_height) / 2;
     int center_x = (int)(x0 + 9 * scale);
     int center_y = (int)(y0 + 9 * scale);
@@ -65,6 +66,8 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
     vally_u32 bar_y = y0 + icon_size + 8;
     vally_u32 ready_y = bar_y + 11;
     vally_u32 pages_y = ready_y + 12;
+    vally_u32 theme_y = pages_y + 12;
+    vally_u32 hint_y = theme_y + 12;
     char page_text[32] = "FREE PAGES ";
     char digits[20];
     vally_u32 digit_count = 0;
@@ -76,14 +79,19 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
         page_text[11 + i] = digits[digit_count - 1 - i];
     page_text[11 + digit_count] = '\0';
 
+    vally_u32 theme_width = 0;
+    while (kernel_theme_names[theme_index][theme_width]) ++theme_width;
     framebuffer_draw_text(boot, text_x, text_y, scale, "VALLYOS", theme->foreground);
-    framebuffer_fill_rect(boot, x0, bar_y, total_width, 3,
-                          memory_ready ? theme->accent : theme->error);
+    framebuffer_fill_rect(boot, x0, bar_y, total_width, 3, theme->accent);
     framebuffer_draw_text(boot, (fb->width - 72) / 2, ready_y,
                           1, "KERNEL READY", theme->foreground);
     vally_u32 page_text_width = (11 + digit_count) * 6;
     framebuffer_draw_text(boot, (fb->width - page_text_width) / 2, pages_y,
                           1, page_text, theme->foreground);
+    framebuffer_draw_text(boot, (fb->width - theme_width * 6) / 2, theme_y,
+                          1, kernel_theme_names[theme_index], theme->foreground);
+    framebuffer_draw_text(boot, (fb->width - 114) / 2, hint_y,
+                          1, "ARROWS CHANGE THEME", theme->foreground);
 }
 
 static int check_page_allocator(void) {
@@ -108,6 +116,19 @@ void kernel_main(const vally_boot_info *boot_info) {
 
     int memory_ready = memory_init(boot_info) && check_page_allocator();
     if (!memory_ready) kernel_panic(boot_info);
-    draw_logo(boot_info, &kernel_theme, memory_ready, memory_available_pages());
-    for (;;) __asm__ volatile ("hlt");
+
+    vally_u32 theme_index = 1;
+    draw_logo(boot_info, &kernel_themes[theme_index], theme_index, memory_available_pages());
+    for (;;) {
+        vally_key key = keyboard_poll();
+        if (key == VALLY_KEY_LEFT || key == VALLY_KEY_UP)
+            theme_index = (theme_index + KERNEL_THEME_COUNT - 1) % KERNEL_THEME_COUNT;
+        else if (key == VALLY_KEY_RIGHT || key == VALLY_KEY_DOWN)
+            theme_index = (theme_index + 1) % KERNEL_THEME_COUNT;
+        else {
+            __asm__ volatile ("pause");
+            continue;
+        }
+        draw_logo(boot_info, &kernel_themes[theme_index], theme_index, memory_available_pages());
+    }
 }
