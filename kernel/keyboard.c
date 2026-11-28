@@ -12,6 +12,7 @@ static u8 read_port(u16 port) {
 vally_key keyboard_poll(void) {
     static int extended = 0;
     static int released = 0;
+    static int scan_set = 0;
     static vally_key held_key = VALLY_KEY_NONE;
 
     u8 status = read_port(0x64);
@@ -24,7 +25,8 @@ vally_key keyboard_poll(void) {
         released = 0;
         return VALLY_KEY_NONE;
     }
-    if (code == 0xf0) {
+    if (code == 0xf0 && scan_set != 1) {
+        scan_set = 2;
         released = 1;
         return VALLY_KEY_NONE;
     }
@@ -35,16 +37,22 @@ vally_key keyboard_poll(void) {
     vally_key key = VALLY_KEY_NONE;
     if (extended) {
         switch (code) {
-            case 0x4b: case 0x6b: key = VALLY_KEY_LEFT; break;
-            case 0x4d: case 0x74: key = VALLY_KEY_RIGHT; break;
-            case 0x48: case 0x75: key = VALLY_KEY_UP; break;
-            case 0x50: case 0x72: key = VALLY_KEY_DOWN; break;
+            case 0x4b: key = VALLY_KEY_LEFT; scan_set = 1; break;
+            case 0x6b: key = VALLY_KEY_LEFT; scan_set = 2; break;
+            case 0x4d: key = VALLY_KEY_RIGHT; scan_set = 1; break;
+            case 0x74: key = VALLY_KEY_RIGHT; scan_set = 2; break;
+            case 0x48: key = VALLY_KEY_UP; scan_set = 1; break;
+            case 0x75: key = VALLY_KEY_UP; scan_set = 2; break;
+            case 0x50: key = VALLY_KEY_DOWN; scan_set = 1; break;
+            case 0x72: key = VALLY_KEY_DOWN; scan_set = 2; break;
             default: break;
         }
     } else {
         switch (code) {
-            case 0x1c: case 0x5a: key = VALLY_KEY_ENTER; break;
-            case 0x01: case 0x76: key = VALLY_KEY_ESCAPE; break;
+            case 0x1c: key = VALLY_KEY_ENTER; scan_set = 1; break;
+            case 0x5a: key = VALLY_KEY_ENTER; scan_set = 2; break;
+            case 0x01: key = VALLY_KEY_ESCAPE; scan_set = 1; break;
+            case 0x76: key = VALLY_KEY_ESCAPE; scan_set = 2; break;
             default: break;
         }
     }
