@@ -7,7 +7,7 @@ typedef unsigned int   vally_u32;
 typedef unsigned long long vally_u64;
 
 #define VALLY_BOOT_INFO_MAGIC 0x56414c4c59424f4fULL
-#define VALLY_BOOT_INFO_VERSION 2
+#define VALLY_BOOT_INFO_VERSION 3
 
 typedef struct {
     vally_u64 base_address;
@@ -35,6 +35,7 @@ typedef struct {
     vally_framebuffer_info framebuffer;
     vally_memory_map_info memory_map;
     vally_u32 theme_index;
+    vally_u32 tpm2_interface_available;
 } vally_boot_info;
 
 int efi_save_theme(vally_u32 theme_index);
