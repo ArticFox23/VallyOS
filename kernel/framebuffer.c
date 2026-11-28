@@ -1,7 +1,7 @@
 #include "framebuffer.h"
 
-#define GOP_PIXEL_BGR 0
-#define GOP_PIXEL_RGB 1
+#define GOP_PIXEL_RGB 0
+#define GOP_PIXEL_BGR 1
 
 void framebuffer_put_pixel(const vally_boot_info *boot, vally_u32 x, vally_u32 y, vally_u32 color) {
     if (!boot || !boot->framebuffer.base_address) return;
