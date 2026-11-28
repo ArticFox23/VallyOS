@@ -21,6 +21,7 @@ vally_key keyboard_poll(void) {
 
     if (code == 0xe0) {
         extended = 1;
+        released = 0;
         return VALLY_KEY_NONE;
     }
     if (code == 0xf0) {
