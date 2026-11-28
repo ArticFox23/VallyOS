@@ -162,6 +162,7 @@ static void draw_information(const vally_boot_info *boot, const vally_graphics_t
     draw_centered_text(boot, top + 106, uptime_text, theme->foreground);
     draw_centered_text(boot, top + 124, "ESC BACK", theme->foreground);
 }
+
 static int check_page_allocator(void) {
     vally_u64 block = memory_alloc_pages(2);
     if (!block || !memory_free_pages(block, 2)) return 0;
@@ -230,13 +231,13 @@ void kernel_main(const vally_boot_info *boot_info) {
                 save_status = 0;
                 page = 0;
             } else {
-                __asm__ volatile ("pause");
+                __asm__ volatile ("hlt");
                 continue;
             }
         } else if (key == VALLY_KEY_ESCAPE) {
             page = 0;
         } else {
-            __asm__ volatile ("pause");
+            __asm__ volatile ("hlt");
             continue;
         }
 
