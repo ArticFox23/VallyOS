@@ -130,11 +130,22 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
 }
 
 static void draw_information(const vally_boot_info *boot, const vally_graphics_theme *theme,
-                             vally_u32 theme_index, vally_u64 free_pages, vally_u32 tpm2_available) {
+                             vally_u32 theme_index, vally_u64 free_pages,
+                             vally_u32 tpm2_available, vally_u64 uptime_seconds) {
     const vally_framebuffer_info *fb = &boot->framebuffer;
     vally_u32 top = (fb->height - 128) / 2;
     char page_text[32] = "FREE PAGES ";
+    char uptime_text[32] = "UPTIME ";
     vally_u32 page_length = append_page_count(page_text, free_pages);
+    char digits[20];
+    vally_u32 digit_count = 0;
+    do {
+        digits[digit_count++] = (char)('0' + uptime_seconds % 10);
+        uptime_seconds /= 10;
+    } while (uptime_seconds);
+    for (vally_u32 i = 0; i < digit_count; ++i)
+        uptime_text[7 + i] = digits[digit_count - 1 - i];
+    uptime_text[7 + digit_count] = '\0';
 
     framebuffer_clear(boot, theme->background);
     framebuffer_fill_rect(boot, fb->width / 4, top + 18, fb->width / 2, 3, theme->accent);
@@ -148,9 +159,9 @@ static void draw_information(const vally_boot_info *boot, const vally_graphics_t
                        theme->foreground);
     draw_centered_text(boot, top + 82, "GRAPHICS ACTIVE", theme->foreground);
     draw_centered_text(boot, top + 94, kernel_theme_names[theme_index], theme->foreground);
-    draw_centered_text(boot, top + 116, "ESC BACK", theme->foreground);
+    draw_centered_text(boot, top + 106, uptime_text, theme->foreground);
+    draw_centered_text(boot, top + 124, "ESC BACK", theme->foreground);
 }
-
 static int check_page_allocator(void) {
     vally_u64 block = memory_alloc_pages(2);
     if (!block || !memory_free_pages(block, 2)) return 0;
@@ -182,9 +193,18 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u32 page = 0;
     vally_u32 selected_menu = 0;
     vally_u64 free_pages = memory_available_pages();
+    vally_u64 info_second = ~0ULL;
     draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages, save_status, 0, selected_menu);
     for (;;) {
         vally_key key = keyboard_poll();
+        if (page == 2) {
+            vally_u64 seconds = timer_ticks() / VALLY_TIMER_HZ;
+            if (seconds != info_second) {
+                info_second = seconds;
+                draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
+                                 boot_info->tpm2_interface_available, seconds);
+            }
+        }
         if (page == 0) {
             if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN)
                 selected_menu = 1 - selected_menu;
@@ -192,7 +212,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 page = selected_menu + 1;
                 save_status = 0;
             } else {
-                __asm__ volatile ("pause");
+                __asm__ volatile ("hlt");
                 continue;
             }
         } else if (page == 1) {
@@ -220,10 +240,11 @@ void kernel_main(const vally_boot_info *boot_info) {
             continue;
         }
 
-        if (page == 2)
+        if (page == 2) {
+            info_second = timer_ticks() / VALLY_TIMER_HZ;
             draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
-                             boot_info->tpm2_interface_available);
-        else
+                             boot_info->tpm2_interface_available, info_second);
+        } else
             draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
                       save_status, page == 1, selected_menu);
     }
