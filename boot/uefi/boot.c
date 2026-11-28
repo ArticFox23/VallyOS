@@ -11,9 +11,12 @@ typedef enum { MENU_BOOT, MENU_THEME, MENU_INFO, MENU_COUNT } menu_item;
 static const vally_theme screen_themes[] = {
     { .foreground = 0x0f, .background = 0x01 },
     { .foreground = 0x00, .background = 0x07 },
-    { .foreground = 0x0e, .background = 0x00 }
+    { .foreground = 0x0e, .background = 0x00 },
+    { .foreground = 0x0f, .background = 0x00 }
 };
-static const efi_char16 *theme_names[] = { L"Midnight blue", L"Soft light", L"Warm amber" };
+static const efi_char16 *theme_names[] = {
+    L"Midnight blue", L"Soft light", L"Warm amber", L"High contrast"
+};
 #define THEME_COUNT (sizeof(screen_themes) / sizeof(screen_themes[0]))
 
 static void draw_menu(efi_system_table *st, u32 theme, u32 selected) {
