@@ -2,6 +2,8 @@
 #include "framebuffer.h"
 
 #define EXCEPTION_COUNT 32
+#define IDT_ENTRY_COUNT 256
+#define TIMER_HZ 100
 #define IDT_INTERRUPT_GATE 0x8e
 
 typedef struct {
@@ -29,7 +31,7 @@ typedef struct {
 
 typedef void (*interrupt_handler)(void);
 
-static idt_entry idt[EXCEPTION_COUNT] __attribute__((aligned(16)));
+static idt_entry idt[IDT_ENTRY_COUNT] __attribute__((aligned(16)));
 static const vally_boot_info *active_boot_info;
 
 static void set_gate(vally_u32 vector, interrupt_handler handler, vally_u16 selector) {
@@ -110,6 +112,47 @@ DEFINE_EXCEPTION_ERROR(29)
 DEFINE_EXCEPTION_ERROR(30)
 DEFINE_EXCEPTION_NO_ERROR(31)
 
+
+static volatile vally_u64 tick_count;
+
+static void port_out(vally_u16 port, vally_u8 value) {
+    __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port) : "memory");
+}
+
+static void io_wait(void) {
+    port_out(0x80, 0);
+}
+
+static __attribute__((interrupt)) void timer_interrupt(interrupt_frame *frame) {
+    (void)frame;
+    ++tick_count;
+    port_out(0x20, 0x20);
+}
+
+vally_u64 timer_ticks(void) {
+    return tick_count;
+}
+
+static void remap_pic(void) {
+    port_out(0x21, 0xff);
+    port_out(0xa1, 0xff);
+    port_out(0x20, 0x11); io_wait();
+    port_out(0xa0, 0x11); io_wait();
+    port_out(0x21, 0x20); io_wait();
+    port_out(0xa1, 0x28); io_wait();
+    port_out(0x21, 0x04); io_wait();
+    port_out(0xa1, 0x02); io_wait();
+    port_out(0x21, 0x01); io_wait();
+    port_out(0xa1, 0x01); io_wait();
+}
+
+static void start_pit(void) {
+    vally_u16 divisor = 1193182 / TIMER_HZ;
+    port_out(0x43, 0x36);
+    port_out(0x40, (vally_u8)divisor);
+    port_out(0x40, (vally_u8)(divisor >> 8));
+}
+
 void interrupts_init(const vally_boot_info *boot_info) {
     static interrupt_handler handlers[EXCEPTION_COUNT] = {
         (interrupt_handler)exception_0, (interrupt_handler)exception_1, (interrupt_handler)exception_2, (interrupt_handler)exception_3,
@@ -128,10 +171,17 @@ void interrupts_init(const vally_boot_info *boot_info) {
 
     for (vally_u32 vector = 0; vector < EXCEPTION_COUNT; ++vector)
         set_gate(vector, handlers[vector], code_segment);
+    set_gate(32, (interrupt_handler)timer_interrupt, code_segment);
 
     idt_register idtr = {
         .limit = sizeof(idt) - 1,
         .base = (vally_u64)idt
     };
     __asm__ volatile ("lidt %0" : : "m"(idtr) : "memory");
+
+    remap_pic();
+    start_pit();
+    port_out(0x21, 0xfe);
+    port_out(0xa1, 0xff);
+    __asm__ volatile ("sti" ::: "memory");
 }
