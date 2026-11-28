@@ -112,16 +112,17 @@ DEFINE_EXCEPTION_NO_ERROR(31)
 
 void interrupts_init(const vally_boot_info *boot_info) {
     static interrupt_handler handlers[EXCEPTION_COUNT] = {
-        exception_0, exception_1, exception_2, exception_3,
-        exception_4, exception_5, exception_6, exception_7,
-        exception_8, exception_9, exception_10, exception_11,
-        exception_12, exception_13, exception_14, exception_15,
-        exception_16, exception_17, exception_18, exception_19,
-        exception_20, exception_21, exception_22, exception_23,
-        exception_24, exception_25, exception_26, exception_27,
-        exception_28, exception_29, exception_30, exception_31
+        (interrupt_handler)exception_0, (interrupt_handler)exception_1, (interrupt_handler)exception_2, (interrupt_handler)exception_3,
+        (interrupt_handler)exception_4, (interrupt_handler)exception_5, (interrupt_handler)exception_6, (interrupt_handler)exception_7,
+        (interrupt_handler)exception_8, (interrupt_handler)exception_9, (interrupt_handler)exception_10, (interrupt_handler)exception_11,
+        (interrupt_handler)exception_12, (interrupt_handler)exception_13, (interrupt_handler)exception_14, (interrupt_handler)exception_15,
+        (interrupt_handler)exception_16, (interrupt_handler)exception_17, (interrupt_handler)exception_18, (interrupt_handler)exception_19,
+        (interrupt_handler)exception_20, (interrupt_handler)exception_21, (interrupt_handler)exception_22, (interrupt_handler)exception_23,
+        (interrupt_handler)exception_24, (interrupt_handler)exception_25, (interrupt_handler)exception_26, (interrupt_handler)exception_27,
+        (interrupt_handler)exception_28, (interrupt_handler)exception_29, (interrupt_handler)exception_30, (interrupt_handler)exception_31
     };
     vally_u16 code_segment;
+    __asm__ volatile ("cli");
     __asm__ volatile ("mov %%cs, %0" : "=r"(code_segment));
     active_boot_info = boot_info;
 
