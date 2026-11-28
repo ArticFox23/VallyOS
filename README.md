@@ -1,11 +1,16 @@
 # VallyOS
 
-VallyOS is an experimental operating system project targeting x86-64 UEFI.
+VallyOS is an experimental x86-64 UEFI operating system project.
 
-The current code is an early boot manager prototype. It writes a short startup message through the UEFI text console; kernel loading and hardware support are not implemented yet.
+The boot manager reads `EFI/VALLYOS/KERNEL.EFI` from the EFI System Partition and starts it as a separate UEFI image. The kernel locates the graphics framebuffer, obtains the UEFI memory map, exits boot services, and draws the VallyOS logo.
+
+The kernel reads UEFI memory descriptors and has a minimal page allocator for conventional RAM. The kernel now has freestanding memory copy/clear helpers, reusable framebuffer drawing primitives, a visual panic screen, and allocation/release for individual or contiguous 4 KiB pages. Paging, memory protection, and device drivers are not implemented yet.
 
 ## Build
 
-The Makefile expects Clang, `lld-link`, and GNU Make. Run `make` from the repository root. The EFI application is written to `build/EFI/BOOT/BOOTX64.EFI`.
+The Makefile expects Clang, `lld-link`, GNU Make, and a Unix-compatible shell for `mkdir -p` and `rm -rf`. Run `make` from the repository root. It creates:
 
-To test it, copy `BOOTX64.EFI` to `EFI/BOOT/BOOTX64.EFI` on a FAT-formatted EFI System Partition or virtual disk, then start the VM with UEFI enabled.
+- `build/EFI/BOOT/BOOTX64.EFI`
+- `build/EFI/VALLYOS/KERNEL.EFI`
+
+Copy both files to those paths on a FAT-formatted EFI System Partition or virtual disk, then start with UEFI enabled.
