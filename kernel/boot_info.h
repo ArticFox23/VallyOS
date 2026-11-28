@@ -26,7 +26,7 @@ typedef struct {
     vally_u32 reserved;
 } vally_memory_map_info;
 
-#define VALLY_THEME_COUNT 3
+#define VALLY_THEME_COUNT 4
 
 typedef struct {
     vally_u64 magic;
