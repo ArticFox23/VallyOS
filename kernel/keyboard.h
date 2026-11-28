@@ -8,8 +8,7 @@ typedef enum {
     VALLY_KEY_UP,
     VALLY_KEY_DOWN,
     VALLY_KEY_ENTER,
-    VALLY_KEY_ESCAPE,
-    VALLY_KEY_INFO
+    VALLY_KEY_ESCAPE
 } vally_key;
 
 vally_key keyboard_poll(void);
