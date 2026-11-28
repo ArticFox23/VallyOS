@@ -4,8 +4,8 @@
 #define EFI_BUFFER_TOO_SMALL 0x8000000000000005ULL
 #define EFI_INVALID_PARAMETER 0x8000000000000002ULL
 #define EFI_MEMORY_TYPE_LOADER_DATA 2
-#define GOP_PIXEL_BGR 0
-#define GOP_PIXEL_RGB 1
+#define GOP_PIXEL_RGB 0
+#define GOP_PIXEL_BGR 1
 
 static void halt_cpu(void) {
     for (;;) __asm__ volatile ("hlt");
