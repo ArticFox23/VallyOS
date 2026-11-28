@@ -53,6 +53,8 @@ vally_key keyboard_poll(void) {
             case 0x5a: key = VALLY_KEY_ENTER; scan_set = 2; break;
             case 0x01: key = VALLY_KEY_ESCAPE; scan_set = 1; break;
             case 0x76: key = VALLY_KEY_ESCAPE; scan_set = 2; break;
+            case 0x17: key = VALLY_KEY_INFO; scan_set = 1; break;
+            case 0x43: key = VALLY_KEY_INFO; scan_set = 2; break;
             default: break;
         }
     }
