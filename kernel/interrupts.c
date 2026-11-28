@@ -3,7 +3,6 @@
 
 #define EXCEPTION_COUNT 32
 #define IDT_ENTRY_COUNT 256
-#define TIMER_HZ 100
 #define IDT_INTERRUPT_GATE 0x8e
 
 typedef struct {
@@ -147,7 +146,7 @@ static void remap_pic(void) {
 }
 
 static void start_pit(void) {
-    vally_u16 divisor = 1193182 / TIMER_HZ;
+    vally_u16 divisor = 1193182 / VALLY_TIMER_HZ;
     port_out(0x43, 0x36);
     port_out(0x40, (vally_u8)divisor);
     port_out(0x40, (vally_u8)(divisor >> 8));
