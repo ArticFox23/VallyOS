@@ -27,10 +27,31 @@ static const char *kernel_theme_names[] = {
 
 typedef char check_kernel_theme_count[(sizeof(kernel_themes) / sizeof(kernel_themes[0]) == VALLY_THEME_COUNT) ? 1 : -1];
 
+static void draw_centered_text(const vally_boot_info *boot, vally_u32 y,
+                                const char *text, vally_u32 color) {
+    vally_u32 width = 0;
+    while (text[width]) ++width;
+    framebuffer_draw_text(boot, (boot->framebuffer.width - width * 6) / 2,
+                          y, 1, text, color);
+}
+
+static vally_u32 append_page_count(char *text, vally_u64 free_pages) {
+    char digits[20];
+    vally_u32 count = 0;
+    do {
+        digits[count++] = (char)('0' + free_pages % 10);
+        free_pages /= 10;
+    } while (free_pages);
+    for (vally_u32 i = 0; i < count; ++i)
+        text[11 + i] = digits[count - 1 - i];
+    text[11 + count] = '\0';
+    return 11 + count;
+}
+
 static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *theme, vally_u32 theme_index, vally_u64 free_pages, vally_u32 save_status) {
     const vally_framebuffer_info *fb = &boot->framebuffer;
     vally_u32 scale = (fb->width - 40) / 69;
-    vally_u32 height_scale = (fb->height - 74) / 18;
+    vally_u32 height_scale = (fb->height - 86) / 18;
     if (scale > height_scale) scale = height_scale;
     if (scale > 8) scale = 8;
 
@@ -38,7 +59,7 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
     vally_u32 word_width = 47 * scale;
     vally_u32 total_width = icon_size + 4 * scale + word_width;
     vally_u32 x0 = (fb->width - total_width) / 2;
-    vally_u32 total_height = icon_size + 74;
+    vally_u32 total_height = icon_size + 86;
     vally_u32 y0 = (fb->height - total_height) / 2;
     int center_x = (int)(x0 + 9 * scale);
     int center_y = (int)(y0 + 9 * scale);
@@ -72,16 +93,9 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
     vally_u32 theme_y = pages_y + 12;
     vally_u32 hint_y = theme_y + 12;
     vally_u32 status_y = hint_y + 12;
+    vally_u32 controls_y = status_y + 12;
     char page_text[32] = "FREE PAGES ";
-    char digits[20];
-    vally_u32 digit_count = 0;
-    do {
-        digits[digit_count++] = (char)('0' + free_pages % 10);
-        free_pages /= 10;
-    } while (free_pages);
-    for (vally_u32 i = 0; i < digit_count; ++i)
-        page_text[11 + i] = digits[digit_count - 1 - i];
-    page_text[11 + digit_count] = '\0';
+    vally_u32 page_length = append_page_count(page_text, free_pages);
 
     vally_u32 theme_width = 0;
     while (kernel_theme_names[theme_index][theme_width]) ++theme_width;
@@ -89,7 +103,7 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
     framebuffer_fill_rect(boot, x0, bar_y, total_width, 3, theme->accent);
     framebuffer_draw_text(boot, (fb->width - 72) / 2, ready_y,
                           1, "KERNEL READY", theme->foreground);
-    vally_u32 page_text_width = (11 + digit_count) * 6;
+    vally_u32 page_text_width = page_length * 6;
     framebuffer_draw_text(boot, (fb->width - page_text_width) / 2, pages_y,
                           1, page_text, theme->foreground);
     framebuffer_draw_text(boot, (fb->width - theme_width * 6) / 2, theme_y,
@@ -97,11 +111,35 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
     framebuffer_draw_text(boot, (fb->width - 150) / 2, hint_y,
                           1, "ARROWS PREVIEW ENTER SAVE", theme->foreground);
     const char *status_text = save_status == 1 ? "THEME SAVED" :
-                              save_status == 2 ? "SAVE FAILED" : "ENTER SAVES THEME";
+                              save_status == 2 ? "SAVE FAILED" : "THEME UNSAVED";
     vally_u32 status_width = 0;
     while (status_text[status_width]) ++status_width;
     framebuffer_draw_text(boot, (fb->width - status_width * 6) / 2, status_y,
                           1, status_text, save_status == 2 ? theme->error : theme->foreground);
+    draw_centered_text(boot, controls_y, "I INFO ESC REVERTS", theme->foreground);
+}
+
+static void draw_information(const vally_boot_info *boot, const vally_graphics_theme *theme,
+                             vally_u32 theme_index, vally_u64 free_pages, vally_u32 save_status) {
+    const vally_framebuffer_info *fb = &boot->framebuffer;
+    vally_u32 top = (fb->height - 116) / 2;
+    char page_text[32] = "FREE PAGES ";
+    vally_u32 page_length = append_page_count(page_text, free_pages);
+    const char *status_text = save_status == 1 ? "THEME SAVED" :
+                              save_status == 2 ? "SAVE FAILED" : "THEME UNSAVED";
+
+    framebuffer_clear(boot, theme->background);
+    framebuffer_fill_rect(boot, fb->width / 4, top + 18, fb->width / 2, 3, theme->accent);
+    draw_centered_text(boot, top, "VALLYOS", theme->foreground);
+    draw_centered_text(boot, top + 28, "SYSTEM INFORMATION", theme->foreground);
+    draw_centered_text(boot, top + 46, "ARCH X86 64", theme->foreground);
+    framebuffer_draw_text(boot, (fb->width - page_length * 6) / 2, top + 58,
+                          1, page_text, theme->foreground);
+    draw_centered_text(boot, top + 70, "GRAPHICS ACTIVE", theme->foreground);
+    draw_centered_text(boot, top + 82, kernel_theme_names[theme_index], theme->foreground);
+    draw_centered_text(boot, top + 94, status_text,
+                       save_status == 2 ? theme->error : theme->foreground);
+    draw_centered_text(boot, top + 108, "ARROWS THEME ENTER SAVE I BACK", theme->foreground);
 }
 
 static int check_page_allocator(void) {
@@ -131,11 +169,15 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u32 theme_index = boot_info->theme_index;
     vally_u32 saved_theme_index = theme_index;
     vally_u32 save_status = 0;
+    vally_u32 show_information = 0;
     vally_u64 free_pages = memory_available_pages();
     draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages, save_status);
     for (;;) {
         vally_key key = keyboard_poll();
-        if (key == VALLY_KEY_LEFT || key == VALLY_KEY_UP) {
+        if (key == VALLY_KEY_INFO) {
+            show_information = !show_information;
+            save_status = 0;
+        } else if (key == VALLY_KEY_LEFT || key == VALLY_KEY_UP) {
             theme_index = (theme_index + KERNEL_THEME_COUNT - 1) % KERNEL_THEME_COUNT;
             save_status = 0;
         } else if (key == VALLY_KEY_RIGHT || key == VALLY_KEY_DOWN) {
@@ -144,6 +186,9 @@ void kernel_main(const vally_boot_info *boot_info) {
         } else if (key == VALLY_KEY_ENTER) {
             save_status = efi_save_theme(theme_index) ? 1 : 2;
             if (save_status == 1) saved_theme_index = theme_index;
+        } else if (key == VALLY_KEY_ESCAPE && show_information) {
+            show_information = 0;
+            save_status = 0;
         } else if (key == VALLY_KEY_ESCAPE) {
             theme_index = saved_theme_index;
             save_status = 0;
@@ -151,6 +196,9 @@ void kernel_main(const vally_boot_info *boot_info) {
             __asm__ volatile ("pause");
             continue;
         }
-        draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages, save_status);
+        if (show_information)
+            draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages, save_status);
+        else
+            draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages, save_status);
     }
 }
