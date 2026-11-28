@@ -4,7 +4,7 @@ VallyOS is an experimental x86-64 UEFI operating system project.
 
 The boot manager reads `EFI/VALLYOS/KERNEL.EFI` from the EFI System Partition and starts it as a separate UEFI image. The kernel locates the graphics framebuffer, obtains the UEFI memory map, exits boot services, and draws the VallyOS logo.
 
-The kernel reads UEFI memory descriptors and has a minimal page allocator for conventional RAM. Its framebuffer screen shows the VallyOS logo, kernel status, and free page count; the arrow keys cycle three themes through a minimal polling PS/2 keyboard driver. Native USB keyboard support, paging, and memory protection are not implemented yet. The kernel also has reusable framebuffer drawing primitives, a visual panic screen, and allocation/release for individual or contiguous 4 KiB pages.
+The kernel reads UEFI memory descriptors and has a minimal page allocator for conventional RAM. Its framebuffer screen shows the VallyOS logo, kernel status, and free page count. Arrow keys preview three themes, Enter saves the choice for the boot manager and kernel, and Escape restores the saved theme. Input currently uses a minimal polling PS/2 keyboard driver; native USB keyboard support, paging, and memory protection are not implemented yet. The kernel also has reusable framebuffer drawing primitives, a visual panic screen, and allocation/release for individual or contiguous 4 KiB pages.
 
 ## Build
 
