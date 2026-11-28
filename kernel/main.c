@@ -2,6 +2,7 @@
 #include "framebuffer.h"
 #include "memory.h"
 #include "keyboard.h"
+#include "interrupts.h"
 
 #define GOP_PIXEL_RGB 0
 #define GOP_PIXEL_BGR 1
@@ -171,6 +172,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         for (;;) __asm__ volatile ("hlt");
     }
 
+    interrupts_init(boot_info);
     int memory_ready = memory_init(boot_info) && check_page_allocator();
     if (!memory_ready) kernel_panic(boot_info);
 
