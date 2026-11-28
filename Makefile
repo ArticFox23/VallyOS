@@ -56,7 +56,7 @@ $(BUILD_DIR)/memory_utils.obj: $(KERNEL_DIR)/memory_utils.c $(KERNEL_DIR)/memory
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
 $(BUILD_DIR)/framebuffer.obj: $(KERNEL_DIR)/framebuffer.c $(KERNEL_DIR)/framebuffer.h $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
-	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
+	$(CC) $(CFLAGS) -mgeneral-regs-only -I$(KERNEL_DIR) $< -o $@
 
 $(BUILD_DIR)/keyboard.obj: $(KERNEL_DIR)/keyboard.c $(KERNEL_DIR)/keyboard.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
