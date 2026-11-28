@@ -7,7 +7,7 @@ typedef unsigned int   vally_u32;
 typedef unsigned long long vally_u64;
 
 #define VALLY_BOOT_INFO_MAGIC 0x56414c4c59424f4fULL
-#define VALLY_BOOT_INFO_VERSION 1
+#define VALLY_BOOT_INFO_VERSION 2
 
 typedef struct {
     vally_u64 base_address;
