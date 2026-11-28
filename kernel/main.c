@@ -108,25 +108,30 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
                           1, page_text, theme->foreground);
     framebuffer_draw_text(boot, (fb->width - theme_width * 6) / 2, theme_y,
                           1, kernel_theme_names[theme_index], theme->foreground);
-    framebuffer_draw_text(boot, (fb->width - 150) / 2, hint_y,
-                          1, "ARROWS PREVIEW ENTER SAVE", theme->foreground);
-    const char *status_text = save_status == 1 ? "THEME SAVED" :
-                              save_status == 2 ? "SAVE FAILED" : "PREVIEW THEME";
-    vally_u32 status_width = 0;
-    while (status_text[status_width]) ++status_width;
-    framebuffer_draw_text(boot, (fb->width - status_width * 6) / 2, status_y,
-                          1, status_text, save_status == 2 ? theme->error : theme->foreground);
-    draw_centered_text(boot, controls_y, "I INFO ESC REVERTS", theme->foreground);
+    if (appearance_page) {
+        draw_centered_text(boot, hint_y, "ARROWS PREVIEW ENTER SAVE", theme->foreground);
+        const char *status_text = save_status == 1 ? "THEME SAVED" :
+                                  save_status == 2 ? "SAVE FAILED" : "PREVIEW THEME";
+        vally_u32 status_width = 0;
+        while (status_text[status_width]) ++status_width;
+        framebuffer_draw_text(boot, (fb->width - status_width * 6) / 2, status_y,
+                              1, status_text, save_status == 2 ? theme->error : theme->foreground);
+        draw_centered_text(boot, controls_y, "ESC BACK", theme->foreground);
+    } else {
+        draw_centered_text(boot, hint_y, "APPEARANCE",
+                           selected_menu == 0 ? theme->accent : theme->foreground);
+        draw_centered_text(boot, status_y, "SYSTEM INFORMATION",
+                           selected_menu == 1 ? theme->accent : theme->foreground);
+        draw_centered_text(boot, controls_y, "UP DOWN ENTER OPEN", theme->foreground);
+    }
 }
 
 static void draw_information(const vally_boot_info *boot, const vally_graphics_theme *theme,
-                             vally_u32 theme_index, vally_u64 free_pages, vally_u32 save_status) {
+                             vally_u32 theme_index, vally_u64 free_pages) {
     const vally_framebuffer_info *fb = &boot->framebuffer;
     vally_u32 top = (fb->height - 116) / 2;
     char page_text[32] = "FREE PAGES ";
     vally_u32 page_length = append_page_count(page_text, free_pages);
-    const char *status_text = save_status == 1 ? "THEME SAVED" :
-                              save_status == 2 ? "SAVE FAILED" : "PREVIEW THEME";
 
     framebuffer_clear(boot, theme->background);
     framebuffer_fill_rect(boot, fb->width / 4, top + 18, fb->width / 2, 3, theme->accent);
@@ -137,9 +142,7 @@ static void draw_information(const vally_boot_info *boot, const vally_graphics_t
                           1, page_text, theme->foreground);
     draw_centered_text(boot, top + 70, "GRAPHICS ACTIVE", theme->foreground);
     draw_centered_text(boot, top + 82, kernel_theme_names[theme_index], theme->foreground);
-    draw_centered_text(boot, top + 94, status_text,
-                       save_status == 2 ? theme->error : theme->foreground);
-    draw_centered_text(boot, top + 108, "ARROWS THEME ENTER SAVE I BACK", theme->foreground);
+    draw_centered_text(boot, top + 108, "ESC BACK", theme->foreground);
 }
 
 static int check_page_allocator(void) {
@@ -169,36 +172,51 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u32 theme_index = boot_info->theme_index;
     vally_u32 saved_theme_index = theme_index;
     vally_u32 save_status = 0;
-    vally_u32 show_information = 0;
+    vally_u32 page = 0;
+    vally_u32 selected_menu = 0;
     vally_u64 free_pages = memory_available_pages();
-    draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages, save_status);
+    draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages, save_status, 0, selected_menu);
     for (;;) {
         vally_key key = keyboard_poll();
-        if (key == VALLY_KEY_INFO) {
-            show_information = !show_information;
-            save_status = 0;
-        } else if (key == VALLY_KEY_LEFT || key == VALLY_KEY_UP) {
-            theme_index = (theme_index + KERNEL_THEME_COUNT - 1) % KERNEL_THEME_COUNT;
-            save_status = 0;
-        } else if (key == VALLY_KEY_RIGHT || key == VALLY_KEY_DOWN) {
-            theme_index = (theme_index + 1) % KERNEL_THEME_COUNT;
-            save_status = 0;
-        } else if (key == VALLY_KEY_ENTER) {
-            save_status = efi_save_theme(theme_index) ? 1 : 2;
-            if (save_status == 1) saved_theme_index = theme_index;
-        } else if (key == VALLY_KEY_ESCAPE && show_information) {
-            show_information = 0;
-            save_status = 0;
+        if (page == 0) {
+            if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN)
+                selected_menu = 1 - selected_menu;
+            else if (key == VALLY_KEY_ENTER) {
+                page = selected_menu + 1;
+                save_status = 0;
+            } else {
+                __asm__ volatile ("pause");
+                continue;
+            }
+        } else if (page == 1) {
+            if (key == VALLY_KEY_LEFT || key == VALLY_KEY_UP) {
+                theme_index = (theme_index + KERNEL_THEME_COUNT - 1) % KERNEL_THEME_COUNT;
+                save_status = 0;
+            } else if (key == VALLY_KEY_RIGHT || key == VALLY_KEY_DOWN) {
+                theme_index = (theme_index + 1) % KERNEL_THEME_COUNT;
+                save_status = 0;
+            } else if (key == VALLY_KEY_ENTER) {
+                save_status = efi_save_theme(theme_index) ? 1 : 2;
+                if (save_status == 1) saved_theme_index = theme_index;
+            } else if (key == VALLY_KEY_ESCAPE) {
+                theme_index = saved_theme_index;
+                save_status = 0;
+                page = 0;
+            } else {
+                __asm__ volatile ("pause");
+                continue;
+            }
         } else if (key == VALLY_KEY_ESCAPE) {
-            theme_index = saved_theme_index;
-            save_status = 0;
+            page = 0;
         } else {
             __asm__ volatile ("pause");
             continue;
         }
-        if (show_information)
-            draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages, save_status);
+
+        if (page == 2)
+            draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages);
         else
-            draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages, save_status);
+            draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
+                      save_status, page == 1, selected_menu);
     }
 }
