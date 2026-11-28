@@ -111,7 +111,7 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
     framebuffer_draw_text(boot, (fb->width - 150) / 2, hint_y,
                           1, "ARROWS PREVIEW ENTER SAVE", theme->foreground);
     const char *status_text = save_status == 1 ? "THEME SAVED" :
-                              save_status == 2 ? "SAVE FAILED" : "THEME UNSAVED";
+                              save_status == 2 ? "SAVE FAILED" : "PREVIEW THEME";
     vally_u32 status_width = 0;
     while (status_text[status_width]) ++status_width;
     framebuffer_draw_text(boot, (fb->width - status_width * 6) / 2, status_y,
@@ -126,7 +126,7 @@ static void draw_information(const vally_boot_info *boot, const vally_graphics_t
     char page_text[32] = "FREE PAGES ";
     vally_u32 page_length = append_page_count(page_text, free_pages);
     const char *status_text = save_status == 1 ? "THEME SAVED" :
-                              save_status == 2 ? "SAVE FAILED" : "THEME UNSAVED";
+                              save_status == 2 ? "SAVE FAILED" : "PREVIEW THEME";
 
     framebuffer_clear(boot, theme->background);
     framebuffer_fill_rect(boot, fb->width / 4, top + 18, fb->width / 2, 3, theme->accent);
