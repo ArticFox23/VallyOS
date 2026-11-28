@@ -24,6 +24,7 @@ static vally_u32 load_saved_theme(void) {
     return status == 0 && size == sizeof(theme) && theme < VALLY_THEME_COUNT ? theme : 0;
 }
 
+/* Valid while the kernel still uses firmware's physical memory map. */
 int efi_save_theme(vally_u32 theme_index) {
     if (theme_index >= VALLY_THEME_COUNT || !runtime_services || !runtime_services->set_variable) return 0;
     u8 theme = (u8)theme_index;
