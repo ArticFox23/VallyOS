@@ -7,6 +7,20 @@
 #define GOP_PIXEL_RGB 0
 #define GOP_PIXEL_BGR 1
 
+static efi_guid theme_guid = {
+    0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x01}
+};
+static efi_char16 theme_variable_name[] = L"VallyOSTheme";
+
+static vally_u32 load_saved_theme(efi_system_table *st) {
+    if (!st || !st->runtime_services || !st->runtime_services->get_variable) return 0;
+    u8 theme = 0;
+    usize size = sizeof(theme);
+    efi_status status = st->runtime_services->get_variable(
+        theme_variable_name, &theme_guid, 0, &size, &theme);
+    return status == 0 && size == sizeof(theme) && theme < VALLY_THEME_COUNT ? theme : 0;
+}
+
 static void halt_cpu(void) {
     for (;;) __asm__ volatile ("hlt");
 }
@@ -59,7 +73,10 @@ efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
             .height = gop->mode->info->vertical_resolution,
             .pixels_per_scanline = gop->mode->info->pixels_per_scanline,
             .pixel_format = gop->mode->info->pixel_format
-        }
+        },
+        .set_variable = system_table->runtime_services && system_table->runtime_services->set_variable
+            ? (vally_set_variable_fn)system_table->runtime_services->set_variable : 0,
+        .theme_index = load_saved_theme(system_table)
     };
     status = prepare_handoff(system_table, image_handle, &boot_info);
     if (status) return status;
