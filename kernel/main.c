@@ -101,8 +101,9 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
     while (kernel_theme_names[theme_index][theme_width]) ++theme_width;
     framebuffer_draw_text(boot, text_x, text_y, scale, "VALLYOS", theme->foreground);
     framebuffer_fill_rect(boot, x0, bar_y, total_width, 3, theme->accent);
-    framebuffer_draw_text(boot, (fb->width - 72) / 2, ready_y,
-                          1, "KERNEL READY", theme->foreground);
+    draw_centered_text(boot, ready_y,
+                       appearance_page ? "APPEARANCE" : "KERNEL READY",
+                       theme->foreground);
     vally_u32 page_text_width = page_length * 6;
     framebuffer_draw_text(boot, (fb->width - page_text_width) / 2, pages_y,
                           1, page_text, theme->foreground);
