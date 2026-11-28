@@ -18,10 +18,11 @@ typedef struct {
 static const vally_graphics_theme kernel_themes[] = {
     { 0x00141f33, 0x00f1f3f5, 0x0038add0, 0x00916c46, 0x00f9b83f, 0x00ee6677 },
     { 0x00f6f6f4, 0x00656565, 0x0038add0, 0x00916c46, 0x00f9b83f, 0x00d74747 },
-    { 0x00150f05, 0x00f9b83f, 0x00d49225, 0x00916c46, 0x00ffc24b, 0x00ee6677 }
+    { 0x00150f05, 0x00f9b83f, 0x00d49225, 0x00916c46, 0x00ffc24b, 0x00ee6677 },
+    { 0x00000000, 0x00ffffff, 0x0000ffff, 0x00ffffff, 0x00ffe04a, 0x00ff6666 }
 };
 static const char *kernel_theme_names[] = {
-    "MIDNIGHT BLUE", "SOFT LIGHT", "WARM AMBER"
+    "MIDNIGHT BLUE", "SOFT LIGHT", "WARM AMBER", "HIGH CONTRAST"
 };
 #define KERNEL_THEME_COUNT VALLY_THEME_COUNT
 
