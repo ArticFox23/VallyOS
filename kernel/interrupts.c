@@ -122,7 +122,7 @@ void interrupts_init(const vally_boot_info *boot_info) {
         (interrupt_handler)exception_28, (interrupt_handler)exception_29, (interrupt_handler)exception_30, (interrupt_handler)exception_31
     };
     vally_u16 code_segment;
-    __asm__ volatile ("cli");
+    __asm__ volatile ("cli" ::: "memory");
     __asm__ volatile ("mov %%cs, %0" : "=r"(code_segment));
     active_boot_info = boot_info;
 
@@ -133,5 +133,5 @@ void interrupts_init(const vally_boot_info *boot_info) {
         .limit = sizeof(idt) - 1,
         .base = (vally_u64)idt
     };
-    __asm__ volatile ("lidt %0" : : "m"(idtr));
+    __asm__ volatile ("lidt %0" : : "m"(idtr) : "memory");
 }
