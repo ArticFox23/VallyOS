@@ -49,7 +49,7 @@ static vally_u32 append_page_count(char *text, vally_u64 free_pages) {
     return 11 + count;
 }
 
-static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *theme, vally_u32 theme_index, vally_u64 free_pages, vally_u32 save_status) {
+static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *theme, vally_u32 theme_index, vally_u64 free_pages, vally_u32 save_status, int appearance_page, vally_u32 selected_menu) {
     const vally_framebuffer_info *fb = &boot->framebuffer;
     vally_u32 scale = (fb->width - 40) / 69;
     vally_u32 height_scale = (fb->height - 86) / 18;
@@ -129,9 +129,9 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
 }
 
 static void draw_information(const vally_boot_info *boot, const vally_graphics_theme *theme,
-                             vally_u32 theme_index, vally_u64 free_pages) {
+                             vally_u32 theme_index, vally_u64 free_pages, vally_u32 tpm2_available) {
     const vally_framebuffer_info *fb = &boot->framebuffer;
-    vally_u32 top = (fb->height - 116) / 2;
+    vally_u32 top = (fb->height - 128) / 2;
     char page_text[32] = "FREE PAGES ";
     vally_u32 page_length = append_page_count(page_text, free_pages);
 
@@ -142,9 +142,12 @@ static void draw_information(const vally_boot_info *boot, const vally_graphics_t
     draw_centered_text(boot, top + 46, "ARCH X86 64", theme->foreground);
     framebuffer_draw_text(boot, (fb->width - page_length * 6) / 2, top + 58,
                           1, page_text, theme->foreground);
-    draw_centered_text(boot, top + 70, "GRAPHICS ACTIVE", theme->foreground);
-    draw_centered_text(boot, top + 82, kernel_theme_names[theme_index], theme->foreground);
-    draw_centered_text(boot, top + 108, "ESC BACK", theme->foreground);
+    draw_centered_text(boot, top + 70,
+                       tpm2_available ? "TPM2 UEFI INTERFACE" : "TPM2 NOT DETECTED",
+                       theme->foreground);
+    draw_centered_text(boot, top + 82, "GRAPHICS ACTIVE", theme->foreground);
+    draw_centered_text(boot, top + 94, kernel_theme_names[theme_index], theme->foreground);
+    draw_centered_text(boot, top + 116, "ESC BACK", theme->foreground);
 }
 
 static int check_page_allocator(void) {
@@ -216,7 +219,8 @@ void kernel_main(const vally_boot_info *boot_info) {
         }
 
         if (page == 2)
-            draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages);
+            draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
+                             boot_info->tpm2_interface_available);
         else
             draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
                       save_status, page == 1, selected_menu);
