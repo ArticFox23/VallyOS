@@ -162,7 +162,7 @@ static void draw_desktop(const vally_boot_info *boot, const vally_graphics_theme
     }
 
     framebuffer_fill_rect(boot, 0, fb->height - 20, fb->width, 20, theme->accent);
-    draw_centered_text(boot, fb->height - 13, "UP DOWN ENTER OPEN F2 OPTIONS", theme->background);
+    draw_centered_text(boot, fb->height - 13, "UP DOWN ENTER OPEN ESC SIGN OUT", theme->background);
 }
 
 static void draw_about(const vally_boot_info *boot, const vally_graphics_theme *theme) {
