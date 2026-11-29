@@ -7,20 +7,20 @@ VallyOS boots through UEFI and starts its own kernel. The project is exploring t
 ## What you can try
 
 - On first boot, create one local user. The next boot shows its sign-in screen.
-- After signing in, open desktop cards for **Settings**, **Task Manager**, **System Information**, and **About VallyOS**. Appearance and language selection are inside Settings.
+- The desktop shows **This PC**, **Documents**, **Settings**, and **Task Manager** icons, plus a Start menu and a bottom taskbar with app shortcuts. Documents is a placeholder until a filesystem exists.
 - Preview and save one of four color themes, and choose English or Italian in Settings.
-- See estimated CPU load, usable/free/used RAM, uptime, and whether the firmware exposes its TPM 2 interface.
+- The Task Manager refreshes estimated CPU load, usable/free memory, kernel-allocator memory use, and uptime. System Information shows the UEFI graphics mode and indicates that GPU load and networking are not yet available.
 - Read the startup time from kernel timer initialization to the first setup or sign-in screen.
 
 ## Controls
 
 - **First boot:** Tab moves between fields; Enter advances or saves.
 - **Sign-in/setup:** F2 opens Settings.
-- **Desktop:** Move and click the PS/2 mouse, or use Up/Down and Enter; Escape signs out.
+- **Desktop:** Click folder icons, Start, or taskbar shortcuts with a PS/2 mouse; Up/Down and Enter also open desktop icons. Escape signs out.
 - **Settings:** Up/Down selects Appearance or Language; Enter opens Appearance or switches the saved language; Escape returns.
 - **Appearance:** Left/Right previews themes; Enter saves; Escape returns to Settings.
 
-The current interface supports a PS/2 keyboard and a polled PS/2 mouse. Mouse input depends on the machine or emulator exposing a standard PS/2 controller. Native USB input is not implemented. The Task Manager CPU percentage is an estimate from idle timer ticks.
+The current interface supports a PS/2 keyboard and a polled PS/2 mouse. Mouse input depends on the machine or emulator exposing a standard PS/2 controller. Native USB input is not implemented. The CPU percentage is estimated from idle timer ticks. RAM use covers only pages allocated by the kernel page allocator, not every byte used by firmware or the kernel image. GPU utilization and network statistics need device drivers, which this prototype does not have yet.
 
 ## Build
 
