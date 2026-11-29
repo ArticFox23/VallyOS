@@ -289,6 +289,7 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
     framebuffer_draw_text(boot,122,bar_y+8,1,"TASK",theme->background);
     framebuffer_draw_text(boot,170,bar_y+8,1,ui_text("SETTINGS","IMPOSTAZIONI"),theme->background);
     framebuffer_draw_text(boot,265,bar_y+8,1,"INFO",theme->background);
+    framebuffer_draw_text(boot,315,bar_y+8,1,ui_text("NET","RETE"),theme->background);
     draw_mouse_cursor(boot,theme);
 }
 
@@ -650,7 +651,8 @@ void kernel_main(const vally_boot_info *boot_info) {
                         } else if (mouse_state.x < 120) { selected_menu = 1; key = VALLY_KEY_ENTER; }
                         else if (mouse_state.x < 166) { selected_menu = 3; key = VALLY_KEY_ENTER; }
                         else if (mouse_state.x < 260) { selected_menu = 2; key = VALLY_KEY_ENTER; }
-                        else { selected_menu = 0; key = VALLY_KEY_ENTER; }
+                        else if (mouse_state.x < 310) { selected_menu = 0; key = VALLY_KEY_ENTER; }
+                        else { page = 12; draw_network_page(boot_info, &kernel_themes[theme_index]); }
                     } else if (mouse_state.y >= 48 && mouse_state.y < 104) {
                         vally_u32 row = (mouse_state.y - 48) / 34;
                         vally_u32 col = mouse_state.x >= boot_info->framebuffer.width / 2;
