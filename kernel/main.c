@@ -225,38 +225,48 @@ static void draw_about(const vally_boot_info *boot, const vally_graphics_theme *
     draw_centered_text(boot, boot->framebuffer.height / 2 + 28, "ESC BACK", theme->foreground);
 }
 
+static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value);
+
 static void draw_information(const vally_boot_info *boot, const vally_graphics_theme *theme,
                              vally_u32 theme_index, vally_u64 free_pages,
                              vally_u32 tpm2_available, vally_u64 uptime_seconds) {
-    const vally_framebuffer_info *fb = &boot->framebuffer;
-    vally_u32 top = (fb->height - 128) / 2;
-    char page_text[32] = "FREE PAGES ";
-    char uptime_text[32] = "UPTIME ";
-    vally_u32 page_length = append_page_count(page_text, free_pages);
-    char digits[20];
-    vally_u32 digit_count = 0;
-    do {
-        digits[digit_count++] = (char)('0' + uptime_seconds % 10);
-        uptime_seconds /= 10;
-    } while (uptime_seconds);
-    for (vally_u32 i = 0; i < digit_count; ++i)
-        uptime_text[7 + i] = digits[digit_count - 1 - i];
-    uptime_text[7 + digit_count] = '\0';
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    vally_u32 top=(fb->height-136)/2,n;
+    vally_u64 total_pages=memory_total_pages();
+    vally_u64 used_pages=total_pages>free_pages?total_pages-free_pages:0;
+    char line[48];
+    framebuffer_clear(boot,theme->background);
+    framebuffer_fill_rect(boot,fb->width/4,top+18,fb->width/2,3,theme->accent);
+    draw_centered_text(boot,top,ui_text("SYSTEM INFORMATION","INFORMAZIONI SISTEMA"),theme->foreground);
+    draw_centered_text(boot,top+28,"CPU X86 64",theme->foreground);
 
-    framebuffer_clear(boot, theme->background);
-    framebuffer_fill_rect(boot, fb->width / 4, top + 18, fb->width / 2, 3, theme->accent);
-    draw_centered_text(boot, top, "VALLYOS", theme->foreground);
-    draw_centered_text(boot, top + 28, "SYSTEM INFORMATION", theme->foreground);
-    draw_centered_text(boot, top + 46, "ARCH X86 64", theme->foreground);
-    framebuffer_draw_text(boot, (fb->width - page_length * 6) / 2, top + 58,
-                          1, page_text, theme->foreground);
-    draw_centered_text(boot, top + 70,
-                       tpm2_available ? "TPM2 UEFI INTERFACE" : "TPM2 NOT DETECTED",
-                       theme->foreground);
-    draw_centered_text(boot, top + 82, "GRAPHICS ACTIVE", theme->foreground);
-    draw_centered_text(boot, top + 94, kernel_theme_names[theme_index], theme->foreground);
-    draw_centered_text(boot, top + 106, uptime_text, theme->foreground);
-    draw_centered_text(boot, top + 124, "ESC BACK", theme->foreground);
+    line[0]=0;n=0;const char *label=ui_text("RAM TOTAL ","RAM TOTALE ");
+    while(*label)line[n++]=*label++;
+    n=append_value(line,n,total_pages/256);line[n++]=' ';line[n++]='M';line[n++]='B';line[n]=0;
+    draw_centered_text(boot,top+40,line,theme->foreground);
+
+    line[0]=0;n=0;label=ui_text("RAM FREE ","RAM LIBERA ");
+    while(*label)line[n++]=*label++;
+    n=append_value(line,n,free_pages/256);line[n++]=' ';line[n++]='M';line[n++]='B';line[n]=0;
+    draw_centered_text(boot,top+52,line,theme->foreground);
+
+    line[0]=0;n=0;label=ui_text("RAM USED ","RAM USATA ");
+    while(*label)line[n++]=*label++;
+    n=append_value(line,n,used_pages/256);line[n++]=' ';line[n++]='M';line[n++]='B';line[n]=0;
+    draw_centered_text(boot,top+64,line,theme->foreground);
+
+    draw_centered_text(boot,top+76,tpm2_available?"TPM2 UEFI INTERFACE":"TPM2 NOT DETECTED",theme->foreground);
+    line[0]=0;n=0;label=ui_text("GPU GOP MODE ","VIDEO GOP ");
+    while(*label)line[n++]=*label++;
+    n=append_value(line,n,fb->width);line[n++]='X';n=append_value(line,n,fb->height);line[n]=0;
+    draw_centered_text(boot,top+88,line,theme->foreground);
+    draw_centered_text(boot,top+100,ui_text("NETWORK DRIVER NOT READY","DRIVER RETE NON DISPONIBILE"),theme->foreground);
+    draw_centered_text(boot,top+112,kernel_theme_names[theme_index],theme->foreground);
+
+    line[0]=0;n=0;label=ui_text("UPTIME ","TEMPO ATTIVO ");
+    while(*label)line[n++]=*label++;
+    n=append_value(line,n,uptime_seconds);line[n++]=' ';line[n++]='S';line[n]=0;
+    draw_centered_text(boot,top+124,line,theme->foreground);
 }
 
 static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value){
