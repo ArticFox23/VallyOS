@@ -223,7 +223,7 @@ static void draw_information(const vally_boot_info *boot, const vally_graphics_t
 
 static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value){
     char digits[20];vally_u32 count=0;do{digits[count++]=(char)('0'+value%10);value/=10;}while(value);
-    while(count)text[pos++]=digits[--count];text[pos]='\\0';return pos;
+    while(count)text[pos++]=digits[--count];text[pos]='\0';return pos;
 }
 static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_theme *theme,
                               vally_u32 cpu,vally_u64 uptime,vally_u64 total,vally_u64 free){
@@ -520,7 +520,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             if (key == VALLY_KEY_OPTIONS) {
                 settings_return_page = 4;
                 page = 6;
-                draw_settings(boot_info, &kernel_themes[theme_index]);
+                draw_settings(boot_info, &kernel_themes[theme_index], selected_setting, save_status);
                 continue;
             }
             char *field_value = setup_field == 0 ? setup_username :
@@ -673,7 +673,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         } else if (page == 5) {
             draw_about(boot_info, &kernel_themes[theme_index]);
         } else if (page == 6) {
-            draw_settings(boot_info, &kernel_themes[theme_index]);
+            draw_settings(boot_info, &kernel_themes[theme_index], selected_setting, save_status);
         } else {
             draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
         }
