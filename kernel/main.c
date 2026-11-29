@@ -19,6 +19,7 @@ typedef struct {
 } vally_graphics_theme;
 
 static vally_u32 ui_language, mouse_enabled, cursor_drawn, cursor_saved_x, cursor_saved_y;
+static vally_u32 startup_timer_hz = VALLY_TIMER_HZ;
 static vally_u32 cursor_saved[8][8];
 static vally_mouse_state mouse_state;
 static const char *ui_text(const char *en,const char *it){return ui_language?it:en;}
@@ -128,24 +129,74 @@ static void draw_appearance(const vally_boot_info *boot, const vally_graphics_th
     draw_centered_text(boot, controls_y, "ESC BACK", theme->foreground);
 }
 
-static void draw_settings(const vally_boot_info *boot, const vally_graphics_theme *theme,
-                          vally_u32 selected_setting, vally_u32 save_status) {
+static const char *region_name(vally_u32 region){
+    static const char *names[]={"UTC","ROME CET","NEW YORK EST"};
+    return region<3?names[region]:names[0];
+}
+static const char *performance_name(vally_u32 profile){
+    static const char *names[]={"HIGH 100 HZ","MEDIUM 50 HZ","LOW 20 HZ"};
+    return profile<3?names[profile]:names[1];
+}
+static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme *theme,
+                          vally_u32 selected,vally_u32 save_status,vally_u32 region,vally_u32 profile){
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    vally_u32 width=260,x=(fb->width-width)/2,y=fb->height/2-31;
+    vally_u32 x=(fb->width-320)/2,y=31;
+    const char *labels_en[]={"APPEARANCE","LANGUAGE","DATE AND TIME","REGION","PERFORMANCE"};
+    const char *labels_it[]={"ASPETTO","LINGUA","DATA E ORA","REGIONE","PRESTAZIONI"};
+    for(vally_u32 i=0;i<5;++i){
+        vally_u32 row_y=y+i*16;
+        if(i==selected)framebuffer_fill_rect(boot,x,row_y,320,14,theme->accent);
+        framebuffer_draw_text(boot,x+6,row_y+4,1,ui_language?labels_it[i]:labels_en[i],
+                              i==selected?theme->background:theme->foreground);
+        const char *value=i==0?ui_text("COLOR THEMES","TEMI COLORE"):
+                          i==1?(ui_language?"ITALIAN":"ENGLISH"):
+                          i==2?ui_text("UEFI CLOCK","OROLOGIO UEFI"):
+                          i==3?region_name(region):performance_name(profile);
+        framebuffer_draw_text(boot,x+192,row_y+4,1,value,
+                              i==selected?theme->background:theme->foreground);
+    }
+    if(save_status)draw_centered_text(boot,111,
+        save_status==1?ui_text("SETTING SAVED","IMPOSTAZIONE SALVATA"):
+                       ui_text("SAVE FAILED","SALVATAGGIO FALLITO"),
+        save_status==1?theme->foreground:theme->error);
+    framebuffer_fill_rect(boot,0,fb->height-20,fb->width,20,theme->accent);
+    draw_centered_text(boot,fb->height-13,
+        ui_text("UP DOWN SELECT ENTER CHANGE ESC BACK","SU GIU SCEGLI INVIO CAMBIA ESC INDIETRO"),
+        theme->background);
+}
+
+static vally_u32 month_days(vally_u32 year,vally_u32 month){
+    static const vally_u8 days[]={31,28,31,30,31,30,31,31,30,31,30,31};
+    if(month<1||month>12)return 31;
+    if(month==2&&(!(year%4)&&(year%100||!(year%400))))return 29;
+    return days[month-1];
+}
+static void draw_clock_settings(const vally_boot_info *boot,const vally_graphics_theme *theme,
+                                const vally_system_time *time,vally_u32 valid,vally_u32 field,
+                                vally_u32 region,vally_u32 status){
+    const vally_framebuffer_info *fb=&boot->framebuffer;
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
-    draw_centered_text(boot,9,ui_text("SETTINGS","IMPOSTAZIONI"),theme->background);
-    for(vally_u32 i=0;i<2;++i){
-        vally_u32 row_y=y+i*30,color=i==selected_setting?theme->accent:theme->foreground;
-        if(i==selected_setting)framebuffer_fill_rect(boot,x,row_y,width,26,color);
-        draw_centered_text(boot,row_y+4,i?ui_text("LANGUAGE","LINGUA"):ui_text("APPEARANCE","ASPETTO"),
-                           i==selected_setting?theme->background:theme->foreground);
-        draw_centered_text(boot,row_y+16,i?(ui_language?"ITALIAN":"ENGLISH"):ui_text("COLOR THEMES","TEMI COLORE"),
-                           i==selected_setting?theme->background:theme->foreground);
+    draw_centered_text(boot,9,ui_text("DATE AND TIME","DATA E ORA"),theme->background);
+    if(valid){
+        const char *labels[]={"YEAR","MONTH","DAY","HOUR","MINUTE","SECOND"};
+        vally_u32 values[]={time->year,time->month,time->day,time->hour,time->minute,time->second};
+        for(vally_u32 i=0;i<6;++i){
+            vally_u32 y=32+i*13;
+            if(i==field)framebuffer_fill_rect(boot,85,y-1,260,12,theme->accent);
+            framebuffer_draw_text(boot,94,y+2,1,ui_language?
+                (i==0?"ANNO":i==1?"MESE":i==2?"GIORNO":i==3?"ORA":i==4?"MINUTI":"SECONDI"):labels[i],
+                i==field?theme->background:theme->foreground);
+            char number[12];number[0]=0;vally_u32 n=append_value(number,0,values[i]);
+            framebuffer_draw_text(boot,270,y+2,1,number,i==field?theme->background:theme->foreground);
+        }
+        draw_centered_text(boot,111,region_name(region),theme->accent);
+        if(status)draw_centered_text(boot,119,status==1?ui_text("CLOCK SAVED","ORA SALVATA"):ui_text("SAVE FAILED","SALVATAGGIO FALLITO"),status==1?theme->foreground:theme->error);
+    }else{
+        draw_centered_text(boot,66,ui_text("UEFI CLOCK NOT AVAILABLE","OROLOGIO UEFI NON DISPONIBILE"),theme->error);
     }
-    if(save_status)draw_centered_text(boot,y+63,save_status==1?ui_text("LANGUAGE SAVED","LINGUA SALVATA"):ui_text("SAVE FAILED","SALVATAGGIO FALLITO"),save_status==1?theme->foreground:theme->error);
     framebuffer_fill_rect(boot,0,fb->height-20,fb->width,20,theme->accent);
-    draw_centered_text(boot,fb->height-13,ui_text("UP DOWN SELECT ENTER OPEN ESC BACK","SU GIU SELEZIONA INVIO APRI ESC INDIETRO"),theme->background);
+    draw_centered_text(boot,fb->height-13,ui_text("LEFT RIGHT FIELD UP DOWN CHANGE ENTER SAVE","SX DX CAMPO SU GIU CAMBIA INVIO SALVA"),theme->background);
 }
 
 static void draw_mouse_cursor(const vally_boot_info *boot,const vally_graphics_theme *theme){
@@ -593,7 +644,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             if (key == VALLY_KEY_OPTIONS) {
                 settings_return_page = 3;
                 page = 6;
-                draw_settings(boot_info, &kernel_themes[theme_index], selected_setting, save_status);
+                draw_settings(boot_info,&kernel_themes[theme_index],selected_setting,save_status,region_index,performance_profile);
                 continue;
             }
             if (character && login_length < sizeof(login_password) - 1) {
