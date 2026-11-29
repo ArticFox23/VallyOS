@@ -3,6 +3,7 @@
 #include "memory.h"
 #include "keyboard.h"
 #include "interrupts.h"
+#include "mouse.h"
 
 #define GOP_PIXEL_RGB 0
 #define GOP_PIXEL_BGR 1
@@ -15,6 +16,10 @@ typedef struct {
     vally_u32 sunlight;
     vally_u32 error;
 } vally_graphics_theme;
+
+static vally_u32 ui_language, mouse_enabled;
+static vally_mouse_state mouse_state;
+static const char *ui_text(const char *en,const char *it){return ui_language?it:en;}
 
 static const vally_graphics_theme kernel_themes[] = {
     { 0x00141f33, 0x00f1f3f5, 0x0038add0, 0x00916c46, 0x00f9b83f, 0x00ee6677 },
@@ -120,64 +125,65 @@ static void draw_appearance(const vally_boot_info *boot, const vally_graphics_th
     draw_centered_text(boot, controls_y, "ESC BACK", theme->foreground);
 }
 
-static void draw_settings(const vally_boot_info *boot, const vally_graphics_theme *theme) {
-    const vally_framebuffer_info *fb = &boot->framebuffer;
-    vally_u32 width = 240;
-    vally_u32 x = (fb->width - width) / 2;
-    vally_u32 y = fb->height / 2 - 20;
-    framebuffer_clear(boot, theme->background);
-    framebuffer_fill_rect(boot, 0, 0, fb->width, 26, theme->accent);
-    draw_centered_text(boot, 9, "SETTINGS", theme->background);
-    framebuffer_fill_rect(boot, x, y, width, 44, theme->accent);
-    draw_centered_text(boot, y + 9, "APPEARANCE", theme->background);
-    draw_centered_text(boot, y + 24, "COLOR THEMES", theme->background);
-    framebuffer_fill_rect(boot, 0, fb->height - 20, fb->width, 20, theme->accent);
-    draw_centered_text(boot, fb->height - 13, "ENTER OPEN ESC BACK", theme->background);
+static void draw_settings(const vally_boot_info *boot, const vally_graphics_theme *theme,
+                          vally_u32 selected_setting, vally_u32 save_status) {
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    vally_u32 width=260,x=(fb->width-width)/2,y=fb->height/2-31;
+    framebuffer_clear(boot,theme->background);
+    framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
+    draw_centered_text(boot,9,ui_text("SETTINGS","IMPOSTAZIONI"),theme->background);
+    for(vally_u32 i=0;i<2;++i){
+        vally_u32 row_y=y+i*30,color=i==selected_setting?theme->accent:theme->foreground;
+        if(i==selected_setting)framebuffer_fill_rect(boot,x,row_y,width,26,color);
+        draw_centered_text(boot,row_y+4,i?ui_text("LANGUAGE","LINGUA"):ui_text("APPEARANCE","ASPETTO"),
+                           i==selected_setting?theme->background:theme->foreground);
+        draw_centered_text(boot,row_y+16,i?(ui_language?"ITALIAN":"ENGLISH"):ui_text("COLOR THEMES","TEMI COLORE"),
+                           i==selected_setting?theme->background:theme->foreground);
+    }
+    if(save_status)draw_centered_text(boot,y+63,save_status==1?ui_text("LANGUAGE SAVED","LINGUA SALVATA"):ui_text("SAVE FAILED","SALVATAGGIO FALLITO"),save_status==1?theme->foreground:theme->error);
+    framebuffer_fill_rect(boot,0,fb->height-20,fb->width,20,theme->accent);
+    draw_centered_text(boot,fb->height-13,ui_text("UP DOWN SELECT ENTER OPEN ESC BACK","SU GIU SELEZIONA INVIO APRI ESC INDIETRO"),theme->background);
 }
 
-static void draw_desktop(const vally_boot_info *boot, const vally_graphics_theme *theme,
-                           vally_u32 selected_menu) {
-    const vally_framebuffer_info *fb = &boot->framebuffer;
-    static const char *labels[] = { "SETTINGS", "SYSTEM INFO", "ABOUT VALLYOS" };
-    static const char icons[] = { 'S', 'I', 'V' };
-    vally_u32 card_width = (fb->width - 80) / 3;
-    vally_u32 card_y = fb->height / 2 - 24;
-
-    framebuffer_clear(boot, theme->background);
-    framebuffer_fill_rect(boot, 0, 0, fb->width, 26, theme->accent);
-    framebuffer_draw_text(boot, 10, 9, 1, "VALLYOS", theme->background);
-    draw_centered_text(boot, 34, "BUILT IN THE PRINCIPALITY OF EISVERNA", theme->foreground);
-
-    for (vally_u32 i = 0; i < 3; ++i) {
-        vally_u32 x = 20 + i * (card_width + 10);
-        vally_u32 card_color = i == selected_menu ? theme->accent : theme->foreground;
-        if (i == selected_menu)
-            framebuffer_fill_rect(boot, x, card_y, card_width, 60, theme->accent);
-        framebuffer_fill_rect(boot, x, card_y, card_width, 2, card_color);
-        framebuffer_fill_rect(boot, x, card_y + 58, card_width, 2, card_color);
-        framebuffer_fill_rect(boot, x, card_y, 2, 60, card_color);
-        framebuffer_fill_rect(boot, x + card_width - 2, card_y, 2, 60, card_color);
-        framebuffer_fill_rect(boot, x + card_width / 2 - 8, card_y + 7, 16, 16, theme->sunlight);
-        char icon_text[] = { icons[i], '\0' };
-        framebuffer_draw_text(boot, x + card_width / 2 - 3, card_y + 11, 1,
-                              icon_text, theme->background);
-        vally_u32 label_width = 0;
-        while (labels[i][label_width]) ++label_width;
-        framebuffer_draw_text(boot, x + (card_width - label_width * 6) / 2, card_y + 37, 1,
-                              labels[i], i == selected_menu ? theme->background : theme->foreground);
+static void draw_mouse_cursor(const vally_boot_info *boot,const vally_graphics_theme *theme){
+    if(!mouse_enabled)return;
+    vally_u32 x=mouse_state.x,y=mouse_state.y;
+    framebuffer_fill_rect(boot,x,y,2,7,theme->foreground);
+    framebuffer_fill_rect(boot,x+2,y+2,2,4,theme->foreground);
+    framebuffer_fill_rect(boot,x+2,y+3,2,3,theme->background);
+}
+static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected_menu){
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    static const char *en[]={"SETTINGS","TASK MANAGER","SYSTEM INFO","ABOUT VALLYOS"};
+    static const char *it[]={"IMPOSTAZIONI","GESTIONE ATTIVITA","INFO SISTEMA","INFO VALLYOS"};
+    static const char icons[]={'S','T','I','V'};
+    vally_u32 card_width=(fb->width-80)/4,card_y=fb->height/2-24;
+    framebuffer_clear(boot,theme->background);
+    framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
+    framebuffer_draw_text(boot,10,9,1,"VALLYOS",theme->background);
+    draw_centered_text(boot,34,ui_text("BUILT IN THE PRINCIPALITY OF EISVERNA","COSTRUITO NEL PRINCIPATO DI EISVERNA"),theme->foreground);
+    for(vally_u32 i=0;i<4;++i){
+        vally_u32 x=20+i*(card_width+6),color=i==selected_menu?theme->accent:theme->foreground;
+        if(i==selected_menu)framebuffer_fill_rect(boot,x,card_y,card_width,60,color);
+        framebuffer_fill_rect(boot,x,card_y,card_width,2,color); framebuffer_fill_rect(boot,x,card_y+58,card_width,2,color);
+        framebuffer_fill_rect(boot,x,card_y,2,60,color); framebuffer_fill_rect(boot,x+card_width-2,card_y,2,60,color);
+        framebuffer_fill_rect(boot,x+card_width/2-8,card_y+7,16,16,theme->sunlight);
+        char icon[]={icons[i],'\0'}; framebuffer_draw_text(boot,x+card_width/2-3,card_y+11,1,icon,theme->background);
+        const char *label=ui_language?it[i]:en[i];vally_u32 w=0;while(label[w])++w;
+        if(w*6<=card_width)framebuffer_draw_text(boot,x+(card_width-w*6)/2,card_y+37,1,label,i==selected_menu?theme->background:theme->foreground);
     }
-
-    framebuffer_fill_rect(boot, 0, fb->height - 20, fb->width, 20, theme->accent);
-    draw_centered_text(boot, fb->height - 13, "UP DOWN ENTER OPEN ESC SIGN OUT", theme->background);
+    framebuffer_fill_rect(boot,0,fb->height-20,fb->width,20,theme->accent);
+    draw_centered_text(boot,fb->height-13,ui_text("UP DOWN ENTER OPEN ESC SIGN OUT","SU GIU INVIO APRI ESC ESCI"),theme->background);
+    draw_mouse_cursor(boot,theme);
 }
 
 static void draw_about(const vally_boot_info *boot, const vally_graphics_theme *theme) {
     framebuffer_clear(boot, theme->background);
-    draw_centered_text(boot, boot->framebuffer.height / 2 - 32, "ABOUT VALLYOS", theme->accent);
+    draw_centered_text(boot,boot->framebuffer.height/2-32,ui_text("ABOUT VALLYOS","INFO VALLYOS"),theme->accent);
     draw_centered_text(boot, boot->framebuffer.height / 2 - 12,
                        "EXPERIMENTAL X86 64 OPERATING SYSTEM", theme->foreground);
     draw_centered_text(boot, boot->framebuffer.height / 2 + 4,
-                       "BUILT IN THE PRINCIPALITY OF EISVERNA", theme->foreground);
+                       ui_text("BUILT IN THE PRINCIPALITY OF EISVERNA","COSTRUITO NEL PRINCIPATO DI EISVERNA"),theme->foreground);
     draw_centered_text(boot, boot->framebuffer.height / 2 + 28, "ESC BACK", theme->foreground);
 }
 
