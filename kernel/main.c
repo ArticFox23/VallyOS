@@ -450,7 +450,7 @@ static void draw_startup_time(const vally_boot_info *boot, const vally_graphics_
                               vally_u32 y, vally_u64 startup_ticks) {
     char time_text[32] = "KERNEL START 0.0S";
     char digits[20];
-    vally_u64 seconds = startup_ticks / VALLY_TIMER_HZ;
+    vally_u64 seconds = startup_ticks / startup_timer_hz;
     vally_u32 count = 0;
     do {
         digits[count++] = (char)('0' + seconds % 10);
@@ -459,7 +459,7 @@ static void draw_startup_time(const vally_boot_info *boot, const vally_graphics_
     vally_u32 pos = 13;
     for (vally_u32 i = 0; i < count; ++i) time_text[pos++] = digits[count - 1 - i];
     time_text[pos++] = '.';
-    time_text[pos++] = (char)('0' + (startup_ticks % VALLY_TIMER_HZ) * 10 / VALLY_TIMER_HZ);
+    time_text[pos++] = (char)('0' + (startup_ticks % startup_timer_hz) * 10 / startup_timer_hz);
     time_text[pos++] = 'S';
     time_text[pos] = '\0';
     draw_centered_text(boot, y, time_text, theme->foreground);
@@ -529,6 +529,9 @@ void kernel_main(const vally_boot_info *boot_info) {
     }
 
     interrupts_init(boot_info);
+    vally_u32 performance_profile = efi_load_performance();
+    timer_set_frequency(performance_profile==0?100:performance_profile==1?50:20);
+    startup_timer_hz = timer_frequency();
     vally_u64 kernel_start_ticks = timer_ticks();
     int memory_ready = memory_init(boot_info) && check_page_allocator();
     if (!memory_ready) kernel_panic(boot_info);
@@ -538,12 +541,9 @@ void kernel_main(const vally_boot_info *boot_info) {
     mouse_state.x = boot_info->framebuffer.width / 2;
     mouse_state.y = boot_info->framebuffer.height / 2;
     mouse_enabled = mouse_init();
-    ui_language = efi_load_language();
-    mouse_state.x = boot_info->framebuffer.width / 2;
-    mouse_state.y = boot_info->framebuffer.height / 2;
-    mouse_enabled = mouse_init();
     vally_u32 theme_index = boot_info->theme_index;
     vally_u32 saved_theme_index = theme_index;
+    vally_u32 region_index = efi_load_region();
     vally_user_record saved_user = { 0 };
     vally_u32 page = efi_load_user(&saved_user) ? 3 : 4;
     int user_exists = page == 3;
@@ -560,6 +560,9 @@ void kernel_main(const vally_boot_info *boot_info) {
     char note_draft[128] = { 0 };
     vally_u32 note_length = 0, note_editing = 0, documents_status = 0;
     vally_u32 settings_return_page = 0, selected_setting = 0, save_status = 0;
+    vally_system_time clock_time = {0};
+    vally_u32 clock_valid = 0, clock_field = 0, clock_dirty = 0, clock_status = 0;
+    vally_u64 clock_second = ~0ULL;
     vally_u64 cpu_sample_ticks = timer_ticks(), cpu_sample_idle_ticks = timer_idle_ticks();
     vally_u32 cpu_load = 0, previous_mouse_buttons = 0;
     vally_u64 task_second = ~0ULL;
@@ -618,7 +621,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             previous_mouse_buttons = mouse_state.buttons;
         }
         if (page == 7) {
-            vally_u64 now = timer_ticks(), seconds = now / VALLY_TIMER_HZ;
+            vally_u64 now = timer_ticks(), seconds = timer_milliseconds() / 1000;
             if (seconds != task_second) {
                 vally_u64 elapsed = now - cpu_sample_ticks;
                 vally_u64 idle = timer_idle_ticks() - cpu_sample_idle_ticks;
@@ -632,7 +635,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             }
         }
         if (page == 2) {
-            vally_u64 seconds = timer_ticks() / VALLY_TIMER_HZ;
+            vally_u64 seconds = timer_milliseconds() / 1000;
             if (seconds != info_second) {
                 info_second = seconds;
                 free_pages = memory_available_pages();
@@ -684,7 +687,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             if (key == VALLY_KEY_OPTIONS) {
                 settings_return_page = 4;
                 page = 6;
-                draw_settings(boot_info, &kernel_themes[theme_index], selected_setting, save_status);
+                draw_settings(boot_info, &kernel_themes[theme_index], selected_setting, save_status, region_index, performance_profile);
                 continue;
             }
             char *field_value = setup_field == 0 ? setup_username :
@@ -855,10 +858,10 @@ void kernel_main(const vally_boot_info *boot_info) {
         if (page == 1) {
             draw_appearance(boot_info, &kernel_themes[theme_index], theme_index, free_pages, save_status);
         } else if (page == 7) {
-            task_second = timer_ticks() / VALLY_TIMER_HZ;
+            task_second = timer_milliseconds() / 1000;
             draw_task_manager(boot_info, &kernel_themes[theme_index], cpu_load, task_second, memory_total_pages(), memory_available_pages());
         } else if (page == 2) {
-            info_second = timer_ticks() / VALLY_TIMER_HZ;
+            info_second = timer_milliseconds() / 1000;
             draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
                              boot_info->tpm2_interface_available, info_second);
         } else if (page == 3) {
