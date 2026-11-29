@@ -118,6 +118,24 @@ int efi_save_region(vally_u32 region){return save_preference(region_variable_nam
 vally_u32 efi_load_performance(void){return load_preference(performance_variable_name,2,1);}
 int efi_save_performance(vally_u32 profile){return save_preference(performance_variable_name,profile,2);}
 
+static efi_guid note_guid = {
+    0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x05}
+};
+static efi_char16 note_variable_name[] = L"VallyOSNote";
+
+vally_u32 efi_load_note(char *buffer,vally_u32 capacity){
+    if(!buffer||!capacity||!runtime_services||!runtime_services->get_variable)return 0;
+    usize size=capacity;
+    efi_status status=runtime_services->get_variable(note_variable_name,&note_guid,0,&size,buffer);
+    return status==0&&size<=capacity?(vally_u32)size:0;
+}
+int efi_save_note(const char *buffer,vally_u32 length){
+    if(!runtime_services||!runtime_services->set_variable||length>=128||(length&&!buffer))return 0;
+    if(!length)return runtime_services->set_variable(note_variable_name,&note_guid,0,0,0)==0;
+    return runtime_services->set_variable(note_variable_name,&note_guid,EFI_VARIABLE_FLAGS,
+                                          length,(void *)buffer)==0;
+}
+
 static efi_guid user_guid = {
     0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x02}
 };
