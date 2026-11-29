@@ -26,6 +26,7 @@ static vally_u32 opened_length;
 static vally_mouse_state mouse_state;
 static const char *ui_text(const char *en,const char *it){return ui_language?it:en;}
 static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value);
+static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page);
 
 static const vally_graphics_theme kernel_themes[] = {
     { 0x00141f33, 0x00f1f3f5, 0x0038add0, 0x00916c46, 0x00f9b83f, 0x00ee6677 },
@@ -204,7 +205,6 @@ static void draw_clock_settings(const vally_boot_info *boot,const vally_graphics
     }
     framebuffer_fill_rect(boot,0,fb->height-20,fb->width,20,theme->accent);
     draw_centered_text(boot,fb->height-13,ui_text("LEFT RIGHT FIELD UP DOWN CHANGE ENTER SAVE","SX DX CAMPO SU GIU CAMBIA INVIO SALVA"),theme->background);
-    draw_taskbar(boot,theme,10);
 }
 
 static void draw_mouse_cursor(const vally_boot_info *boot,const vally_graphics_theme *theme){
@@ -302,7 +302,7 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
         if(i==selected_menu)framebuffer_fill_rect(boot,x-7,y-5,184,30,theme->accent);
         framebuffer_fill_rect(boot,x,y+3,22,18,theme->sunlight);
         framebuffer_fill_rect(boot,x+3,y,11,5,theme->sunlight);
-        char icon[]={icons[i],'\\0'};
+        char icon[]={icons[i],'\0'};
         framebuffer_draw_text(boot,x+8,y+9,1,icon,theme->background);
         framebuffer_draw_text(boot,x+31,y+9,1,ui_language?it[i]:en[i],
                               i==selected_menu?theme->background:theme->foreground);
@@ -411,7 +411,6 @@ static void draw_information(const vally_boot_info *boot, const vally_graphics_t
     while(*label)line[n++]=*label++;
     n=append_value(line,n,uptime_seconds);line[n++]=' ';line[n++]='S';line[n]=0;
     draw_centered_text(boot,top+124,line,theme->foreground);
-    draw_taskbar(boot,theme,2);
 }
 
 static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value){
@@ -448,7 +447,6 @@ static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_t
         draw_centered_text(boot,162,ui_text("DISK/NETWORK DRIVERS NOT READY","DRIVER DISCO/RETE NON PRONTI"),theme->foreground);
     }
     draw_centered_text(boot,fb->height-13,ui_text("ESC BACK","ESC INDIETRO"),theme->foreground);
-    draw_taskbar(boot,theme,7);
 }
 
 static vally_u64 credential_hash(const char *username, const char *password) {
