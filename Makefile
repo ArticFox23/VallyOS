@@ -67,7 +67,7 @@ $(BUILD_DIR)/mouse.obj: $(KERNEL_DIR)/mouse.c $(KERNEL_DIR)/mouse.h $(KERNEL_DIR
 $(BUILD_DIR)/fs.obj: $(KERNEL_DIR)/fs.c $(KERNEL_DIR)/fs.h $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
-$(BUILD_DIR)/kernel_entry.obj: $(KERNEL_DIR)/efi_entry.c $(KERNEL_DIR)/boot_info.h $(SOURCE_DIR)/gop.h | $(BUILD_DIR)
+$(BUILD_DIR)/kernel_entry.obj: $(KERNEL_DIR)/efi_entry.c $(KERNEL_DIR)/boot_info.h $(SOURCE_DIR)/gop.h $(SOURCE_DIR)/console.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
 $(BOOT_OUTPUT): $(BOOT_OBJECTS) | $(EFI_DIR)
