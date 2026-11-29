@@ -54,9 +54,8 @@ vally_key keyboard_poll(char *character) {
     if (character) *character = 0;
 
     u8 status = read_port(0x64);
-    if (!(status & 1)) return VALLY_KEY_NONE;
+    if (!(status & 1) || (status & 0x20)) return VALLY_KEY_NONE;
     u8 code = read_port(0x60);
-    if (status & 0x20) return VALLY_KEY_NONE;
 
     if (code == 0xe0) {
         extended = 1;
