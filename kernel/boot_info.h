@@ -49,6 +49,8 @@ typedef struct {
 } vally_boot_info;
 
 int efi_save_theme(vally_u32 theme_index);
+vally_u32 efi_load_language(void);
+int efi_save_language(vally_u32 language);
 int efi_load_user(vally_user_record *user);
 int efi_save_user(const vally_user_record *user);
 void kernel_main(const vally_boot_info *boot_info);
