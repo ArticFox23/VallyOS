@@ -284,10 +284,8 @@ static void prepare_window_view(const vally_boot_info *boot){
     fb->width=app_window_width>6?app_window_width-6:1;
     fb->height=app_window_height>28?app_window_height-28:1;
 }
-static void draw_window_frame(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
+static void draw_window_chrome(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
     static const char *titles[]={"","APPEARANCE","SYSTEM INFORMATION","","ABOUT VALLYOS","SETTINGS","TASK MANAGER","","","DOCUMENTS","DATE AND TIME","","NETWORK"};
-    framebuffer_fill_rect(boot,app_window_x,app_window_y,app_window_width,app_window_height,theme->foreground);
-    framebuffer_fill_rect(boot,app_window_x+1,app_window_y+1,app_window_width-2,app_window_height-2,theme->background);
     framebuffer_fill_rect(boot,app_window_x+2,app_window_y+2,app_window_width-4,22,theme->accent);
     if(page<sizeof(titles)/sizeof(titles[0]))
         framebuffer_draw_text(boot,app_window_x+10,app_window_y+10,1,titles[page],theme->background);
@@ -299,6 +297,11 @@ static void draw_window_frame(const vally_boot_info *boot,const vally_graphics_t
     vally_u32 gx=app_window_x+app_window_width-13,gy=app_window_y+app_window_height-13;
     framebuffer_draw_line(boot,(int)gx,(int)(gy+7),(int)(gx+7),(int)gy,theme->accent);
     framebuffer_draw_line(boot,(int)gx,(int)(gy+11),(int)(gx+11),(int)gy,theme->accent);
+}
+static void draw_window_frame(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
+    framebuffer_fill_rect(boot,app_window_x,app_window_y,app_window_width,app_window_height,theme->foreground);
+    framebuffer_fill_rect(boot,app_window_x+1,app_window_y+1,app_window_width-2,app_window_height-2,theme->background);
+    draw_window_chrome(boot,theme,page);
 }
 static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected_menu){
     cursor_drawn=0;
@@ -791,7 +794,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 clock_second = seconds;
                 draw_clock_settings(&app_window_view,&kernel_themes[theme_index],&clock_time,clock_valid,
                                     clock_field,region_index,clock_status);
-                draw_window_frame(boot_info,&kernel_themes[theme_index],page);
+                draw_window_chrome(boot_info,&kernel_themes[theme_index],page);
                 draw_taskbar(boot_info,&kernel_themes[theme_index],page);
             }
         }
@@ -820,19 +823,6 @@ void kernel_main(const vally_boot_info *boot_info) {
                                  boot_info->tpm2_interface_available, seconds);
                 draw_window_frame(boot_info,&kernel_themes[theme_index],page);
                 draw_taskbar(boot_info,&kernel_themes[theme_index],page);
-            }
-        }
-        if (mouse_updated && (mouse_state.buttons & 1) &&
-            page != 0 && page != 3 && page != 4 && page != 8 && page != 11) {
-            if (mouse_state.y < 22 && mouse_state.x >= boot_info->framebuffer.width-24) {
-                page=0;draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu);
-                continue;
-            }
-            if (mouse_state.y >= boot_info->framebuffer.height-22 &&
-                mouse_state.x >= boot_info->framebuffer.width-68) {
-                page=8;start_selected=0;
-                draw_start_menu(boot_info,&kernel_themes[theme_index],start_selected,saved_user.username);
-                continue;
             }
         }
         if (page == 3) {
