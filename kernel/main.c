@@ -669,6 +669,7 @@ static void draw_documents(const vally_boot_info *boot,const vally_graphics_them
                             const char *draft,vally_u32 editing,vally_u32 status,vally_u32 selected){
     vally_fs_entry entries[8];
     vally_u32 count=fs_list("DOCUMENTS",entries,8);
+    vally_u32 first=selected>2?selected-2:0;
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,boot->framebuffer.width,26,theme->accent);
     draw_centered_text(boot,9,ui_text("FILES - DOCUMENTS","FILE - DOCUMENTI"),theme->background);
@@ -676,8 +677,8 @@ static void draw_documents(const vally_boot_info *boot,const vally_graphics_them
                        ide_available?ui_text("DISK HAS PARTITIONS / UNSUPPORTED","DISCO CON PARTIZIONI / NON SUPPORTATO"):
                                      ui_text("IDE DISK NOT FOUND","DISCO IDE NON TROVATO"),
                        fs_is_disk_backed()?theme->accent:theme->error);
-    for(vally_u32 i=0;i<count&&i<3;++i){
-        vally_u32 y=58+i*12;
+    for(vally_u32 row=0;row<3&&first+row<count;++row){
+        vally_u32 i=first+row,y=58+row*12;
         if(i==selected)framebuffer_fill_rect(boot,18,y-1,boot->framebuffer.width-36,11,theme->accent);
         char line[48];vally_u32 n=0;
         for(vally_u32 j=0;entries[i].name[j]&&n<24;++j)line[n++]=entries[i].name[j];
@@ -1012,7 +1013,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     fs_init();
     char saved_note[128]={0};
     vally_u32 saved_note_length=efi_load_note(saved_note,sizeof(saved_note));
-    if(saved_note_length)fs_write("DOCUMENTS","NOTE.TXT",saved_note,saved_note_length);
+    if(saved_note_length&&!fs_is_disk_backed())fs_write("DOCUMENTS","NOTE.TXT",saved_note,saved_note_length);
 
     ui_language = efi_load_language();
     mouse_state.x = boot_info->framebuffer.width - 12;
@@ -1227,7 +1228,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                         if(selected_setting<5)key=VALLY_KEY_ENTER;
                     }else if(page==9&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
                              mouse_state.y>=app_window_y+82&&mouse_state.y<app_window_y+118){
-                        fs_selected=(mouse_state.y-(app_window_y+82))/12;
+                        fs_selected=(fs_selected>2?fs_selected-2:0)+(mouse_state.y-(app_window_y+82))/12;
                         opened_length=0;documents_status=0;RENDER_ACTIVE_WINDOW();
                     }else if(page==10&&clock_valid&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
                              mouse_state.y>=app_window_y+56&&mouse_state.y<app_window_y+134){
