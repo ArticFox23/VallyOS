@@ -63,7 +63,7 @@ vally_key keyboard_poll(char *character) {
         released = 0;
         return VALLY_KEY_NONE;
     }
-    if (code == 0xf0 && scan_set != 1) {
+    if (code == 0xf0) {
         scan_set = 2;
         released = 1;
         return VALLY_KEY_NONE;
@@ -72,7 +72,6 @@ vally_key keyboard_poll(char *character) {
     int is_release = released || (scan_set != 2 && (code & 0x80));
     released = 0;
     if (code & 0x80) code &= 0x7f;
-    if (!scan_set) scan_set = 1;
 
     vally_key key = VALLY_KEY_NONE;
     char typed = 0;
