@@ -24,6 +24,10 @@ static vally_u32 cursor_saved[8][8];
 static char opened_content[64];
 static vally_u32 opened_length;
 static vally_mouse_state mouse_state;
+static vally_boot_info app_window_view;
+static vally_u32 app_window_x,app_window_y,app_window_width,app_window_height;
+static vally_u32 restore_window_x,restore_window_y,restore_window_width,restore_window_height;
+static vally_u32 app_window_maximized;
 static const char *ui_text(const char *en,const char *it){return ui_language?it:en;}
 static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value);
 static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page);
@@ -307,6 +311,35 @@ static void draw_startup_splash(const vally_boot_info *boot,const vally_graphics
         "BUILT IN THE PRINCIPALITY OF EISVERNA",theme->foreground);
 }
 
+static int is_window_app(vally_u32 page){
+    return page==1||page==2||page==5||page==6||page==7||page==9||page==10||page==12;
+}
+static void prepare_window_view(const vally_boot_info *boot){
+    app_window_view=*boot;
+    vally_framebuffer_info *fb=&app_window_view.framebuffer;
+    vally_u64 offset=(vally_u64)(app_window_y+25)*fb->pixels_per_scanline+app_window_x+3;
+    vally_u64 bytes=offset*sizeof(vally_u32);
+    fb->base_address+=bytes;
+    fb->buffer_size=fb->buffer_size>bytes?fb->buffer_size-bytes:0;
+    fb->width=app_window_width>6?app_window_width-6:1;
+    fb->height=app_window_height>28?app_window_height-28:1;
+}
+static void draw_window_frame(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
+    static const char *titles[]={"","APPEARANCE","SYSTEM INFORMATION","","ABOUT VALLYOS","SETTINGS","TASK MANAGER","","","DOCUMENTS","DATE AND TIME","","NETWORK"};
+    framebuffer_fill_rect(boot,app_window_x,app_window_y,app_window_width,app_window_height,theme->foreground);
+    framebuffer_fill_rect(boot,app_window_x+1,app_window_y+1,app_window_width-2,app_window_height-2,theme->background);
+    framebuffer_fill_rect(boot,app_window_x+2,app_window_y+2,app_window_width-4,22,theme->accent);
+    if(page<sizeof(titles)/sizeof(titles[0]))
+        framebuffer_draw_text(boot,app_window_x+10,app_window_y+10,1,titles[page],theme->background);
+    vally_u32 mx=app_window_x+app_window_width-43,cx=app_window_x+app_window_width-23;
+    framebuffer_fill_rect(boot,mx,app_window_y+4,18,18,theme->background);
+    framebuffer_draw_text(boot,mx+6,app_window_y+10,1,"M",theme->foreground);
+    framebuffer_fill_rect(boot,cx,app_window_y+4,18,18,theme->error);
+    framebuffer_draw_text(boot,cx+6,app_window_y+10,1,"X",theme->background);
+    vally_u32 gx=app_window_x+app_window_width-13,gy=app_window_y+app_window_height-13;
+    framebuffer_draw_line(boot,(int)gx,(int)(gy+7),(int)(gx+7),(int)gy,theme->accent);
+    framebuffer_draw_line(boot,(int)gx,(int)(gy+11),(int)(gx+11),(int)gy,theme->accent);
+}
 static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected_menu){
     cursor_drawn=0;
     const vally_framebuffer_info *fb=&boot->framebuffer;
