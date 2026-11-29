@@ -274,8 +274,10 @@ static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_t
     n=append_value(line,n,total/256);line[n++]=' ';line[n++]='M';line[n++]='B';line[n]=0;draw_centered_text(boot,54,line,theme->foreground);
     line[0]=0;n=0;label=ui_text("RAM FREE ","RAM LIBERA ");while(*label)line[n++]=*label++;
     n=append_value(line,n,free/256);line[n++]=' ';line[n++]='M';line[n++]='B';line[n]=0;draw_centered_text(boot,70,line,theme->foreground);
+    vally_u64 used = total > free ? total - free : 0;
     line[0]=0;n=0;label=ui_text("RAM USED ","RAM USATA ");while(*label)line[n++]=*label++;
-    n=append_value(line,n,(total-free)/256);line[n++]=' ';line[n++]='M';line[n++]='B';line[n]=0;draw_centered_text(boot,86,line,theme->foreground);
+    n=append_value(line,n,total?used*100/total:0);line[n++]='%';line[n++]=' ';n=append_value(line,n,used/256);
+    line[n++]=' ';line[n++]='M';line[n++]='B';line[n]=0;draw_centered_text(boot,86,line,theme->foreground);
     line[0]=0;n=0;label=ui_text("UPTIME ","TEMPO ATTIVO ");while(*label)line[n++]=*label++;
     n=append_value(line,n,uptime);line[n++]=' ';line[n++]='S';line[n]=0;draw_centered_text(boot,102,line,theme->foreground);
     draw_centered_text(boot,118,ui_text("CPU ESTIMATE FROM IDLE TIMER","STIMA CPU DA TIMER INATTIVO"),theme->foreground);
@@ -424,7 +426,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         boot_info->framebuffer.pixels_per_scanline < boot_info->framebuffer.width ||
         !boot_info->framebuffer.base_address ||
         boot_info->framebuffer.width < 430 || boot_info->framebuffer.height < 140) {
-        for (;;) __asm__ volatile ("hlt");
+        for (;;) KERNEL_IDLE_HALT();
     }
 
     interrupts_init(boot_info);
@@ -570,7 +572,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                                     "", login_length, 1);
                 draw_login_status(boot_info, theme, top, login_status);
             } else if (key != VALLY_KEY_OPTIONS) {
-                __asm__ volatile ("hlt");
+                KERNEL_IDLE_HALT();
             }
             continue;
         }
@@ -656,7 +658,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                            login_length, login_status, first_screen_ticks);
             }
             if (!character && key == VALLY_KEY_NONE)
-                __asm__ volatile ("hlt");
+                KERNEL_IDLE_HALT();
             continue;
         }
         if (page == 6) {
@@ -667,7 +669,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 if (selected_setting == 0) page = 1;
                 else { ui_language = 1 - ui_language; save_status = efi_save_language(ui_language) ? 1 : 2; }
             } else {
-                __asm__ volatile ("hlt");
+                KERNEL_IDLE_HALT();
                 continue;
             }
         } else if (page == 8) {
@@ -702,7 +704,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 if (page == 7) { task_second = ~0ULL; cpu_sample_ticks = timer_ticks(); cpu_sample_idle_ticks = timer_idle_ticks(); }
                 save_status = 0;
             } else {
-                __asm__ volatile ("hlt");
+                KERNEL_IDLE_HALT();
                 continue;
             }
         } else if (page == 1) {
@@ -720,13 +722,13 @@ void kernel_main(const vally_boot_info *boot_info) {
                 save_status = 0;
                 page = 6;
             } else {
-                __asm__ volatile ("hlt");
+                KERNEL_IDLE_HALT();
                 continue;
             }
         } else if (key == VALLY_KEY_ESCAPE) {
             page = 0;
         } else {
-            __asm__ volatile ("hlt");
+            KERNEL_IDLE_HALT();
             continue;
         }
 
