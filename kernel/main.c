@@ -17,7 +17,8 @@ typedef struct {
     vally_u32 error;
 } vally_graphics_theme;
 
-static vally_u32 ui_language, mouse_enabled;
+static vally_u32 ui_language, mouse_enabled, cursor_drawn, cursor_saved_x, cursor_saved_y;
+static vally_u32 cursor_saved[8][8];
 static vally_mouse_state mouse_state;
 static const char *ui_text(const char *en,const char *it){return ui_language?it:en;}
 
@@ -147,20 +148,30 @@ static void draw_settings(const vally_boot_info *boot, const vally_graphics_them
 
 static void draw_mouse_cursor(const vally_boot_info *boot,const vally_graphics_theme *theme){
     if(!mouse_enabled)return;
-    vally_u32 x=mouse_state.x,y=mouse_state.y;
-    framebuffer_fill_rect(boot,x,y,2,7,theme->foreground);
-    framebuffer_fill_rect(boot,x+2,y+2,2,4,theme->foreground);
-    framebuffer_fill_rect(boot,x+2,y+3,2,3,theme->background);
-}
-static void draw_mouse_cursor(const vally_boot_info *boot,const vally_graphics_theme *theme){
-    if(!mouse_enabled)return;
-    vally_u32 x=mouse_state.x,y=mouse_state.y;
-    framebuffer_fill_rect(boot,x,y,2,7,theme->foreground);
-    framebuffer_fill_rect(boot,x+2,y+2,2,4,theme->foreground);
-    framebuffer_fill_rect(boot,x+2,y+3,2,3,theme->background);
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    volatile vally_u32 *pixels=(volatile vally_u32 *)(vally_u64)fb->base_address;
+    if(cursor_drawn){
+        for(vally_u32 y=0;y<8;++y)for(vally_u32 x=0;x<8;++x){
+            vally_u64 index=(vally_u64)(cursor_saved_y+y)*fb->pixels_per_scanline+cursor_saved_x+x;
+            if(cursor_saved_x+x<fb->width&&cursor_saved_y+y<fb->height&&index<fb->buffer_size/4)
+                pixels[index]=cursor_saved[y][x];
+        }
+    }
+    cursor_saved_x=mouse_state.x;cursor_saved_y=mouse_state.y;
+    for(vally_u32 y=0;y<8;++y)for(vally_u32 x=0;x<8;++x){
+        vally_u32 px=cursor_saved_x+x,py=cursor_saved_y+y;
+        vally_u64 index=(vally_u64)py*fb->pixels_per_scanline+px;
+        if(px>=fb->width||py>=fb->height||index>=fb->buffer_size/4)continue;
+        cursor_saved[y][x]=pixels[index];
+        if((y==0&&x<2)||(x==0&&y<7)||(x==1&&y==1)||(y==2&&x==2)||
+           (y==3&&x==3)||(y==4&&x==4)||(y==5&&x==5))
+            framebuffer_put_pixel(boot,px,py,theme->foreground);
+    }
+    cursor_drawn=1;
 }
 
 static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected_menu){
+    cursor_drawn=0;
     const vally_framebuffer_info *fb=&boot->framebuffer;
     static const char *en[]={"THIS PC","DOCUMENTS","SETTINGS","TASK MANAGER"};
     static const char *it[]={"QUESTO PC","DOCUMENTI","IMPOSTAZIONI","GESTIONE ATTIVITA"};
@@ -194,7 +205,10 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
     const vally_framebuffer_info *fb=&boot->framebuffer;
     static const char *en[]={"DOCUMENTS","TASK MANAGER","SETTINGS","THIS PC","ABOUT"};
     static const char *it[]={"DOCUMENTI","GESTIONE ATTIVITA","IMPOSTAZIONI","QUESTO PC","INFO"};
+    vally_u32 cursor_was_enabled=mouse_enabled;
+    mouse_enabled=0;
     draw_desktop(boot,theme,0);
+    mouse_enabled=cursor_was_enabled;
     vally_u32 y=fb->height-22-92;
     framebuffer_fill_rect(boot,8,y,178,92,theme->foreground);
     framebuffer_fill_rect(boot,10,y+2,174,88,theme->background);
@@ -492,7 +506,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                                                          boot_info->framebuffer.height);
         vally_key key = keyboard_poll(&character);
         if (mouse_updated) {
-            if (page == 0) draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
+            if (page == 0) draw_mouse_cursor(boot_info, &kernel_themes[theme_index]);
             if ((mouse_state.buttons & 1) && !(previous_mouse_buttons & 1)) {
                 vally_u32 bar_y = boot_info->framebuffer.height - 22;
                 if (page == 0) {
