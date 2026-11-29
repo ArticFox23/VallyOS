@@ -93,10 +93,14 @@ vally_key keyboard_poll(char *character) {
             if (code == 0x5a) key = VALLY_KEY_ENTER;
             else if (code == 0x76) key = VALLY_KEY_ESCAPE;
             else if (code == 0x66) key = VALLY_KEY_BACKSPACE;
+            else if (code == 0x0d) key = VALLY_KEY_TAB;
+            else if (code == 0x06) key = VALLY_KEY_OPTIONS;
         } else {
             if (code == 0x1c) key = VALLY_KEY_ENTER;
             else if (code == 0x01) key = VALLY_KEY_ESCAPE;
             else if (code == 0x0e) key = VALLY_KEY_BACKSPACE;
+            else if (code == 0x0f) key = VALLY_KEY_TAB;
+            else if (code == 0x3c) key = VALLY_KEY_OPTIONS;
         }
     }
     extended = 0;
