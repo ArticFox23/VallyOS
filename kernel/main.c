@@ -198,21 +198,44 @@ static void draw_field(const vally_boot_info *boot, const vally_graphics_theme *
     }
 }
 
+static void draw_startup_time(const vally_boot_info *boot, const vally_graphics_theme *theme,
+                              vally_u32 y, vally_u64 startup_ticks) {
+    char time_text[32] = "KERNEL START 0.0S";
+    char digits[20];
+    vally_u64 seconds = startup_ticks / VALLY_TIMER_HZ;
+    vally_u32 count = 0;
+    do {
+        digits[count++] = (char)('0' + seconds % 10);
+        seconds /= 10;
+    } while (seconds);
+    vally_u32 pos = 13;
+    for (vally_u32 i = 0; i < count; ++i) time_text[pos++] = digits[count - 1 - i];
+    time_text[pos++] = '.';
+    time_text[pos++] = (char)('0' + (startup_ticks % VALLY_TIMER_HZ) * 10 / VALLY_TIMER_HZ);
+    time_text[pos++] = 'S';
+    time_text[pos] = '\0';
+    draw_centered_text(boot, y, time_text, theme->foreground);
+}
+
 static void draw_setup(const vally_boot_info *boot, const vally_graphics_theme *theme,
                        const char *username, const char *password, const char *confirmation,
-                       vally_u32 field, vally_u32 status) {
-    vally_u32 top = (boot->framebuffer.height - 136) / 2;
+                       vally_u32 field, vally_u32 status, vally_u64 startup_ticks) {
+    vally_u32 top = (boot->framebuffer.height - 134) / 2;
+    vally_u32 password_length = 0, confirmation_length = 0;
+    while (password[password_length]) ++password_length;
+    while (confirmation[confirmation_length]) ++confirmation_length;
     framebuffer_clear(boot, theme->background);
     draw_centered_text(boot, top, "CREATE YOUR USER", theme->accent);
-    draw_field(boot, theme, top + 15, "USER NAME", username, 0, 0, field == 0);
-    draw_field(boot, theme, top + 43, "PASSWORD", password, 0, 1, field == 1);
-    draw_field(boot, theme, top + 71, "CONFIRM PASSWORD", confirmation, 0, 1, field == 2);
+    draw_field(boot, theme, top + 14, "USER NAME", username, 0, 0, field == 0);
+    draw_field(boot, theme, top + 40, "PASSWORD", password, password_length, 1, field == 1);
+    draw_field(boot, theme, top + 66, "CONFIRM PASSWORD", confirmation, confirmation_length, 1, field == 2);
     const char *message = status == 1 ? "NAME REQUIRED" :
                           status == 2 ? "PASSWORD MIN 4 CHARS" :
                           status == 3 ? "PASSWORDS DO NOT MATCH" :
                           status == 4 ? "SAVE FAILED" : "TAB NEXT ENTER SAVE";
-    draw_centered_text(boot, top + 104, message, status ? theme->error : theme->foreground);
-    draw_centered_text(boot, top + 120, "F2 SYSTEM OPTIONS", theme->foreground);
+    draw_centered_text(boot, top + 96, message, status ? theme->error : theme->foreground);
+    draw_centered_text(boot, top + 110, "F2 SYSTEM OPTIONS", theme->foreground);
+    draw_startup_time(boot, theme, top + 124, startup_ticks);
 }
 
 static void draw_login(const vally_boot_info *boot, const vally_graphics_theme *theme,
@@ -240,22 +263,7 @@ static void draw_login(const vally_boot_info *boot, const vally_graphics_theme *
                        status == 3 ? "ACCOUNT SAVED SIGN IN" : "ENTER PASSWORD",
                        status ? theme->error : theme->foreground);
     draw_centered_text(boot, top + 98, "F2 SYSTEM OPTIONS", theme->foreground);
-
-    char time_text[32] = "KERNEL START 0.0S";
-    char digits[20];
-    vally_u64 seconds = startup_ticks / VALLY_TIMER_HZ;
-    vally_u32 count = 0;
-    do {
-        digits[count++] = (char)('0' + seconds % 10);
-        seconds /= 10;
-    } while (seconds);
-    vally_u32 pos = 13;
-    for (vally_u32 i = 0; i < count; ++i) time_text[pos++] = digits[count - 1 - i];
-    time_text[pos++] = '.';
-    time_text[pos++] = (char)('0' + (startup_ticks % VALLY_TIMER_HZ) * 10 / VALLY_TIMER_HZ);
-    time_text[pos++] = 'S';
-    time_text[pos] = '\0';
-    draw_centered_text(boot, top + 110, time_text, theme->foreground);
+    draw_startup_time(boot, theme, top + 110, startup_ticks);
 }
 
 static int check_page_allocator(void) {
@@ -307,14 +315,14 @@ void kernel_main(const vally_boot_info *boot_info) {
                    login_length, login_status, 0);
     else
         draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
-                   setup_confirmation, setup_field, setup_status);
+                   setup_confirmation, setup_field, setup_status, 0);
     vally_u64 first_screen_ticks = timer_ticks() - kernel_start_ticks;
     if (page == 3)
         draw_login(boot_info, &kernel_themes[theme_index], saved_user.username, login_password,
                    login_length, login_status, first_screen_ticks);
     else
         draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
-                   setup_confirmation, setup_field, setup_status);
+                   setup_confirmation, setup_field, setup_status, first_screen_ticks);
     for (;;) {
         char character = 0;
         vally_key key = keyboard_poll(&character);
@@ -444,7 +452,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             }
             if (page == 4)
                 draw_setup(boot_info, &kernel_themes[theme_index], setup_username,
-                           setup_password, setup_confirmation, setup_field, setup_status);
+                           setup_password, setup_confirmation, setup_field, setup_status, first_screen_ticks);
             else
                 draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
                            login_password, login_length, login_status, first_screen_ticks);
@@ -498,7 +506,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                        login_password, login_length, login_status, first_screen_ticks);
         } else if (page == 4) {
             draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
-                       setup_confirmation, setup_field, setup_status);
+                       setup_confirmation, setup_field, setup_status, first_screen_ticks);
         } else
             draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
                       save_status, page == 1, selected_menu);
