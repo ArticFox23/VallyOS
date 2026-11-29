@@ -239,7 +239,7 @@ static void draw_setup(const vally_boot_info *boot, const vally_graphics_theme *
 }
 
 static void draw_login(const vally_boot_info *boot, const vally_graphics_theme *theme,
-                       const char *username, const char *password, vally_u32 password_length,
+                       const char *username, vally_u32 password_length,
                        vally_u32 status, vally_u64 startup_ticks) {
     const vally_framebuffer_info *fb = &boot->framebuffer;
     vally_u32 top = (fb->height - 118) / 2;
@@ -294,7 +294,6 @@ void kernel_main(const vally_boot_info *boot_info) {
 
     vally_u32 theme_index = boot_info->theme_index;
     vally_u32 saved_theme_index = theme_index;
-    vally_u32 save_status = 0;
     vally_user_record saved_user = { 0 };
     vally_u32 page = efi_load_user(&saved_user) ? 3 : 4;
     int user_exists = page == 3;
@@ -311,14 +310,14 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u64 free_pages = memory_available_pages();
     vally_u64 info_second = ~0ULL;
     if (page == 3)
-        draw_login(boot_info, &kernel_themes[theme_index], saved_user.username, login_password,
+        draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
                    login_length, login_status, 0);
     else
         draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
                    setup_confirmation, setup_field, setup_status, 0);
     vally_u64 first_screen_ticks = timer_ticks() - kernel_start_ticks;
     if (page == 3)
-        draw_login(boot_info, &kernel_themes[theme_index], saved_user.username, login_password,
+        draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
                    login_length, login_status, first_screen_ticks);
     else
         draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
@@ -365,7 +364,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             }
             if (character || key == VALLY_KEY_BACKSPACE || key == VALLY_KEY_ENTER)
                 draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
-                           login_password, login_length, login_status, first_screen_ticks);
+                           login_length, login_status, first_screen_ticks);
             else if (key != VALLY_KEY_OPTIONS)
                 __asm__ volatile ("hlt");
             continue;
@@ -438,7 +437,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                            setup_password, setup_confirmation, setup_field, setup_status, first_screen_ticks);
             else
                 draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
-                           login_password, login_length, login_status, first_screen_ticks);
+                           login_length, login_status, first_screen_ticks);
             if (!character && key == VALLY_KEY_NONE)
                 __asm__ volatile ("hlt");
             continue;
@@ -486,7 +485,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                              boot_info->tpm2_interface_available, info_second);
         } else if (page == 3) {
             draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
-                       login_password, login_length, login_status, first_screen_ticks);
+                       login_length, login_status, first_screen_ticks);
         } else if (page == 4) {
             draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
                        setup_confirmation, setup_field, setup_status, first_screen_ticks);
