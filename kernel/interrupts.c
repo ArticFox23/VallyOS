@@ -113,7 +113,9 @@ DEFINE_EXCEPTION_NO_ERROR(31)
 
 
 static volatile vally_u64 tick_count;
+static volatile vally_u64 millisecond_count;
 static volatile vally_u64 idle_tick_count;
+static volatile vally_u32 active_timer_hz = VALLY_TIMER_HZ;
 static volatile vally_u32 cpu_idle;
 
 static void port_out(vally_u16 port, vally_u8 value) {
@@ -127,12 +129,30 @@ static void io_wait(void) {
 static __attribute__((interrupt)) void timer_interrupt(interrupt_frame *frame) {
     (void)frame;
     ++tick_count;
+    millisecond_count += 1000 / active_timer_hz;
     if (cpu_idle) ++idle_tick_count;
     port_out(0x20, 0x20);
 }
 
 vally_u64 timer_ticks(void) {
     return tick_count;
+}
+
+vally_u64 timer_milliseconds(void) {
+    return millisecond_count;
+}
+
+vally_u32 timer_frequency(void) {
+    return active_timer_hz;
+}
+
+void timer_set_frequency(vally_u32 hz) {
+    if (hz != 20 && hz != 50 && hz != 100) return;
+    active_timer_hz = hz;
+    vally_u16 divisor = (vally_u16)(1193182 / hz);
+    port_out(0x43, 0x36);
+    port_out(0x40, (vally_u8)divisor);
+    port_out(0x40, (vally_u8)(divisor >> 8));
 }
 
 vally_u64 timer_idle_ticks(void) {
@@ -157,7 +177,8 @@ static void remap_pic(void) {
 }
 
 static void start_pit(void) {
-    vally_u16 divisor = 1193182 / VALLY_TIMER_HZ;
+    active_timer_hz = VALLY_TIMER_HZ;
+    vally_u16 divisor = 1193182 / active_timer_hz;
     port_out(0x43, 0x36);
     port_out(0x40, (vally_u8)divisor);
     port_out(0x40, (vally_u8)(divisor >> 8));
