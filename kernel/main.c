@@ -246,6 +246,7 @@ static void draw_information(const vally_boot_info *boot, const vally_graphics_t
                              vally_u32 tpm2_available, vally_u64 uptime_seconds) {
     const vally_framebuffer_info *fb=&boot->framebuffer;
     vally_u32 top=(fb->height-136)/2,n;
+    (void)theme_index;
     vally_u64 total_pages=memory_total_pages();
     vally_u64 used_pages=total_pages>free_pages?total_pages-free_pages:0;
     char line[48];
@@ -480,6 +481,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u32 setup_field = 0;
     vally_u32 setup_status = 0;
     vally_u32 selected_menu = 0;
+    vally_u32 start_selected = 0;
     vally_u32 settings_return_page = 0, selected_setting = 0, save_status = 0;
     vally_u64 cpu_sample_ticks = timer_ticks(), cpu_sample_idle_ticks = timer_idle_ticks();
     vally_u32 cpu_load = 0, previous_mouse_buttons = 0;
