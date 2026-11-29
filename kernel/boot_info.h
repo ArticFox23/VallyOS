@@ -27,6 +27,16 @@ typedef struct {
 } vally_memory_map_info;
 
 #define VALLY_THEME_COUNT 4
+#define VALLY_USER_NAME_CAPACITY 16
+#define VALLY_USER_MAGIC 0x56555352U
+#define VALLY_USER_VERSION 1
+
+typedef struct {
+    vally_u32 magic;
+    vally_u32 version;
+    char username[VALLY_USER_NAME_CAPACITY];
+    vally_u64 password_hash;
+} vally_user_record;
 
 typedef struct {
     vally_u64 magic;
@@ -39,6 +49,8 @@ typedef struct {
 } vally_boot_info;
 
 int efi_save_theme(vally_u32 theme_index);
+int efi_load_user(vally_user_record *user);
+int efi_save_user(const vally_user_record *user);
 void kernel_main(const vally_boot_info *boot_info);
 
 #endif
