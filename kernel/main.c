@@ -185,7 +185,7 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
         if(i==selected_menu)framebuffer_fill_rect(boot,x-4,y-2,170,27,theme->accent);
         framebuffer_fill_rect(boot,x,y+4,18,13,theme->sunlight);
         framebuffer_fill_rect(boot,x+2,y+1,9,4,theme->sunlight);
-        char icon[]={icons[i],'\\0'};
+        char icon[]={icons[i],'\0'};
         framebuffer_draw_text(boot,x+6,y+7,1,icon,theme->background);
         framebuffer_draw_text(boot,x+24,y+7,1,ui_language?it[i]:en[i],
                               i==selected_menu?theme->background:theme->foreground);
