@@ -233,7 +233,7 @@ static void draw_setup(const vally_boot_info *boot, const vally_graphics_theme *
                           status == 2 ? "PASSWORD MIN 4 CHARS" :
                           status == 3 ? "PASSWORDS DO NOT MATCH" :
                           status == 4 ? "SAVE FAILED" : "TAB NEXT ENTER SAVE";
-    draw_centered_text(boot, top + 96, message, status == 1 || status == 2 ? theme->error : theme->foreground);
+    draw_centered_text(boot, top + 96, message, status ? theme->error : theme->foreground);
     draw_centered_text(boot, top + 110, "F2 SYSTEM OPTIONS", theme->foreground);
     draw_startup_time(boot, theme, top + 124, startup_ticks);
 }
@@ -261,7 +261,7 @@ static void draw_login(const vally_boot_info *boot, const vally_graphics_theme *
                        status == 1 ? "INCORRECT PASSWORD" :
                        status == 2 ? "ENTER PASSWORD FIRST" :
                        status == 3 ? "ACCOUNT SAVED SIGN IN" : "ENTER PASSWORD",
-                       status ? theme->error : theme->foreground);
+                       status == 1 || status == 2 ? theme->error : theme->foreground);
     draw_centered_text(boot, top + 98, "F2 SYSTEM OPTIONS", theme->foreground);
     draw_startup_time(boot, theme, top + 110, startup_ticks);
 }
