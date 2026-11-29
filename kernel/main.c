@@ -194,7 +194,7 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
     const vally_framebuffer_info *fb=&boot->framebuffer;
     static const char *en[]={"DOCUMENTS","TASK MANAGER","SETTINGS","THIS PC","ABOUT"};
     static const char *it[]={"DOCUMENTI","GESTIONE ATTIVITA","IMPOSTAZIONI","QUESTO PC","INFO"};
-    draw_desktop(boot,theme,selected_menu);
+    draw_desktop(boot,theme,0);
     vally_u32 y=fb->height-22-92;
     framebuffer_fill_rect(boot,8,y,178,92,theme->foreground);
     framebuffer_fill_rect(boot,10,y+2,174,88,theme->background);
@@ -476,19 +476,39 @@ void kernel_main(const vally_boot_info *boot_info) {
     for (;;) {
         interrupts_set_idle(0);
         char character = 0;
+        int mouse_updated = mouse_enabled && mouse_poll(&mouse_state, boot_info->framebuffer.width,
+                                                         boot_info->framebuffer.height);
         vally_key key = keyboard_poll(&character);
-        if (page == 0 && mouse_enabled && mouse_poll(&mouse_state, boot_info->framebuffer.width, boot_info->framebuffer.height)) {
-            draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
+        if (mouse_updated) {
+            if (page == 0) draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
             if ((mouse_state.buttons & 1) && !(previous_mouse_buttons & 1)) {
-                vally_u32 cw = (boot_info->framebuffer.width - 80) / 4;
-                vally_u32 cy = boot_info->framebuffer.height / 2 - 24;
-                if (mouse_state.y >= cy && mouse_state.y < cy + 60)
-                    for (vally_u32 i = 0; i < 4; ++i) {
-                        vally_u32 x = 20 + i * (cw + 6);
-                        if (mouse_state.x >= x && mouse_state.x < x + cw) {
-                            selected_menu = i; key = VALLY_KEY_ENTER; break;
-                        }
+                vally_u32 bar_y = boot_info->framebuffer.height - 22;
+                if (page == 0) {
+                    if (mouse_state.y >= bar_y) {
+                        if (mouse_state.x < 60) {
+                            page = 8;
+                            draw_start_menu(boot_info, &kernel_themes[theme_index], start_selected);
+                        } else if (mouse_state.x < 120) { selected_menu = 1; key = VALLY_KEY_ENTER; }
+                        else if (mouse_state.x < 166) { selected_menu = 3; key = VALLY_KEY_ENTER; }
+                        else if (mouse_state.x < 260) { selected_menu = 2; key = VALLY_KEY_ENTER; }
+                        else { selected_menu = 0; key = VALLY_KEY_ENTER; }
+                    } else if (mouse_state.y >= 48 && mouse_state.y < 104) {
+                        vally_u32 row = (mouse_state.y - 48) / 34;
+                        vally_u32 col = mouse_state.x >= boot_info->framebuffer.width / 2;
+                        selected_menu = row * 2 + col;
+                        if (selected_menu < 4) key = VALLY_KEY_ENTER;
                     }
+                } else if (page == 8) {
+                    vally_u32 menu_y = boot_info->framebuffer.height - 22 - 92;
+                    if (mouse_state.x >= 8 && mouse_state.x < 186 &&
+                        mouse_state.y >= menu_y + 19 && mouse_state.y < menu_y + 19 + 5 * 14) {
+                        start_selected = (mouse_state.y - menu_y - 19) / 14;
+                        key = VALLY_KEY_ENTER;
+                    } else if (mouse_state.y < menu_y || mouse_state.x >= 186) {
+                        page = 0;
+                        draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
+                    }
+                }
             }
             previous_mouse_buttons = mouse_state.buttons;
         }
@@ -650,6 +670,22 @@ void kernel_main(const vally_boot_info *boot_info) {
                 __asm__ volatile ("hlt");
                 continue;
             }
+        } else if (page == 8) {
+            if (key == VALLY_KEY_ESCAPE) page = 0;
+            else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN)
+                start_selected = (start_selected + (key == VALLY_KEY_UP ? 4 : 1)) % 5;
+            else if (key == VALLY_KEY_ENTER) {
+                page = start_selected == 0 ? 9 : start_selected == 1 ? 7 :
+                       start_selected == 2 ? 6 : start_selected == 3 ? 2 : 5;
+                if (page == 7) { task_second = ~0ULL; cpu_sample_ticks = timer_ticks(); cpu_sample_idle_ticks = timer_idle_ticks(); }
+                if (page == 6) settings_return_page = 0;
+            } else {
+                draw_start_menu(boot_info, &kernel_themes[theme_index], start_selected);
+                KERNEL_IDLE_HALT(); continue;
+            }
+        } else if (page == 9) {
+            if (key == VALLY_KEY_ESCAPE) page = 0;
+            else { KERNEL_IDLE_HALT(); continue; }
         } else if (page == 0) {
             if (key == VALLY_KEY_ESCAPE) {
                 page = user_exists ? 3 : 4;
@@ -660,7 +696,8 @@ void kernel_main(const vally_boot_info *boot_info) {
             } else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN)
                 selected_menu = (selected_menu + (key == VALLY_KEY_UP ? 3 : 1)) % 4;
             else if (key == VALLY_KEY_ENTER) {
-                page = selected_menu == 0 ? 6 : selected_menu == 1 ? 7 : selected_menu == 2 ? 2 : 5;
+                page = selected_menu == 0 ? 2 : selected_menu == 1 ? 9 :
+                       selected_menu == 2 ? 6 : 7;
                 if (page == 6) settings_return_page = 0;
                 if (page == 7) { task_second = ~0ULL; cpu_sample_ticks = timer_ticks(); cpu_sample_idle_ticks = timer_idle_ticks(); }
                 save_status = 0;
@@ -712,6 +749,10 @@ void kernel_main(const vally_boot_info *boot_info) {
             draw_about(boot_info, &kernel_themes[theme_index]);
         } else if (page == 6) {
             draw_settings(boot_info, &kernel_themes[theme_index], selected_setting, save_status);
+        } else if (page == 8) {
+            draw_start_menu(boot_info, &kernel_themes[theme_index], start_selected);
+        } else if (page == 9) {
+            draw_documents(boot_info, &kernel_themes[theme_index]);
         } else {
             draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
         }
