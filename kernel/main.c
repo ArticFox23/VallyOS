@@ -277,7 +277,7 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
 }
 
 static void draw_documents(const vally_boot_info *boot,const vally_graphics_theme *theme,
-                            const char *draft,vally_u32 draft_length,vally_u32 editing,vally_u32 status){
+                            const char *draft,vally_u32 editing,vally_u32 status){
     vally_fs_entry entries[8];
     vally_u32 count=fs_list("DOCUMENTS",entries,8);
     framebuffer_clear(boot,theme->background);
@@ -347,7 +347,7 @@ static void draw_information(const vally_boot_info *boot, const vally_graphics_t
     while(*label)line[n++]=*label++;
     n=append_value(line,n,fb->width);line[n++]='X';n=append_value(line,n,fb->height);line[n]=0;
     draw_centered_text(boot,top+88,line,theme->foreground);
-    draw_centered_text(boot,top+100,ui_text("NETWORK DRIVER NOT READY","DRIVER RETE NON DISPONIBILE"),theme->foreground);
+    draw_centered_text(boot,top+100,ui_text("DISK/NETWORK DRIVERS NOT READY","DRIVER DISCO/RETE NON PRONTI"),theme->foreground);
     draw_centered_text(boot,top+112,ui_text("GPU LOAD NOT AVAILABLE","CARICO GPU NON DISPONIBILE"),theme->foreground);
 
     line[0]=0;n=0;label=ui_text("UPTIME ","TEMPO ATTIVO ");
@@ -362,7 +362,7 @@ static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value){
 }
 static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_theme *theme,
                               vally_u32 cpu,vally_u64 uptime,vally_u64 total,vally_u64 free){
-    char line[48];vally_u32 n;const char *label;const vally_framebuffer_info *fb=&boot->framebuffer;
+    char line[64];vally_u32 n;const char *label;const vally_framebuffer_info *fb=&boot->framebuffer;
     framebuffer_clear(boot,theme->background);framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
     draw_centered_text(boot,9,ui_text("TASK MANAGER","GESTIONE ATTIVITA"),theme->background);
     line[0]=0;n=0;label=ui_text("CPU LOAD EST ","CARICO CPU STIM ");while(*label)line[n++]=*label++;
@@ -623,7 +623,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         }
         if (page == 10) {
             vally_u64 seconds = timer_milliseconds() / 1000;
-            if (seconds != clock_second && clock_valid && !clock_dirty) {
+            if (seconds != clock_second && !clock_dirty) {
                 clock_valid = efi_get_time(&clock_time);
                 clock_second = seconds;
                 draw_clock_settings(boot_info,&kernel_themes[theme_index],&clock_time,clock_valid,
@@ -924,7 +924,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         } else if (page == 8) {
             draw_start_menu(boot_info, &kernel_themes[theme_index], start_selected);
         } else if (page == 9) {
-            draw_documents(boot_info, &kernel_themes[theme_index], note_draft, note_length, note_editing, documents_status);
+            draw_documents(boot_info, &kernel_themes[theme_index], note_draft, note_editing, documents_status);
         } else if (page == 10) {
             draw_clock_settings(boot_info,&kernel_themes[theme_index],&clock_time,clock_valid,clock_field,region_index,clock_status);
         } else {
