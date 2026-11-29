@@ -9,14 +9,14 @@ VallyOS boots through UEFI and starts its own kernel. The project is exploring t
 - On first boot, create one local user. The next boot shows its sign-in screen.
 - The desktop shows **This PC**, **Documents**, **Settings**, and **Task Manager** icons, plus a Start menu and a bottom taskbar with app shortcuts. The first filesystem is a volatile RAM filesystem with a Documents folder, a welcome file, and editable notes.
 - Preview and save one of four color themes; choose English or Italian; view and set the firmware date and time; choose a fixed UTC, Rome CET, or New York EST offset; and select a high, medium, or low timer profile.
-- The Task Manager refreshes estimated CPU load, usable/free memory, kernel-allocator memory use, RAM-filesystem bytes read/written, and uptime. System Information shows the UEFI graphics mode and indicates that GPU load and physical disk/network drivers are not yet available.
+- The Task Manager refreshes estimated CPU load, usable/free memory, kernel-allocator memory use, RAM-filesystem bytes read/written, uptime, and the UEFI graphics mode. It labels GPU load and disk/network drivers as unavailable until hardware drivers exist. A Network page is available from Start and the taskbar, and reports that networking is not implemented yet.
 - Read the startup time from kernel timer initialization to the first setup or sign-in screen.
 
 ## Controls
 
 - **First boot:** Tab moves between fields; Enter advances or saves.
-- **Sign-in/setup:** F2 opens Settings.
-- **Desktop:** Click folder icons, Start, or taskbar shortcuts with a PS/2 mouse; Up/Down and Enter also open desktop icons. Escape signs out.
+- **Sign-in/setup:** F2 opens a limited options page with Appearance, Restart, and Shut Down. Appearance changes the theme; full Settings are available after sign-in.
+- **Desktop:** Click icons, Start, or taskbar shortcuts (including Network) with a PS/2 mouse; Up/Down and Enter also open desktop icons. Escape signs out.
 - **Settings:** Up/Down selects Appearance, Language, Date and Time, Region, or Performance; Enter opens or changes the selected item. The clock editor uses Left/Right to choose a field, Up/Down to adjust it, and Enter to save.
 - **Appearance:** Left/Right previews themes; Enter saves; Escape returns to Settings.
 
@@ -43,4 +43,4 @@ VallyOS is an educational prototype. Its first filesystem exists only in RAM and
 
 ## Italiano
 
-VallyOS è un sistema operativo x86-64 sperimentale, costruito da zero nel Principato di Eisverna. Si avvia tramite UEFI, esegue un proprio kernel e sta costruendo le prime schermate utilizzabili: registrazione, accesso, desktop, impostazioni e informazioni di sistema. Dopo l'accesso, il desktop include Start, taskbar e cartelle. Documents usa un file system temporaneo in RAM con note modificabili. Il Task Manager mostra carico CPU stimato, memoria gestita dal kernel e contatori lettura/scrittura del file system RAM. Da Impostazioni si gestiscono Aspetto, lingua, data/ora firmware, regione e profilo timer. È un prototipo didattico, non un sistema pronto per l'uso quotidiano.
+VallyOS è un sistema operativo x86-64 sperimentale, costruito da zero nel Principato di Eisverna. Si avvia tramite UEFI e include registrazione, accesso, un desktop con Start e taskbar, impostazioni e informazioni di sistema. Prima dell'accesso F2 mostra solo Aspetto, Riavvia e Spegni; dopo l'accesso sono disponibili le impostazioni complete. Documents salva note in un file system temporaneo in RAM. Il Task Manager mostra CPU stimata, memoria, letture/scritture del file system RAM e modalità video GOP. La voce Rete è presente, ma la scheda di rete non è ancora implementata. Anche la persistenza su disco e la lettura del carico GPU richiedono driver che il prototipo non possiede. È un progetto didattico, non un sistema pronto per l'uso quotidiano.
