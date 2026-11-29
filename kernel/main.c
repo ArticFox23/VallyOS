@@ -1476,6 +1476,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 else if(key==VALLY_KEY_ENTER){
                     vally_u32 date=calendar_date_key(calendar_year,calendar_month,calendar_day);
                     int at=find_calendar_event(calendar_events,calendar_event_count,date);
+                    int can_save=1;
                     if(!calendar_event_length){
                         if(at>=0){for(vally_u32 i=(vally_u32)at;i+1<calendar_event_count;++i)calendar_events[i]=calendar_events[i+1];--calendar_event_count;}
                     }else if(at>=0){
@@ -1484,8 +1485,8 @@ void kernel_main(const vally_boot_info *boot_info) {
                         calendar_events[calendar_event_count].date_key=date;
                         copy_text(calendar_events[calendar_event_count].title,calendar_event_text,sizeof(calendar_events[calendar_event_count].title));
                         ++calendar_event_count;
-                    }else calendar_status=2;
-                    if(efi_save_calendar_events(calendar_events,calendar_event_count))calendar_status=1;else calendar_status=2;
+                    }else {calendar_status=2;can_save=0;}
+                    if(can_save)calendar_status=efi_save_calendar_events(calendar_events,calendar_event_count)?1:2;
                     calendar_editing=0;calendar_event_length=0;
                 }else if(character&&calendar_event_length<VALLY_CALENDAR_TITLE_CAPACITY-1){
                     if(character>='a'&&character<='z')character=(char)(character-'a'+'A');
