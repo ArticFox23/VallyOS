@@ -133,6 +133,7 @@ static const char *region_name(vally_u32 region){
     static const char *names[]={"UTC","ROME CET","NEW YORK EST"};
     return region<3?names[region]:names[0];
 }
+static short region_offset(vally_u32 region){return region==1?60:region==2?-300:0;}
 static const char *performance_name(vally_u32 profile){
     static const char *names[]={"HIGH 100 HZ","MEDIUM 50 HZ","LOW 20 HZ"};
     return profile<3?names[profile]:names[1];
@@ -620,6 +621,15 @@ void kernel_main(const vally_boot_info *boot_info) {
             }
             previous_mouse_buttons = mouse_state.buttons;
         }
+        if (page == 10) {
+            vally_u64 seconds = timer_milliseconds() / 1000;
+            if (seconds != clock_second && clock_valid && !clock_dirty) {
+                clock_valid = efi_get_time(&clock_time);
+                clock_second = seconds;
+                draw_clock_settings(boot_info,&kernel_themes[theme_index],&clock_time,clock_valid,
+                                    clock_field,region_index,clock_status);
+            }
+        }
         if (page == 7) {
             vally_u64 now = timer_ticks(), seconds = timer_milliseconds() / 1000;
             if (seconds != task_second) {
@@ -768,13 +778,50 @@ void kernel_main(const vally_boot_info *boot_info) {
                 KERNEL_IDLE_HALT();
             continue;
         }
-        if (page == 6) {
+        if (page == 10) {
+            if (key == VALLY_KEY_ESCAPE) { page = 6; clock_dirty = 0; }
+            else if ((key == VALLY_KEY_LEFT || key == VALLY_KEY_RIGHT) && clock_valid) {
+                clock_field = (clock_field + (key == VALLY_KEY_RIGHT ? 1 : 5)) % 6;
+            } else if ((key == VALLY_KEY_UP || key == VALLY_KEY_DOWN) && clock_valid) {
+                int step = key == VALLY_KEY_UP ? 1 : -1;
+                switch(clock_field){
+                    case 0: if(step>0&&clock_time.year<9999)++clock_time.year; else if(step<0&&clock_time.year>1900)--clock_time.year; break;
+                    case 1: clock_time.month=(vally_u8)(clock_time.month==1&&step<0?12:clock_time.month==12&&step>0?1:clock_time.month+step); break;
+                    case 2: { vally_u32 max_day=month_days(clock_time.year,clock_time.month); clock_time.day=(vally_u8)(clock_time.day==1&&step<0?max_day:clock_time.day>=max_day&&step>0?1:clock_time.day+step); break; }
+                    case 3: clock_time.hour=(vally_u8)(clock_time.hour==0&&step<0?23:clock_time.hour==23&&step>0?0:clock_time.hour+step); break;
+                    case 4: clock_time.minute=(vally_u8)(clock_time.minute==0&&step<0?59:clock_time.minute==59&&step>0?0:clock_time.minute+step); break;
+                    case 5: clock_time.second=(vally_u8)(clock_time.second==0&&step<0?59:clock_time.second==59&&step>0?0:clock_time.second+step); break;
+                }
+                vally_u32 max_day=month_days(clock_time.year,clock_time.month);
+                if(clock_time.day>max_day)clock_time.day=(vally_u8)max_day;
+                clock_dirty=1;clock_status=0;
+            } else if (key == VALLY_KEY_ENTER && clock_valid) {
+                clock_time.timezone=region_offset(region_index);
+                clock_status=efi_set_time(&clock_time)?1:2;
+                clock_valid=efi_get_time(&clock_time);
+                clock_dirty=0;clock_second=timer_milliseconds()/1000;
+            } else {
+                KERNEL_IDLE_HALT();continue;
+            }
+        } else if (page == 6) {
             if (key == VALLY_KEY_ESCAPE) { page = settings_return_page; save_status = 0; }
             else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN) {
-                selected_setting = 1 - selected_setting; save_status = 0;
+                selected_setting = (selected_setting + (key == VALLY_KEY_UP ? 4 : 1)) % 5; save_status = 0;
             } else if (key == VALLY_KEY_ENTER) {
                 if (selected_setting == 0) page = 1;
-                else { ui_language = 1 - ui_language; save_status = efi_save_language(ui_language) ? 1 : 2; }
+                else if (selected_setting == 1) {
+                    ui_language = 1 - ui_language; save_status = efi_save_language(ui_language) ? 1 : 2;
+                } else if (selected_setting == 2) {
+                    page=10;clock_field=0;clock_status=0;clock_dirty=0;
+                    clock_valid=efi_get_time(&clock_time);clock_second=timer_milliseconds()/1000;
+                } else if (selected_setting == 3) {
+                    region_index=(region_index+1)%3;save_status=efi_save_region(region_index)?1:2;
+                } else {
+                    performance_profile=(performance_profile+1)%3;
+                    timer_set_frequency(performance_profile==0?100:performance_profile==1?50:20);
+                    save_status=efi_save_performance(performance_profile)?1:2;
+                    cpu_sample_ticks=timer_ticks();cpu_sample_idle_ticks=timer_idle_ticks();task_second=~0ULL;
+                }
             } else {
                 KERNEL_IDLE_HALT();
                 continue;
@@ -878,6 +925,8 @@ void kernel_main(const vally_boot_info *boot_info) {
             draw_start_menu(boot_info, &kernel_themes[theme_index], start_selected);
         } else if (page == 9) {
             draw_documents(boot_info, &kernel_themes[theme_index], note_draft, note_length, note_editing, documents_status);
+        } else if (page == 10) {
+            draw_clock_settings(boot_info,&kernel_themes[theme_index],&clock_time,clock_valid,clock_field,region_index,clock_status);
         } else {
             draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
         }
