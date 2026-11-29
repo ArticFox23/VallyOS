@@ -65,6 +65,7 @@ vally_u32 efi_load_performance(void);
 int efi_save_performance(vally_u32 profile);
 int efi_get_time(vally_system_time *time);
 int efi_set_time(const vally_system_time *time);
+void efi_reset_system(vally_u32 reset_type);
 int efi_load_user(vally_user_record *user);
 int efi_save_user(const vally_user_record *user);
 void kernel_main(const vally_boot_info *boot_info);
