@@ -9,7 +9,9 @@ typedef enum {
     VALLY_KEY_DOWN,
     VALLY_KEY_ENTER,
     VALLY_KEY_ESCAPE,
-    VALLY_KEY_BACKSPACE
+    VALLY_KEY_BACKSPACE,
+    VALLY_KEY_TAB,
+    VALLY_KEY_OPTIONS
 } vally_key;
 
 vally_key keyboard_poll(char *character);
