@@ -16,11 +16,6 @@ static fs_node nodes[FS_MAX_ENTRIES];
 static vally_u64 bytes_read;
 static vally_u64 bytes_written;
 
-static vally_u32 string_length(const char *text) {
-    vally_u32 length=0;
-    if(text) while(text[length]) ++length;
-    return length;
-}
 
 static int string_equal(const char *a,const char *b) {
     vally_u32 i=0;
