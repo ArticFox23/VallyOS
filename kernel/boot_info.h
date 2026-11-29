@@ -46,6 +46,13 @@ typedef struct {
     vally_u8 daylight, pad2;
 } vally_system_time;
 
+#define VALLY_CALENDAR_EVENT_CAPACITY 8
+#define VALLY_CALENDAR_TITLE_CAPACITY 40
+typedef struct {
+    vally_u32 date_key;
+    char title[VALLY_CALENDAR_TITLE_CAPACITY];
+} vally_calendar_event;
+
 typedef struct {
     vally_u64 magic;
     vally_u32 version;
@@ -70,6 +77,8 @@ int efi_load_user(vally_user_record *user);
 int efi_save_user(const vally_user_record *user);
 vally_u32 efi_load_note(char *buffer,vally_u32 capacity);
 int efi_save_note(const char *buffer,vally_u32 length);
+vally_u32 efi_load_calendar_events(vally_calendar_event *events,vally_u32 capacity);
+int efi_save_calendar_events(const vally_calendar_event *events,vally_u32 count);
 void kernel_main(const vally_boot_info *boot_info);
 
 #endif
