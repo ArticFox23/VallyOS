@@ -41,6 +41,28 @@ int efi_save_theme(vally_u32 theme_index) {
                                           sizeof(theme), &theme) == 0;
 }
 
+
+static efi_guid language_guid = {
+    0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x03}
+};
+static efi_char16 language_variable_name[] = L"VallyOSLanguage";
+
+vally_u32 efi_load_language(void) {
+    if (!runtime_services || !runtime_services->get_variable) return 0;
+    u8 language = 0;
+    usize size = sizeof(language);
+    efi_status status = runtime_services->get_variable(
+        language_variable_name, &language_guid, 0, &size, &language);
+    return status == 0 && size == sizeof(language) && language <= 1 ? language : 0;
+}
+
+int efi_save_language(vally_u32 language) {
+    if (language > 1 || !runtime_services || !runtime_services->set_variable) return 0;
+    u8 value = (u8)language;
+    return runtime_services->set_variable(language_variable_name, &language_guid,
+                                          EFI_VARIABLE_FLAGS, sizeof(value), &value) == 0;
+}
+
 static efi_guid user_guid = {
     0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x02}
 };
