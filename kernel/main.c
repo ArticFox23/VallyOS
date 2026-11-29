@@ -665,6 +665,7 @@ static const char *cpu_model_name(void){
 static vally_u32 cpu_logical_processors(void){
     vally_u32 a,b,c,d;
     __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1),"c"(0));
+    (void)c;(void)d;
     vally_u32 count=(b>>16)&0xff;
     return count?count:1;
 }
