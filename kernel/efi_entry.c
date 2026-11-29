@@ -136,6 +136,25 @@ int efi_save_note(const char *buffer,vally_u32 length){
                                           length,(void *)buffer)==0;
 }
 
+static efi_guid calendar_guid = {
+    0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x06}
+};
+static efi_char16 calendar_variable_name[] = L"VallyOSCalendarEvents";
+
+vally_u32 efi_load_calendar_events(vally_calendar_event *events,vally_u32 capacity){
+    if(!events||!capacity||!runtime_services||!runtime_services->get_variable)return 0;
+    usize size=(usize)capacity*sizeof(*events);
+    efi_status status=runtime_services->get_variable(calendar_variable_name,&calendar_guid,0,&size,events);
+    if(status||size%sizeof(*events)||size>(usize)capacity*sizeof(*events))return 0;
+    return (vally_u32)(size/sizeof(*events));
+}
+int efi_save_calendar_events(const vally_calendar_event *events,vally_u32 count){
+    if(count>VALLY_CALENDAR_EVENT_CAPACITY||(count&&!events)||!runtime_services||!runtime_services->set_variable)return 0;
+    if(!count)return runtime_services->set_variable(calendar_variable_name,&calendar_guid,0,0,0)==0;
+    return runtime_services->set_variable(calendar_variable_name,&calendar_guid,EFI_VARIABLE_FLAGS,
+                                          (usize)count*sizeof(*events),(void *)events)==0;
+}
+
 static efi_guid user_guid = {
     0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x02}
 };
