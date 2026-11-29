@@ -14,3 +14,10 @@ The Makefile expects Clang, `lld-link`, GNU Make, and a Unix-compatible shell fo
 - `build/EFI/VALLYOS/KERNEL.EFI`
 
 Copy both files to those paths on a FAT-formatted EFI System Partition or virtual disk, then start with UEFI enabled.
+
+
+## First interactive screen
+
+The boot manager now starts the kernel directly, so the first VallyOS screen is a graphical password prompt. Typed characters are masked and cleared after Enter. Authentication is not implemented yet, so the prompt does not accept or validate a real account password.
+
+The displayed startup duration measures from kernel timer initialization to the first login screen. It does not include firmware startup or the time from pressing the computer's power button.
