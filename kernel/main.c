@@ -716,7 +716,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         if(page==0||is_window_app(page)){
             vally_u64 seconds=timer_milliseconds()/1000;
             if(seconds!=desktop_second){
-                desktop_second=seconds;cursor_drawn=0;
+                desktop_second=seconds;
                 draw_taskbar(boot_info,&kernel_themes[theme_index],page);
                 draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
             }
@@ -796,6 +796,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                                     clock_field,region_index,clock_status);
                 draw_window_chrome(boot_info,&kernel_themes[theme_index],page);
                 draw_taskbar(boot_info,&kernel_themes[theme_index],page);
+                draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
             }
         }
         if (page == 7) {
@@ -812,6 +813,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                                   memory_total_pages(), free_pages);
                 draw_window_frame(boot_info,&kernel_themes[theme_index],page);
                 draw_taskbar(boot_info,&kernel_themes[theme_index],page);
+                draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
             }
         }
         if (page == 2) {
