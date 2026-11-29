@@ -681,7 +681,7 @@ static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_t
     line[0]=0;n=0;label=ui_text("LOGICAL CPUS ","CPU LOGICHE ");while(*label)line[n++]=*label++;
     n=append_value(line,n,cpu_logical_processors());line[n]=0;draw_centered_text(boot,top+step*2,line,theme->foreground);
     vally_u64 used=total>free?total-free:0;
-    line[0]=0;n=0;label=ui_text("RAM USED ","RAM USATA ");while(*label)line[n++]=*label++;
+    line[0]=0;n=0;label=ui_text("KERNEL RAM USED ","RAM KERNEL USATA ");while(*label)line[n++]=*label++;
     n=append_value(line,n,used/256);line[n++]='/';n=append_value(line,n,total/256);
     line[n++]=' ';line[n++]='M';line[n++]='B';line[n]=0;draw_centered_text(boot,top+step*3,line,theme->foreground);
     line[0]=0;n=0;label=ui_text("RAM FREE ","RAM LIBERA ");while(*label)line[n++]=*label++;
@@ -1309,6 +1309,13 @@ void kernel_main(const vally_boot_info *boot_info) {
                        start_selected == 2 ? 6 : start_selected == 3 ? 2 :
                        start_selected == 4 ? 12 : start_selected == 5 ? 13 : 14;
                 if (page == 7) { task_second = ~0ULL; cpu_sample_ticks = timer_ticks(); cpu_sample_idle_ticks = timer_idle_ticks(); }
+                if(is_window_app(page)){
+                    for(vally_u32 i=0;i<minimized_count;++i)if(minimized_pages[i]==page){
+                        app_window_x=minimized_x[i];app_window_y=minimized_y[i];
+                        app_window_width=minimized_width[i];app_window_height=minimized_height[i];
+                        remove_minimized_window(i);break;
+                    }
+                }
                 if(is_window_app(page_before_start)&&page!=page_before_start&&is_window_app(page)){
                     if(page==secondary_page){
                         vally_u32 old_page=page_before_start,old_x=app_window_x,old_y=app_window_y;
