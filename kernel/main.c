@@ -19,6 +19,7 @@ typedef struct {
 } vally_graphics_theme;
 
 static vally_u32 ui_language, mouse_enabled, cursor_drawn, cursor_saved_x, cursor_saved_y;
+static vally_u32 login_options_active, task_tab;
 static vally_u32 startup_timer_hz = VALLY_TIMER_HZ;
 static vally_u32 cursor_saved[8][8];
 static char opened_content[64];
@@ -352,26 +353,78 @@ static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics
     draw_centered_text(boot,boot->framebuffer.height-13,"ENTER RUN BACKSPACE EDIT ESC CLOSE",theme->foreground);
 }
 
+static vally_u32 calendar_date_key(vally_u32 year,vally_u32 month,vally_u32 day){
+    return year*10000+month*100+day;
+}
+static vally_u32 calendar_weekday(vally_u32 year,vally_u32 month,vally_u32 day){
+    int y=(int)year,m=(int)month;
+    if(m<3){--y;m+=12;}
+    int k=y%100,j=y/100;
+    int z=(int)day+13*(m+1)/5+k+k/4+j/4+5*j;
+    return (vally_u32)((z%7+5)%7);
+}
+static int find_calendar_event(const vally_calendar_event *events,vally_u32 count,vally_u32 key){
+    for(vally_u32 i=0;i<count;++i)if(events[i].date_key==key)return (int)i;
+    return -1;
+}
 static void draw_calendar(const vally_boot_info *boot,const vally_graphics_theme *theme,
-                         const vally_system_time *time,vally_u32 valid){
+                          vally_u32 year,vally_u32 month,vally_u32 selected_day,
+                          const vally_calendar_event *events,vally_u32 event_count,
+                          const char *event_text,vally_u32 editing,vally_u32 status){
     const vally_framebuffer_info *fb=&boot->framebuffer;
     static const char *months_en[]={"JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY",
         "AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"};
     static const char *months_it[]={"GENNAIO","FEBBRAIO","MARZO","APRILE","MAGGIO","GIUGNO","LUGLIO",
         "AGOSTO","SETTEMBRE","OTTOBRE","NOVEMBRE","DICEMBRE"};
+    static const char *weekdays_en[]={"M","T","W","T","F","S","S"};
+    static const char *weekdays_it[]={"L","M","M","G","V","S","D"};
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
     draw_centered_text(boot,9,ui_text("CALENDAR","CALENDARIO"),theme->background);
-    if(valid&&time->month>=1&&time->month<=12){
-        draw_centered_text(boot,fb->height/2-22,ui_language?months_it[time->month-1]:months_en[time->month-1],theme->accent);
-        char date[32];vally_u32 n=0;
-        n=append_value(date,n,time->day);date[n++]=' ';n=append_value(date,n,time->year);date[n]=0;
-        draw_centered_text(boot,fb->height/2-6,date,theme->foreground);
-        char clock[6]={(char)('0'+time->hour/10),(char)('0'+time->hour%10),':',
-                       (char)('0'+time->minute/10),(char)('0'+time->minute%10),0};
-        draw_centered_text(boot,fb->height/2+12,clock,theme->foreground);
-    }else draw_centered_text(boot,fb->height/2,ui_text("UEFI CLOCK UNAVAILABLE","OROLOGIO UEFI NON DISPONIBILE"),theme->error);
+    vally_u32 step=fb->height<150?8:fb->height<190?10:13;
+    vally_u32 grid_y=fb->height<150?40:fb->height<190?44:56;
+    vally_u32 cell_w=(fb->width-24)/7;if(cell_w>40)cell_w=40;
+    vally_u32 grid_x=(fb->width-cell_w*7)/2;
+    framebuffer_fill_rect(boot,grid_x,28,38,13,theme->accent);
+    framebuffer_fill_rect(boot,fb->width-grid_x-38,28,38,13,theme->accent);
+    framebuffer_draw_text(boot,grid_x+3,31,1,ui_text("PREV","PREC"),theme->background);
+    framebuffer_draw_text(boot,fb->width-grid_x-35,31,1,ui_text("NEXT","SUCC"),theme->background);
+    char heading[32];vally_u32 n=0;
+    const char *name=ui_language?months_it[month-1]:months_en[month-1];
+    while(name[n]&&n<20){heading[n]=name[n];++n;}
+    heading[n++]=' ';n=append_value(heading,n,year);
+    draw_centered_text(boot,31,heading,theme->foreground);
+    for(vally_u32 col=0;col<7;++col)
+        framebuffer_draw_text(boot,grid_x+col*cell_w+3,grid_y-9,1,
+                              ui_language?weekdays_it[col]:weekdays_en[col],theme->accent);
+    vally_u32 first=calendar_weekday(year,month,1),days=month_days(year,month);
+    for(vally_u32 cell=0;cell<42;++cell){
+        int day=(int)cell-(int)first+1;
+        if(day<1||day>(int)days)continue;
+        vally_u32 x=grid_x+(cell%7)*cell_w,y=grid_y+(cell/7)*step;
+        if((vally_u32)day==selected_day)framebuffer_fill_rect(boot,x,y,cell_w-1,step-1,theme->accent);
+        char number[4];append_value(number,0,(vally_u32)day);
+        framebuffer_draw_text(boot,x+3,y,1,number,
+            (vally_u32)day==selected_day?theme->background:theme->foreground);
+        int event=find_calendar_event(events,event_count,calendar_date_key(year,month,(vally_u32)day));
+        if(event>=0)framebuffer_fill_rect(boot,x+cell_w/2,y+step-3,3,2,theme->sunlight);
+    }
+    vally_u32 event_y=grid_y+step*6+2;
+    if(editing){
+        framebuffer_draw_text(boot,8,event_y,1,ui_text("EVENT:","EVENTO:"),theme->accent);
+        framebuffer_draw_text(boot,56,event_y,1,event_text,theme->foreground);
+        draw_centered_text(boot,fb->height-13,ui_text("TYPE EVENT ENTER SAVE ESC CANCEL","SCRIVI EVENTO INVIO SALVA ESC ANNULLA"),theme->foreground);
+    }else{
+        int selected=find_calendar_event(events,event_count,calendar_date_key(year,month,selected_day));
+        framebuffer_draw_text(boot,8,event_y,1,ui_text("EVENT:","EVENTO:"),theme->accent);
+        if(selected>=0)framebuffer_draw_text(boot,56,event_y,1,events[selected].title,theme->foreground);
+        else framebuffer_draw_text(boot,56,event_y,1,ui_text("NONE - N TO ADD","NESSUNO - N PER AGGIUNGERE"),theme->foreground);
+        if(status)draw_centered_text(boot,event_y+10,status==1?ui_text("EVENT SAVED","EVENTO SALVATO"):ui_text("SAVE FAILED","SALVATAGGIO FALLITO"),
+                                    status==1?theme->foreground:theme->error);
+        draw_centered_text(boot,fb->height-13,ui_text("LEFT RIGHT MONTH UP DOWN DAY ENTER EDIT ESC BACK","SX DX MESE SU GIU GIORNO INVIO MODIFICA ESC INDIETRO"),theme->foreground);
+    }
 }
+
 static void draw_calculator(const vally_boot_info *boot,const vally_graphics_theme *theme,
                             const char *left,const char *right,vally_u32 operand,
                             vally_u32 operation,const char *result){
@@ -513,7 +566,12 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
         clock[0]=(char)('0'+now.hour/10);clock[1]=(char)('0'+now.hour%10);
         clock[3]=(char)('0'+now.minute/10);clock[4]=(char)('0'+now.minute%10);
     }
-    framebuffer_draw_text(boot,10,y+8,1,clock,theme->foreground);
+    framebuffer_draw_text(boot,10,y+2,1,clock,theme->foreground);
+    if(efi_get_time(&now)){
+        char date[6]={(char)('0'+now.day/10),(char)('0'+now.day%10),' ',
+                      (char)('0'+now.month/10),(char)('0'+now.month%10),0};
+        framebuffer_draw_text(boot,10,y+13,1,date,theme->foreground);
+    }
     vally_u32 next_x=76;
     if(page){
         framebuffer_fill_rect(boot,next_x,y+3,88,16,theme->accent);
@@ -721,12 +779,33 @@ static vally_u32 cpu_logical_processors(void){
     return count?count:1;
 }
 static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_theme *theme,
-                              vally_u32 cpu,vally_u64 uptime,vally_u64 total,vally_u64 free){
+                              vally_u32 cpu,vally_u64 uptime,vally_u64 total,vally_u64 free,vally_u32 tab){
     char line[80];vally_u32 n;const char *label;const vally_framebuffer_info *fb=&boot->framebuffer;
     vally_u32 step=fb->height<135?7:fb->height<190?9:13;
     vally_u32 top=fb->height<135?26:fb->height<190?29:34;
     framebuffer_clear(boot,theme->background);framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
-    draw_centered_text(boot,9,ui_text("PERFORMANCE","PRESTAZIONI"),theme->background);
+    framebuffer_draw_text(boot,8,9,1,ui_text("PERFORMANCE","PRESTAZIONI"),tab?theme->foreground:theme->background);
+    framebuffer_draw_text(boot,fb->width-64,9,1,ui_text("PROCESSES","PROCESSI"),tab?theme->background:theme->foreground);
+    if(tab){
+        draw_centered_text(boot,35,ui_text("OPEN APP WINDOWS","FINESTRE APP APERTE"),theme->accent);
+        vally_u32 y=49;
+        framebuffer_draw_text(boot,8,y,1,"VALLYOS KERNEL",theme->foreground);
+        framebuffer_draw_text(boot,fb->width-70,y,1,"RUNNING",theme->accent);y+=12;
+        framebuffer_draw_text(boot,8,y,1,"DESKTOP SHELL",theme->foreground);
+        framebuffer_draw_text(boot,fb->width-70,y,1,"RUNNING",theme->accent);y+=12;
+        framebuffer_draw_text(boot,8,y,1,"TASK MANAGER",theme->foreground);
+        framebuffer_draw_text(boot,fb->width-70,y,1,"ACTIVE",theme->accent);y+=12;
+        if(secondary_page){
+            framebuffer_draw_text(boot,8,y,1,window_short_name(secondary_page),theme->foreground);
+            framebuffer_draw_text(boot,fb->width-70,y,1,"OPEN",theme->accent);y+=12;
+        }
+        for(vally_u32 i=0;i<minimized_count&&y+7<fb->height-18;++i){
+            framebuffer_draw_text(boot,8,y,1,window_short_name(minimized_pages[i]),theme->foreground);
+            framebuffer_draw_text(boot,fb->width-70,y,1,"MINIMIZED",theme->foreground);y+=12;
+        }
+        draw_centered_text(boot,fb->height-13,ui_text("TAB PERFORMANCE  ESC BACK","TAB PRESTAZIONI  ESC INDIETRO"),theme->foreground);
+        return;
+    }
     line[0]=0;n=0;label=ui_text("CPU LOAD ","CARICO CPU ");while(*label)line[n++]=*label++;
     n=append_value(line,n,cpu);line[n++]='%';line[n]=0;draw_centered_text(boot,top,line,theme->foreground);
     draw_centered_text(boot,top+step,cpu_model_name(),theme->foreground);
@@ -965,7 +1044,11 @@ void kernel_main(const vally_boot_info *boot_info) {
     char prompt_line[64]={0},prompt_output[64]={0};
     vally_u32 prompt_length=0;
     vally_system_time calendar_time={0};
-    vally_u32 calendar_valid=0;
+    vally_calendar_event calendar_events[VALLY_CALENDAR_EVENT_CAPACITY]={0};
+    vally_u32 calendar_event_count=0,calendar_valid=0,calendar_year=0,calendar_month=1,calendar_day=1;
+    vally_u32 calendar_editing=0,calendar_status=0,calendar_event_length=0;
+    char calendar_event_text[VALLY_CALENDAR_TITLE_CAPACITY]={0};
+    calendar_event_count=efi_load_calendar_events(calendar_events,VALLY_CALENDAR_EVENT_CAPACITY);
     vally_u64 calendar_minute=~0ULL;
     char calc_left[10]={0},calc_right[10]={0},calc_result[32]={0};
     vally_u32 calc_operand=0,calc_operation=0;
@@ -977,23 +1060,28 @@ void kernel_main(const vally_boot_info *boot_info) {
         else if(page==2)draw_information(&app_window_view,&kernel_themes[theme_index],theme_index,free_pages,boot_info->tpm2_interface_available,info_second); \
         else if(page==5)draw_about(&app_window_view,&kernel_themes[theme_index]); \
         else if(page==6)draw_settings(&app_window_view,&kernel_themes[theme_index],selected_setting,save_status,region_index,performance_profile); \
-        else if(page==7)draw_task_manager(&app_window_view,&kernel_themes[theme_index],cpu_load,task_second,memory_total_pages(),memory_available_pages()); \
+        else if(page==7)draw_task_manager(&app_window_view,&kernel_themes[theme_index],cpu_load,task_second,memory_total_pages(),memory_available_pages(),task_tab); \
         else if(page==9)draw_documents(&app_window_view,&kernel_themes[theme_index],note_draft,note_editing,documents_status); \
         else if(page==10)draw_clock_settings(&app_window_view,&kernel_themes[theme_index],&clock_time,clock_valid,clock_field,region_index,clock_status); \
         else if(page==12)draw_network_page(&app_window_view,&kernel_themes[theme_index]); \
         else if(page==13)draw_command_prompt(&app_window_view,&kernel_themes[theme_index],prompt_line,prompt_output); \
         else if(page==14)draw_media_player(&app_window_view,&kernel_themes[theme_index]); \
-        else if(page==15)draw_calendar(&app_window_view,&kernel_themes[theme_index],&calendar_time,calendar_valid); \
+        else if(page==15)draw_calendar(&app_window_view,&kernel_themes[theme_index],calendar_year,calendar_month,calendar_day,calendar_events,calendar_event_count,calendar_event_text,calendar_editing,calendar_status); \
         else if(page==16)draw_calculator(&app_window_view,&kernel_themes[theme_index],calc_left,calc_right,calc_operand,calc_operation,calc_result); \
         page=saved_page;app_window_x=saved_x;app_window_y=saved_y;app_window_width=saved_w;app_window_height=saved_h; \
     } while(0)
 #define RENDER_ACTIVE_WINDOW() do { \
-        vally_u32 mouse_was_enabled=mouse_enabled;mouse_enabled=0; \
-        draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu);mouse_enabled=mouse_was_enabled; \
-        if(secondary_page)DRAW_WINDOW_AT(secondary_page,secondary_x,secondary_y,secondary_width,secondary_height); \
-        DRAW_WINDOW_AT(page,app_window_x,app_window_y,app_window_width,app_window_height); \
-        draw_taskbar(boot_info,&kernel_themes[theme_index],page); \
-        cursor_drawn=0;draw_mouse_cursor(boot_info,&kernel_themes[theme_index]); \
+        if(login_options_active&&page==1){ \
+            draw_appearance(boot_info,&kernel_themes[theme_index],theme_index,free_pages,save_status); \
+            cursor_drawn=0;draw_mouse_cursor(boot_info,&kernel_themes[theme_index]); \
+        }else{ \
+            vally_u32 mouse_was_enabled=mouse_enabled;mouse_enabled=0; \
+            draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu);mouse_enabled=mouse_was_enabled; \
+            if(secondary_page)DRAW_WINDOW_AT(secondary_page,secondary_x,secondary_y,secondary_width,secondary_height); \
+            DRAW_WINDOW_AT(page,app_window_x,app_window_y,app_window_width,app_window_height); \
+            draw_taskbar(boot_info,&kernel_themes[theme_index],page); \
+            cursor_drawn=0;draw_mouse_cursor(boot_info,&kernel_themes[theme_index]); \
+        } \
     } while(0)
     if (page == 3)
         draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
@@ -1015,7 +1103,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                                                          boot_info->framebuffer.height);
         vally_key key = keyboard_poll(&character);
         int mouse_pressed=mouse_updated&&(mouse_state.buttons&1)&&!(previous_mouse_buttons&1);
-        if(page==0||is_window_app(page)){
+        if((page==0||is_window_app(page))&&!(login_options_active&&page==1)){
             vally_u64 seconds=timer_milliseconds()/1000;
             if(seconds!=desktop_second){
                 desktop_second=seconds;
@@ -1041,7 +1129,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     }
                 }else if(page==8){
                     vally_u32 wide=boot_info->framebuffer.height>=210;
-                    vally_u32 panel_w=wide?248:186,panel_h=wide?150:106;
+                    vally_u32 panel_w=wide?248:186,panel_h=wide?178:106;
                     vally_u32 menu_y=boot_info->framebuffer.height-22-panel_h;
                     vally_u32 menu_x=boot_info->framebuffer.width-panel_w-8;
                     vally_u32 row_top=menu_y+(wide?36:19);
@@ -1058,7 +1146,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     if(mouse_state.x>=(boot_info->framebuffer.width-240)/2&&mouse_state.x<(boot_info->framebuffer.width+240)/2&&mouse_state.y>=start_y&&mouse_state.y<start_y+60){
                         power_selected=(mouse_state.y-start_y)/20;key=VALLY_KEY_ENTER;
                     }
-                }else if(is_window_app(page)){
+                }else if(is_window_app(page)&&!(login_options_active&&page==1)){
                     if(secondary_page&&mouse_state.x>=secondary_x&&mouse_state.x<secondary_x+secondary_width&&
                        mouse_state.y>=secondary_y&&mouse_state.y<secondary_y+secondary_height){
                         vally_u32 old_page=page,old_x=app_window_x,old_y=app_window_y,old_w=app_window_width,old_h=app_window_height;
@@ -1096,6 +1184,38 @@ void kernel_main(const vally_boot_info *boot_info) {
                         activate_minimized_window(index,&page);RENDER_ACTIVE_WINDOW();
                     }else if(mouse_state.y>=bar_y&&mouse_state.x>=boot_info->framebuffer.width-68){
                         page_before_start=page;page=8;start_menu_page=0;start_selected=0;draw_start_menu(boot_info,&kernel_themes[theme_index],start_selected,saved_user.username);
+                    }else if(page==15&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+app_window_height){
+                        vally_u32 cx=mouse_state.x-(app_window_x+3),cy=mouse_state.y-(app_window_y+25);
+                        vally_u32 fw=app_window_view.framebuffer.width,fh=app_window_view.framebuffer.height;
+                        vally_u32 cellw=(fw-24)/7;if(cellw>40)cellw=40;
+                        vally_u32 gridx=(fw-cellw*7)/2;
+                        vally_u32 step=fh<150?8:fh<190?10:13;
+                        vally_u32 gridy=fh<150?40:fh<190?44:56;
+                        if(cy>=28&&cy<41){
+                            if(cx<gridx+38){if(calendar_month==1){calendar_month=12;if(calendar_year>1900)--calendar_year;}else --calendar_month;}
+                            else if(cx>=fw-gridx-38){if(calendar_month==12){calendar_month=1;++calendar_year;}else ++calendar_month;}
+                            if(calendar_day>month_days(calendar_year,calendar_month))calendar_day=month_days(calendar_year,calendar_month);
+                            calendar_status=0;RENDER_ACTIVE_WINDOW();
+                        }else if(cy>=gridy&&cy<gridy+step*6&&cx>=gridx&&cx<gridx+cellw*7){
+                            vally_u32 col=(cx-gridx)/cellw,row=(cy-gridy)/step;
+                            int selected=(int)(row*7+col)-(int)calendar_weekday(calendar_year,calendar_month,1)+1;
+                            if(selected>=1&&selected<=(int)month_days(calendar_year,calendar_month)){calendar_day=(vally_u32)selected;calendar_status=0;RENDER_ACTIVE_WINDOW();}
+                        }else if(cy>=gridy+step*6){
+                            int at=find_calendar_event(calendar_events,calendar_event_count,calendar_date_key(calendar_year,calendar_month,calendar_day));
+                            calendar_event_text[0]=0;calendar_event_length=0;
+                            if(at>=0){copy_text(calendar_event_text,calendar_events[at].title,sizeof(calendar_event_text));while(calendar_event_text[calendar_event_length])++calendar_event_length;}
+                            calendar_editing=1;calendar_status=0;RENDER_ACTIVE_WINDOW();
+                        }
+                    }else if(page==7&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+50){
+                        task_tab=mouse_state.x>=app_window_x+app_window_width-84;RENDER_ACTIVE_WINDOW();
+                    }else if(page==6&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
+                             mouse_state.y>=app_window_y+56&&mouse_state.y<app_window_y+136){
+                        selected_setting=(mouse_state.y-(app_window_y+56))/16;
+                        if(selected_setting<5)key=VALLY_KEY_ENTER;
+                    }else if(page==10&&clock_valid&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
+                             mouse_state.y>=app_window_y+56&&mouse_state.y<app_window_y+134){
+                        clock_field=(mouse_state.y-(app_window_y+56))/13;
+                        key=mouse_state.x<app_window_x+app_window_width/2?VALLY_KEY_DOWN:VALLY_KEY_UP;
                     }else if(!app_window_maximized&&mouse_state.x>=app_window_x+app_window_width-18&&mouse_state.y>=app_window_y+app_window_height-18){
                         window_drag_mode=2;
                     }else if(!app_window_maximized&&mouse_state.y>=app_window_y&&mouse_state.y<app_window_y+25&&mouse_state.x<mx){
@@ -1126,7 +1246,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             if(minute!=calendar_minute){
                 calendar_minute=minute;calendar_valid=efi_get_time(&calendar_time);
                 erase_mouse_cursor(boot_info);
-                draw_calendar(&app_window_view,&kernel_themes[theme_index],&calendar_time,calendar_valid);
+                draw_calendar(&app_window_view,&kernel_themes[theme_index],calendar_year,calendar_month,calendar_day,calendar_events,calendar_event_count,calendar_event_text,calendar_editing,calendar_status);
                 draw_window_chrome(boot_info,&kernel_themes[theme_index],page);
                 draw_taskbar(boot_info,&kernel_themes[theme_index],page);
                 draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
@@ -1157,7 +1277,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 free_pages = memory_available_pages();
                 erase_mouse_cursor(boot_info);
                 draw_task_manager(&app_window_view, &kernel_themes[theme_index], cpu_load, seconds,
-                                  memory_total_pages(), free_pages);
+                                  memory_total_pages(), free_pages,task_tab);
                 draw_window_chrome(boot_info,&kernel_themes[theme_index],page);
                 draw_taskbar(boot_info,&kernel_themes[theme_index],page);
                 draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
@@ -1177,6 +1297,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         }
         if (page == 3) {
             if (key == VALLY_KEY_OPTIONS) {
+                login_options_active=1;
                 power_return_page = 3; power_selected = 0; page = 11;
                 draw_power_options(boot_info,&kernel_themes[theme_index],power_selected);
                 continue;
@@ -1195,6 +1316,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 for (vally_u32 i = 0; i < sizeof(login_password); ++i) login_password[i] = 0;
                 login_length = 0;
                 if (login_ok) {
+                    login_options_active=0;
                     page = 0;
                     login_status = 0;
                     draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
@@ -1216,6 +1338,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         }
         if (page == 4) {
             if (key == VALLY_KEY_OPTIONS) {
+                login_options_active=1;
                 power_return_page = 4; power_selected = 0; page = 11;
                 draw_power_options(boot_info,&kernel_themes[theme_index],power_selected);
                 continue;
@@ -1343,9 +1466,47 @@ void kernel_main(const vally_boot_info *boot_info) {
                 if(character>='a'&&character<='z')character=(char)(character-'a'+'A');
                 prompt_line[prompt_length++]=character;prompt_line[prompt_length]=0;
             }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
-        } else if (page == 12 || page == 15) {
+        } else if (page == 12) {
             if(key==VALLY_KEY_ESCAPE)page=0;
             else {KERNEL_IDLE_HALT();continue;}
+        } else if (page == 15) {
+            if(calendar_editing){
+                if(key==VALLY_KEY_ESCAPE){calendar_editing=0;calendar_event_length=0;calendar_event_text[0]=0;}
+                else if(key==VALLY_KEY_BACKSPACE&&calendar_event_length)calendar_event_text[--calendar_event_length]=0;
+                else if(key==VALLY_KEY_ENTER){
+                    vally_u32 date=calendar_date_key(calendar_year,calendar_month,calendar_day);
+                    int at=find_calendar_event(calendar_events,calendar_event_count,date);
+                    if(!calendar_event_length){
+                        if(at>=0){for(vally_u32 i=(vally_u32)at;i+1<calendar_event_count;++i)calendar_events[i]=calendar_events[i+1];--calendar_event_count;}
+                    }else if(at>=0){
+                        copy_text(calendar_events[at].title,calendar_event_text,sizeof(calendar_events[at].title));
+                    }else if(calendar_event_count<VALLY_CALENDAR_EVENT_CAPACITY){
+                        calendar_events[calendar_event_count].date_key=date;
+                        copy_text(calendar_events[calendar_event_count].title,calendar_event_text,sizeof(calendar_events[calendar_event_count].title));
+                        ++calendar_event_count;
+                    }else calendar_status=2;
+                    if(efi_save_calendar_events(calendar_events,calendar_event_count))calendar_status=1;else calendar_status=2;
+                    calendar_editing=0;calendar_event_length=0;
+                }else if(character&&calendar_event_length<VALLY_CALENDAR_TITLE_CAPACITY-1){
+                    if(character>='a'&&character<='z')character=(char)(character-'a'+'A');
+                    calendar_event_text[calendar_event_length++]=character;calendar_event_text[calendar_event_length]=0;
+                }
+            }else if(key==VALLY_KEY_ESCAPE)page=0;
+            else if(key==VALLY_KEY_LEFT||key==VALLY_KEY_RIGHT){
+                if(key==VALLY_KEY_LEFT){if(calendar_month==1){calendar_month=12;if(calendar_year>1900)--calendar_year;}else --calendar_month;}
+                else {if(calendar_month==12){calendar_month=1;++calendar_year;}else ++calendar_month;}
+                if(calendar_day>month_days(calendar_year,calendar_month))calendar_day=month_days(calendar_year,calendar_month);
+                calendar_status=0;
+            }else if(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN){
+                vally_u32 days=month_days(calendar_year,calendar_month);
+                calendar_day=key==VALLY_KEY_UP?(calendar_day<=1?days:calendar_day-1):(calendar_day>=days?1:calendar_day+1);
+                calendar_status=0;
+            }else if(key==VALLY_KEY_ENTER||character=='n'||character=='N'){
+                int at=find_calendar_event(calendar_events,calendar_event_count,calendar_date_key(calendar_year,calendar_month,calendar_day));
+                calendar_event_text[0]=0;calendar_event_length=0;
+                if(at>=0){copy_text(calendar_event_text,calendar_events[at].title,sizeof(calendar_event_text));while(calendar_event_text[calendar_event_length])++calendar_event_length;}
+                calendar_editing=1;calendar_status=0;
+            }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         } else if (page == 16) {
             char *value=calc_operand?calc_right:calc_left;
             vally_u32 length=0;while(value[length])++length;
@@ -1419,7 +1580,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                        app_index == 4 ? 12 : app_index == 5 ? 13 :
                        app_index == 6 ? 14 : app_index == 7 ? 15 : 16;
                 if (page == 7) { task_second = ~0ULL; cpu_sample_ticks = timer_ticks(); cpu_sample_idle_ticks = timer_idle_ticks(); }
-                if(page==15){calendar_valid=efi_get_time(&calendar_time);calendar_minute=~0ULL;}
+                if(page==15){calendar_valid=efi_get_time(&calendar_time);if(calendar_valid){calendar_year=calendar_time.year;calendar_month=calendar_time.month;calendar_day=calendar_time.day;}calendar_minute=~0ULL;}
                 if(is_window_app(page)){
                     for(vally_u32 i=0;i<minimized_count;++i)if(minimized_pages[i]==page){
                         app_window_x=minimized_x[i];app_window_y=minimized_y[i];
@@ -1451,9 +1612,12 @@ void kernel_main(const vally_boot_info *boot_info) {
                 page_before_start=0;start_menu_page=0;
                 if (page == 6) settings_return_page = 0;
             } else {
-                draw_start_menu(boot_info, &kernel_themes[theme_index], start_selected, saved_user.username);
                 KERNEL_IDLE_HALT(); continue;
             }
+        } else if (page == 7) {
+            if(key==VALLY_KEY_ESCAPE)page=0;
+            else if(key==VALLY_KEY_TAB){task_tab=1-task_tab;RENDER_ACTIVE_WINDOW();}
+            else {KERNEL_IDLE_HALT();continue;}
         } else if (page == 9) {
             if (key == VALLY_KEY_ESCAPE) page = 0;
             else if (!note_editing && character == 'n') {
