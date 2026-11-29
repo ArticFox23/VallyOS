@@ -7,7 +7,7 @@ VallyOS boots through UEFI and starts its own kernel. The project is exploring t
 ## What you can try
 
 - On first boot, create one local user. The next boot shows its sign-in screen.
-- After signing in, open the desktop cards for **Appearance**, **System Information**, and **About VallyOS**.
+- After signing in, open the desktop cards for **Settings**, **System Information**, and **About VallyOS**. Appearance is inside Settings.
 - Preview and save one of four color themes.
 - See kernel uptime, available memory pages, and whether the firmware exposes its TPM 2 interface.
 - Read the startup time from kernel timer initialization to the first setup or sign-in screen.
@@ -15,9 +15,10 @@ VallyOS boots through UEFI and starts its own kernel. The project is exploring t
 ## Controls
 
 - **First boot:** Tab moves between fields; Enter advances or saves.
-- **Sign-in/setup:** F2 opens the desktop and system options.
-- **Desktop:** Up/Down selects a card; Enter opens it; Escape returns to sign-in.
-- **Appearance:** Left/Right previews themes; Enter saves; Escape cancels.
+- **Sign-in/setup:** F2 opens Settings.
+- **Desktop:** Up/Down selects a card; Enter opens it; Escape signs out.
+- **Settings:** Enter opens Appearance; Escape returns.
+- **Appearance:** Left/Right previews themes; Enter saves; Escape returns to Settings.
 
 The current interface uses a PS/2 keyboard. Mouse and native USB keyboard support are not implemented.
 
