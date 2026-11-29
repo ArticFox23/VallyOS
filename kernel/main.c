@@ -291,7 +291,7 @@ static void copy_text(char *out,const char *in,vally_u32 cap){
 }
 static void execute_prompt_command(const char *command,const char *username,char *output,vally_u32 cap){
     output[0]=0;
-    if(command_equal(command,"HELP"))copy_text(output,"HELP WHOAMI RAM FILES NET DISK UPTIME TIME REBOOT OFF",cap);
+    if(command_equal(command,"HELP"))copy_text(output,"HELP WHOAMI RAM FILES VERIFY DOWNLOAD NET DISK UPTIME TIME CLEAR VER REBOOT OFF",cap);
     else if(command_equal(command,"WHOAMI"))copy_text(output,username,cap);
     else if(command_equal(command,"RAM")){
         vally_u32 n=0;copy_text(output,"FREE RAM MB: ",cap);
@@ -299,7 +299,20 @@ static void execute_prompt_command(const char *command,const char *username,char
     }else if(command_equal(command,"FILES")){
         vally_fs_entry entries[8];vally_u32 n=fs_list("DOCUMENTS",entries,8),p=0;
         copy_text(output,"RAM FILES: ",cap);while(output[p])++p;append_value(output,p,n);
-    }else if(command_equal(command,"NET"))copy_text(output,"PCNET DRIVER NOT READY",cap);
+    }else if(command_equal(command,"VERIFY")){
+        vally_fs_entry entries[8];char data[256];vally_u32 count=fs_list("DOCUMENTS",entries,8);
+        vally_u64 hash=14695981039346656037ULL;vally_u32 checked=0;
+        for(vally_u32 i=0;i<count&&i<8;++i){
+            vally_u32 size=fs_read("DOCUMENTS",entries[i].name,data,sizeof(data));
+            if(!size)continue;
+            for(vally_u32 j=0;j<size;++j){hash^=(vally_u8)data[j];hash*=1099511628211ULL;}
+            ++checked;
+        }
+        vally_u32 p=0;copy_text(output,"RAM FILES CHECKSUM (NOT CRYPTO): ",cap);while(output[p])++p;
+        append_value(output,p,hash);while(output[p])++p;output[p++]=' ';append_value(output,p,checked);
+        while(output[p])++p;if(p+6<cap){output[p++]=' ';output[p++]='F';output[p++]='I';output[p++]='L';output[p++]='E';output[p]=0;}
+    }else if(command_equal(command,"DOWNLOAD"))copy_text(output,"DOWNLOAD UNAVAILABLE - PCNET DRIVER NOT READY",cap);
+    else if(command_equal(command,"NET"))copy_text(output,"PCNET DRIVER NOT READY",cap);
     else if(command_equal(command,"DISK"))copy_text(output,"IDE DISK DRIVER NOT READY",cap);
     else if(command_equal(command,"UPTIME")){
         vally_u32 p=0;copy_text(output,"UPTIME SEC: ",cap);while(output[p])++p;
@@ -318,18 +331,42 @@ static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics
     framebuffer_clear(boot,0x00101820);
     framebuffer_fill_rect(boot,0,0,boot->framebuffer.width,26,theme->accent);
     draw_centered_text(boot,9,"VALLYOS PROMPT",theme->background);
-    framebuffer_draw_text(boot,10,38,1,"BUILT IN COMMANDS: HELP WHOAMI RAM FILES NET DISK UPTIME TIME",theme->foreground);
+    framebuffer_draw_text(boot,10,38,1,"HELP WHOAMI RAM FILES VERIFY DOWNLOAD NET DISK TIME",theme->foreground);
     framebuffer_draw_text(boot,10,62,1,output,theme->sunlight);
     framebuffer_draw_text(boot,10,84,1,"VALLYOS>",theme->accent);
     framebuffer_draw_text(boot,68,84,1,input,theme->foreground);
     draw_centered_text(boot,boot->framebuffer.height-13,"ENTER RUN BACKSPACE EDIT ESC CLOSE",theme->foreground);
 }
 
+static void draw_media_player(const vally_boot_info *boot,const vally_graphics_theme *theme){
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    framebuffer_clear(boot,theme->background);
+    framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
+    draw_centered_text(boot,9,ui_text("MEDIA PLAYER","LETTORE MULTIMEDIALE"),theme->background);
+    framebuffer_fill_rect(boot,fb->width/2-20,fb->height/2-35,40,40,theme->accent);
+    draw_centered_text(boot,fb->height/2+18,ui_text("AUDIO DRIVER NOT READY","DRIVER AUDIO NON PRONTO"),theme->error);
+    draw_centered_text(boot,fb->height/2+34,ui_text("PLAYBACK WILL BE AVAILABLE WITH AUDIO SUPPORT","RIPRODUZIONE DISPONIBILE CON IL SUPPORTO AUDIO"),theme->foreground);
+}
 static int is_window_app(vally_u32 page){
-    return page==1||page==2||page==5||page==6||page==7||page==9||page==10||page==12||page==13;
+    return page==1||page==2||page==5||page==6||page==7||page==9||page==10||page==12||page==13||page==14;
 }
 static void prepare_window_view(const vally_boot_info *boot){
-    app_window_view=*boot;
+    app_window_view.magic=boot->magic;
+    app_window_view.version=boot->version;
+    app_window_view.structure_size=boot->structure_size;
+    app_window_view.framebuffer.base_address=boot->framebuffer.base_address;
+    app_window_view.framebuffer.buffer_size=boot->framebuffer.buffer_size;
+    app_window_view.framebuffer.width=boot->framebuffer.width;
+    app_window_view.framebuffer.height=boot->framebuffer.height;
+    app_window_view.framebuffer.pixels_per_scanline=boot->framebuffer.pixels_per_scanline;
+    app_window_view.framebuffer.pixel_format=boot->framebuffer.pixel_format;
+    app_window_view.memory_map.buffer=boot->memory_map.buffer;
+    app_window_view.memory_map.size=boot->memory_map.size;
+    app_window_view.memory_map.descriptor_size=boot->memory_map.descriptor_size;
+    app_window_view.memory_map.descriptor_version=boot->memory_map.descriptor_version;
+    app_window_view.memory_map.reserved=boot->memory_map.reserved;
+    app_window_view.theme_index=boot->theme_index;
+    app_window_view.tpm2_interface_available=boot->tpm2_interface_available;
     vally_framebuffer_info *fb=&app_window_view.framebuffer;
     vally_u64 offset=(vally_u64)(app_window_y+25)*fb->pixels_per_scanline+app_window_x+3;
     vally_u64 bytes=offset*sizeof(vally_u32);
@@ -339,7 +376,7 @@ static void prepare_window_view(const vally_boot_info *boot){
     fb->height=app_window_height>28?app_window_height-28:1;
 }
 static void draw_window_chrome(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
-    static const char *titles[]={"","APPEARANCE","SYSTEM INFORMATION","","ABOUT VALLYOS","SETTINGS","TASK MANAGER","","","DOCUMENTS","DATE AND TIME","","NETWORK","COMMAND PROMPT"};
+    static const char *titles[]={"","APPEARANCE","SYSTEM INFORMATION","","ABOUT VALLYOS","SETTINGS","TASK MANAGER","","","NOTEPAD","DATE AND TIME","","NETWORK","COMMAND PROMPT","MEDIA PLAYER"};
     framebuffer_fill_rect(boot,app_window_x+2,app_window_y+2,app_window_width-4,22,theme->accent);
     if(page<sizeof(titles)/sizeof(titles[0]))
         framebuffer_draw_text(boot,app_window_x+10,app_window_y+10,1,titles[page],theme->background);
@@ -357,6 +394,27 @@ static void draw_window_frame(const vally_boot_info *boot,const vally_graphics_t
     framebuffer_fill_rect(boot,app_window_x+1,app_window_y+1,app_window_width-2,app_window_height-2,theme->background);
     draw_window_chrome(boot,theme,page);
 }
+static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    vally_u32 y=fb->height-22;
+    framebuffer_fill_rect(boot,0,y,fb->width,22,theme->background);
+    framebuffer_fill_rect(boot,0,y,fb->width,1,theme->accent);
+    vally_system_time now={0};
+    char clock[6]={'-','-',':','-','-',0};
+    if(efi_get_time(&now)){
+        clock[0]=(char)('0'+now.hour/10);clock[1]=(char)('0'+now.hour%10);
+        clock[3]=(char)('0'+now.minute/10);clock[4]=(char)('0'+now.minute%10);
+    }
+    framebuffer_draw_text(boot,10,y+8,1,clock,theme->foreground);
+    static const char *apps[]={"","","SYSTEM","ABOUT","SETUP","SETTINGS","TASK MGR","","","NOTEPAD","CLOCK","","NETWORK","PROMPT","MEDIA"};
+    if(page<sizeof(apps)/sizeof(apps[0])&&apps[page][0]){
+        framebuffer_fill_rect(boot,76,y+3,94,16,theme->accent);
+        framebuffer_draw_text(boot,82,y+8,1,apps[page],theme->background);
+    }
+    framebuffer_fill_rect(boot,fb->width-68,y+2,60,18,theme->accent);
+    framebuffer_draw_text(boot,fb->width-56,y+8,1,ui_text("START","START"),theme->background);
+}
+
 static void draw_startup_splash(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *status,vally_u32 progress){
     const vally_framebuffer_info *fb=&boot->framebuffer;
     framebuffer_clear(boot,theme->background);
@@ -398,10 +456,11 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
 
 static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected,const char *username){
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    static const char *en[]={"DOCUMENTS","TASK MANAGER","SETTINGS","THIS PC","NETWORK","COMMAND PROMPT"};
-    static const char *it[]={"DOCUMENTI","GESTIONE ATTIVITA","IMPOSTAZIONI","QUESTO PC","RETE","PROMPT"};
+    static const char *en[]={"NOTEPAD","TASK MANAGER","SETTINGS","THIS PC","NETWORK","COMMAND PROMPT","MEDIA PLAYER"};
+    static const char *it[]={"BLOCCO NOTE","GESTIONE ATTIVITA","IMPOSTAZIONI","QUESTO PC","RETE","PROMPT","LETTORE MULTIMEDIALE"};
     vally_u32 wide=fb->height>=210;
-    vally_u32 panel_w=wide?248:186,panel_h=wide?136:106;
+    vally_u32 panel_w=wide?248:186,panel_h=wide?150:106;
+    vally_u32 item_count=wide?7:6;
     vally_u32 menu_x=fb->width-panel_w-8,menu_y=fb->height-22-panel_h;
     vally_u32 cursor_was_enabled=mouse_enabled;
     mouse_enabled=0;draw_desktop(boot,theme,0);mouse_enabled=cursor_was_enabled;
@@ -409,7 +468,7 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
     framebuffer_fill_rect(boot,menu_x+2,menu_y+2,panel_w-4,panel_h-4,theme->background);
     draw_centered_text(boot,menu_y+5,ui_text("PINNED APPS","APP FISSATE"),theme->accent);
     vally_u32 row_top=menu_y+(wide?36:19);
-    for(vally_u32 i=0;i<6;++i){
+    for(vally_u32 i=0;i<item_count;++i){
         vally_u32 row_y=row_top+i*14;
         if(i==selected)framebuffer_fill_rect(boot,menu_x+6,row_y,panel_w-12,13,theme->accent);
         framebuffer_draw_text(boot,menu_x+12,row_y+3,1,ui_language?it[i]:en[i],
@@ -761,6 +820,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         else if(page==10)draw_clock_settings(&app_window_view,&kernel_themes[theme_index],&clock_time,clock_valid,clock_field,region_index,clock_status); \
         else if(page==12)draw_network_page(&app_window_view,&kernel_themes[theme_index]); \
         else if(page==13)draw_command_prompt(&app_window_view,&kernel_themes[theme_index],prompt_line,prompt_output); \
+        else if(page==14)draw_media_player(&app_window_view,&kernel_themes[theme_index]); \
         page=saved_page;app_window_x=saved_x;app_window_y=saved_y;app_window_width=saved_w;app_window_height=saved_h; \
     } while(0)
 #define RENDER_ACTIVE_WINDOW() do { \
@@ -817,7 +877,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     vally_u32 menu_y=boot_info->framebuffer.height-22-panel_h;
                     vally_u32 menu_x=boot_info->framebuffer.width-panel_w-8;
                     vally_u32 row_top=menu_y+(wide?36:19);
-                    if(mouse_state.x>=menu_x&&mouse_state.x<menu_x+panel_w&&mouse_state.y>=row_top&&mouse_state.y<row_top+6*14){
+                    if(mouse_state.x>=menu_x&&mouse_state.x<menu_x+panel_w&&mouse_state.y>=row_top&&mouse_state.y<row_top+(wide?7:6)*14){
                         start_selected=(mouse_state.y-row_top)/14;key=VALLY_KEY_ENTER;
                     }else if(mouse_state.x<menu_x||mouse_state.x>=menu_x+panel_w||mouse_state.y<menu_y||mouse_state.y>=bar_y){
                         page=page_before_start;page_before_start=0;
@@ -1120,11 +1180,11 @@ void kernel_main(const vally_boot_info *boot_info) {
         } else if (page == 8) {
             if (key == VALLY_KEY_ESCAPE) { page=page_before_start;page_before_start=0; }
             else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN)
-                start_selected = (start_selected + (key == VALLY_KEY_UP ? 5 : 1)) % 6;
+                start_selected = (start_selected + (key == VALLY_KEY_UP ? (boot_info->framebuffer.height>=210?6:5) : 1)) % (boot_info->framebuffer.height>=210?7:6);
             else if (key == VALLY_KEY_ENTER) {
                 page = start_selected == 0 ? 9 : start_selected == 1 ? 7 :
                        start_selected == 2 ? 6 : start_selected == 3 ? 2 :
-                       start_selected == 4 ? 12 : 13;
+                       start_selected == 4 ? 12 : start_selected == 5 ? 13 : 14;
                 if (page == 7) { task_second = ~0ULL; cpu_sample_ticks = timer_ticks(); cpu_sample_idle_ticks = timer_idle_ticks(); }
                 if(is_window_app(page_before_start)&&page!=page_before_start&&is_window_app(page)&&boot_info->framebuffer.width>=700){
                     vally_u32 half=boot_info->framebuffer.width/2;
