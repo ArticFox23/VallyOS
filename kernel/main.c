@@ -1118,7 +1118,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 continue;
             }
         } else if (page == 8) {
-            if (key == VALLY_KEY_ESCAPE) page = 0;
+            if (key == VALLY_KEY_ESCAPE) { page=page_before_start;page_before_start=0; }
             else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN)
                 start_selected = (start_selected + (key == VALLY_KEY_UP ? 5 : 1)) % 6;
             else if (key == VALLY_KEY_ENTER) {
