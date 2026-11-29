@@ -1,7 +1,15 @@
 #include "fs.h"
+#include "ide_disk.h"
 
 #define FS_MAX_ENTRIES 16
-#define FS_DATA_CAPACITY 512
+#define FS_DATA_CAPACITY 4096
+#define FS_SECTOR_SIZE 512
+#define FS_SUPER_LBA 2048
+#define FS_META_LBA 2049
+#define FS_META_SECTORS 2
+#define FS_DATA_LBA 2051
+#define FS_FILE_SECTORS (FS_DATA_CAPACITY / FS_SECTOR_SIZE)
+#define FS_REQUIRED_SECTORS (FS_DATA_LBA + FS_MAX_ENTRIES * FS_FILE_SECTORS)
 
 typedef struct {
     char parent[VALLY_FS_NAME_CAPACITY];
@@ -12,17 +20,29 @@ typedef struct {
     vally_u32 directory;
 } fs_node;
 
-static fs_node nodes[FS_MAX_ENTRIES];
-static vally_u64 bytes_read;
-static vally_u64 bytes_written;
+typedef struct {
+    char parent[VALLY_FS_NAME_CAPACITY];
+    char name[VALLY_FS_NAME_CAPACITY];
+    vally_u32 size;
+    vally_u32 used;
+    vally_u32 directory;
+} fs_disk_entry;
 
+typedef union {
+    vally_u32 align[FS_META_SECTORS * FS_SECTOR_SIZE / sizeof(vally_u32)];
+    vally_u8 bytes[FS_META_SECTORS * FS_SECTOR_SIZE];
+    fs_disk_entry entries[FS_MAX_ENTRIES];
+} fs_metadata;
+
+static fs_node nodes[FS_MAX_ENTRIES];
+static vally_u64 bytes_read, bytes_written;
+static vally_u32 disk_backed;
 
 static int string_equal(const char *a,const char *b) {
     vally_u32 i=0;
     while(a[i]&&b[i]&&a[i]==b[i])++i;
     return a[i]==b[i];
 }
-
 static int string_copy(char *out,const char *in,vally_u32 capacity) {
     if(!out||!in||!capacity)return 0;
     vally_u32 i=0;
@@ -31,14 +51,73 @@ static int string_copy(char *out,const char *in,vally_u32 capacity) {
     out[i]=0;
     return 1;
 }
-
 static int find_node(const char *parent,const char *name) {
     for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i)
-        if(nodes[i].used&&string_equal(nodes[i].parent,parent)&&string_equal(nodes[i].name,name))
-            return (int)i;
+        if(nodes[i].used&&string_equal(nodes[i].parent,parent)&&string_equal(nodes[i].name,name))return (int)i;
     return -1;
 }
+static int save_metadata(void) {
+    fs_metadata meta={0};
+    for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i){
+        fs_disk_entry *entry=&meta.entries[i];
+        if(!string_copy(entry->parent,nodes[i].parent,sizeof(entry->parent))||
+           !string_copy(entry->name,nodes[i].name,sizeof(entry->name)))return 0;
+        entry->size=nodes[i].size;entry->used=nodes[i].used;entry->directory=nodes[i].directory;
+    }
+    for(vally_u32 i=0;i<FS_META_SECTORS;++i)
+        if(!ide_disk_write_sector(FS_META_LBA+i,&meta.bytes[i*FS_SECTOR_SIZE]))return 0;
+    return 1;
+}
+static int load_metadata(void) {
+    fs_metadata meta={0};
+    for(vally_u32 i=0;i<FS_META_SECTORS;++i)
+        if(!ide_disk_read_sector(FS_META_LBA+i,&meta.bytes[i*FS_SECTOR_SIZE]))return 0;
+    for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i){
+        fs_disk_entry *entry=&meta.entries[i];
+        if(entry->used>1||entry->directory>1||entry->size>FS_DATA_CAPACITY||
+           !entry->parent[VALLY_FS_NAME_CAPACITY-1]||!entry->name[VALLY_FS_NAME_CAPACITY-1])return 0;
+        nodes[i].used=entry->used;nodes[i].directory=entry->directory;nodes[i].size=entry->size;
+        if(!string_copy(nodes[i].parent,entry->parent,sizeof(nodes[i].parent))||
+           !string_copy(nodes[i].name,entry->name,sizeof(nodes[i].name)))return 0;
+        if(nodes[i].used&&(!nodes[i].name[0]||(nodes[i].directory&&nodes[i].size)))return 0;
+    }
+    return 1;
+}
+static int partition_table_empty(const vally_u8 *sector) {
+    for(vally_u32 i=446;i<510;++i)if(sector[i])return 0;
+    return 1;
+}
+static int region_is_blank(void) {
+    vally_u16 words[256];
+    vally_u8 *bytes=(vally_u8 *)words;
+    for(vally_u32 lba=FS_SUPER_LBA;lba<FS_REQUIRED_SECTORS;++lba){
+        if(!ide_disk_read_sector(lba,bytes))return 0;
+        for(vally_u32 i=0;i<FS_SECTOR_SIZE;++i)if(bytes[i])return 0;
+    }
+    return 1;
+}
+static int prepare_disk(void) {
+    if(ide_disk_sectors()<FS_REQUIRED_SECTORS)return 0;
+    vally_u16 first[256];
+    if(!ide_disk_read_sector(0,first)||!partition_table_empty((const vally_u8 *)first))return 0;
 
+    vally_u16 super[256];
+    if(!ide_disk_read_sector(FS_SUPER_LBA,super))return 0;
+    static const vally_u8 magic[8]={'V','A','L','L','Y','F','S','1'};
+    vally_u8 *sb=(vally_u8 *)super;
+    int valid=1;
+    for(vally_u32 i=0;i<8;++i)if(sb[i]!=magic[i])valid=0;
+    vally_u32 *fields=(vally_u32 *)&sb[8];
+    if(valid&&fields[0]==1&&fields[1]==FS_MAX_ENTRIES)return load_metadata();
+    if(!region_is_blank())return 0;
+
+    for(vally_u32 i=0;i<8;++i)sb[i]=magic[i];
+    fields[0]=1;fields[1]=FS_MAX_ENTRIES;
+    for(vally_u32 i=16;i<FS_SECTOR_SIZE;++i)sb[i]=0;
+    if(!ide_disk_write_sector(FS_SUPER_LBA,super))return 0;
+    for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i){nodes[i].used=0;nodes[i].size=0;nodes[i].directory=0;nodes[i].parent[0]=0;nodes[i].name[0]=0;}
+    return save_metadata();
+}
 static int create_node(const char *parent,const char *name,vally_u32 directory) {
     if(!parent||!name||!name[0]||find_node(parent,name)>=0)return -1;
     if(parent[0]){
@@ -50,19 +129,26 @@ static int create_node(const char *parent,const char *name,vally_u32 directory) 
         if(!string_copy(node->parent,parent,sizeof(node->parent))||
            !string_copy(node->name,name,sizeof(node->name)))return -1;
         node->used=1;node->directory=directory;node->size=0;
+        if(disk_backed&&!save_metadata()){node->used=0;return -1;}
         return (int)i;
     }
     return -1;
 }
-
 int fs_init(void) {
     for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i)nodes[i].used=0;
-    bytes_read=0;bytes_written=0;
-    if(create_node("","DOCUMENTS",1)<0)return 0;
-    static const char welcome[]="VALLYOS RAM FILE SYSTEM";
-    return fs_write("DOCUMENTS","WELCOME.TXT",welcome,sizeof(welcome)-1)==sizeof(welcome)-1;
+    bytes_read=bytes_written=0;disk_backed=0;
+    disk_backed=(vally_u32)prepare_disk();
+    if(!disk_backed){
+        for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i){nodes[i].size=0;nodes[i].directory=0;nodes[i].parent[0]=0;nodes[i].name[0]=0;}
+    }
+    if(find_node("","DOCUMENTS")<0&&create_node("","DOCUMENTS",1)<0)return 0;
+    if(find_node("DOCUMENTS","WELCOME.TXT")<0){
+        static const char welcome[]="VALLYOS DISK FILE SYSTEM";
+        if(fs_write("DOCUMENTS","WELCOME.TXT",welcome,sizeof(welcome)-1)!=sizeof(welcome)-1)return 0;
+    }
+    return 1;
 }
-
+int fs_is_disk_backed(void){return disk_backed!=0;}
 vally_u32 fs_list(const char *directory,vally_fs_entry *entries,vally_u32 capacity) {
     if(!directory||(!entries&&capacity))return 0;
     vally_u32 count=0;
@@ -70,34 +156,54 @@ vally_u32 fs_list(const char *directory,vally_fs_entry *entries,vally_u32 capaci
         if(!nodes[i].used||!string_equal(nodes[i].parent,directory))continue;
         vally_fs_entry *entry=&entries[count++];
         if(!string_copy(entry->name,nodes[i].name,sizeof(entry->name)))entry->name[0]=0;
-        entry->size=nodes[i].size;
-        entry->is_directory=nodes[i].directory;
+        entry->size=nodes[i].size;entry->is_directory=nodes[i].directory;
         bytes_read+=sizeof(*entry);
     }
     return count;
 }
-
 vally_u32 fs_read(const char *directory,const char *name,char *buffer,vally_u32 capacity) {
     if(!buffer)return 0;
     int index=find_node(directory,name);
     if(index<0||nodes[index].directory)return 0;
     vally_u32 length=nodes[index].size<capacity?nodes[index].size:capacity;
-    for(vally_u32 i=0;i<length;++i)buffer[i]=nodes[index].data[i];
+    if(disk_backed){
+        vally_u16 sector[256];vally_u8 *bytes=(vally_u8 *)sector;
+        vally_u32 done=0;
+        while(done<length){
+            vally_u32 part=length-done;if(part>FS_SECTOR_SIZE)part=FS_SECTOR_SIZE;
+            if(!ide_disk_read_sector(FS_DATA_LBA+(vally_u32)index*FS_FILE_SECTORS+done/FS_SECTOR_SIZE,bytes))return done;
+            for(vally_u32 i=0;i<part;++i)buffer[done+i]=(char)bytes[i];
+            done+=part;
+        }
+    }else{
+        for(vally_u32 i=0;i<length;++i)buffer[i]=nodes[index].data[i];
+    }
     bytes_read+=length;
     return length;
 }
-
 vally_u32 fs_write(const char *directory,const char *name,const char *buffer,vally_u32 length) {
     if(!buffer||length>FS_DATA_CAPACITY)return 0;
     int index=find_node(directory,name);
     if(index>=0&&nodes[index].directory)return 0;
     if(index<0)index=create_node(directory,name,0);
     if(index<0)return 0;
-    for(vally_u32 i=0;i<length;++i)nodes[index].data[i]=buffer[i];
+    if(disk_backed){
+        vally_u16 sector[256];vally_u8 *bytes=(vally_u8 *)sector;
+        vally_u32 done=0;
+        while(done<length){
+            vally_u32 part=length-done;if(part>FS_SECTOR_SIZE)part=FS_SECTOR_SIZE;
+            for(vally_u32 i=0;i<FS_SECTOR_SIZE;++i)bytes[i]=0;
+            for(vally_u32 i=0;i<part;++i)bytes[i]=(vally_u8)buffer[done+i];
+            if(!ide_disk_write_sector(FS_DATA_LBA+(vally_u32)index*FS_FILE_SECTORS+done/FS_SECTOR_SIZE,bytes))return 0;
+            done+=part;
+        }
+    }else{
+        for(vally_u32 i=0;i<length;++i)nodes[index].data[i]=buffer[i];
+    }
     nodes[index].size=length;
+    if(disk_backed&&!save_metadata())return 0;
     bytes_written+=length;
     return length;
 }
-
 vally_u64 fs_bytes_read(void){return bytes_read;}
 vally_u64 fs_bytes_written(void){return bytes_written;}
