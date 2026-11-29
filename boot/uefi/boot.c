@@ -96,30 +96,10 @@ static void start_kernel(efi_system_table *st, void *image_handle) {
 }
 
 efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
-    (void)image_handle;
-    u32 theme = 0, selected = MENU_BOOT;
+    u32 theme = 0;
     u8 saved_theme = 0;
-    efi_input_key key;
-    if (theme_load(system_table, &saved_theme) == 0 && saved_theme < THEME_COUNT) theme = saved_theme;
-    draw_menu(system_table, theme, selected);
-    for (;;) {
-        efi_status status = console_read_key(system_table, &key);
-        if (status == EFI_NOT_READY) {
-            status = console_wait_for_key(system_table);
-            if (status != 0) return status;
-            continue;
-        }
-        if (status != 0) return status;
-        if (key.scan_code == EFI_SCAN_UP) selected = (selected + MENU_COUNT - 1) % MENU_COUNT;
-        else if (key.scan_code == EFI_SCAN_DOWN) selected = (selected + 1) % MENU_COUNT;
-        else if (key.scan_code == EFI_SCAN_ESC) return 0;
-        else if (key.unicode_char == EFI_KEY_ENTER) {
-            if (selected == MENU_BOOT) start_kernel(system_table, image_handle);
-            else if (selected == MENU_THEME) {
-                status = appearance_screen(system_table, &theme);
-                if (status != 0) return status;
-            } else show_message(system_table, theme, L"System information", L"Architecture: x86-64 UEFI. Kernel: separate EFI image.");
-        }
-        draw_menu(system_table, theme, selected);
-    }
+    if (theme_load(system_table, &saved_theme) == 0 && saved_theme < THEME_COUNT)
+        theme = saved_theme;
+    start_kernel(system_table, image_handle);
+    return 0;
 }
