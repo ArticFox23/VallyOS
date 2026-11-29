@@ -67,6 +67,11 @@ int efi_save_language(vally_u32 language) {
 typedef efi_status (__attribute__((ms_abi)) *efi_get_time_fn)(vally_system_time *, void *);
 typedef efi_status (__attribute__((ms_abi)) *efi_set_time_fn)(vally_system_time *);
 
+void efi_reset_system(vally_u32 reset_type) {
+    if (!runtime_services || !runtime_services->reset_system || reset_type > 2) return;
+    runtime_services->reset_system(reset_type, 0, 0, 0);
+}
+
 int efi_get_time(vally_system_time *time) {
     if (!time || !runtime_services || !runtime_services->get_time) return 0;
     efi_get_time_fn get_time = (efi_get_time_fn)runtime_services->get_time;
