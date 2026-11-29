@@ -7,7 +7,7 @@ VallyOS boots through UEFI and starts its own kernel. The project is exploring t
 ## What you can try
 
 - On first boot, create one local user. The next boot shows its sign-in screen.
-- The desktop shows **This PC**, **Documents**, **Settings**, and **Task Manager** icons, plus a Start menu and a bottom taskbar with app shortcuts. The first filesystem is a volatile RAM filesystem with a Documents folder, a welcome file, and editable notes.
+- The desktop shows **This PC**, **Documents**, **Settings**, and **Task Manager** icons, plus a Start menu on the right and a bottom taskbar with a clock on the left and the active app in the center. The first filesystem is a volatile RAM filesystem with a Documents folder, a welcome file, and editable notes.
 - Preview and save one of four color themes; choose English or Italian; view and set the firmware date and time; choose a fixed UTC, Rome CET, or New York EST offset; and select a high, medium, or low timer profile.
 - The Task Manager refreshes estimated CPU load, usable/free memory, kernel-allocator memory use, RAM-filesystem bytes read/written, uptime, and the UEFI graphics mode. It labels GPU load and disk/network drivers as unavailable until hardware drivers exist. A Network page is available from Start and the taskbar, and reports that networking is not implemented yet.
 - Read the startup time from kernel timer initialization to the first setup or sign-in screen.
@@ -16,11 +16,11 @@ VallyOS boots through UEFI and starts its own kernel. The project is exploring t
 
 - **First boot:** Tab moves between fields; Enter advances or saves.
 - **Sign-in/setup:** F2 opens a limited options page with Appearance, Restart, and Shut Down. Appearance changes the theme; full Settings are available after sign-in.
-- **Desktop:** Click icons, Start, or taskbar shortcuts (including Network) with a PS/2 mouse; Up/Down and Enter also open desktop icons. Escape signs out.
+- **Desktop:** Click icons or Start with a PS/2 mouse; Start is at the right of the taskbar. App screens open full screen and have an **X** close control in the upper-right corner. Up/Down and Enter also open desktop icons. Escape signs out.
 - **Settings:** Up/Down selects Appearance, Language, Date and Time, Region, or Performance; Enter opens or changes the selected item. The clock editor uses Left/Right to choose a field, Up/Down to adjust it, and Enter to save.
 - **Appearance:** Left/Right previews themes; Enter saves; Escape returns to Settings.
 
-The current interface supports a PS/2 keyboard and a polled PS/2 mouse. Mouse input depends on the machine or emulator exposing a standard PS/2 controller. Native USB input is not implemented. The CPU percentage is estimated from idle timer ticks. The high/medium/low profile changes the timer rate (100/50/20 Hz), not CPU clock speed. RAM use covers only pages allocated by the kernel page allocator. Filesystem read/write totals are RAM operations and are lost on reboot; physical disk counters require a block-device driver. GPU utilization and network statistics need device drivers, which this prototype does not have yet.
+The current interface supports a PS/2 keyboard and a polled PS/2 mouse. It has one full-screen app view at a time; movable, resizable windows and multiple simultaneous open apps are not implemented yet. Mouse input depends on the machine or emulator exposing a standard PS/2 controller. Native USB input is not implemented. The CPU percentage is estimated from idle timer ticks. The high/medium/low profile changes the timer rate (100/50/20 Hz), not CPU clock speed. RAM use covers only pages allocated by the kernel page allocator. Filesystem read/write totals are RAM operations and are lost on reboot; physical disk counters require a block-device driver. GPU utilization and network statistics need device drivers, which this prototype does not have yet.
 
 ## Build
 
