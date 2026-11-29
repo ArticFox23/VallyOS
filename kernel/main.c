@@ -1464,7 +1464,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             } else if (note_editing && key==VALLY_KEY_BACKSPACE && note_length) {
                 note_draft[--note_length]=0;
             } else if (note_editing && key==VALLY_KEY_ENTER) {
-                documents_status=fs_write("DOCUMENTS","NOTE.TXT",note_draft,note_length)?1:2;
+                documents_status=fs_write("DOCUMENTS","NOTE.TXT",note_draft,note_length)==note_length?1:2;
                 if(documents_status==1&&!efi_save_note(note_draft,note_length))documents_status=2;
                 note_editing=0;
             } else if (!note_editing && key==VALLY_KEY_ENTER) {
