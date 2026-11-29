@@ -108,8 +108,12 @@ int ide_disk_read_sector(vally_u32 lba, void *sector) {
     if (!sector || !prepare_lba(lba)) return 0;
     out8(IDE_COMMAND, ATA_CMD_READ);
     if (!wait_status(ATA_SR_DRQ, ATA_SR_DRQ)) return 0;
-    vally_u16 *words = (vally_u16 *)sector;
-    for (vally_u32 i = 0; i < 256; ++i) words[i] = in16(IDE_DATA);
+    vally_u8 *bytes = (vally_u8 *)sector;
+    for (vally_u32 i = 0; i < 256; ++i) {
+        vally_u16 word = in16(IDE_DATA);
+        bytes[i * 2] = (vally_u8)word;
+        bytes[i * 2 + 1] = (vally_u8)(word >> 8);
+    }
     return wait_status(ATA_SR_BSY, 0);
 }
 
@@ -117,8 +121,11 @@ int ide_disk_write_sector(vally_u32 lba, const void *sector) {
     if (!sector || !prepare_lba(lba)) return 0;
     out8(IDE_COMMAND, ATA_CMD_WRITE);
     if (!wait_status(ATA_SR_DRQ, ATA_SR_DRQ)) return 0;
-    const vally_u16 *words = (const vally_u16 *)sector;
-    for (vally_u32 i = 0; i < 256; ++i) out16(IDE_DATA, words[i]);
+    const vally_u8 *bytes = (const vally_u8 *)sector;
+    for (vally_u32 i = 0; i < 256; ++i) {
+        vally_u16 word = (vally_u16)bytes[i * 2] | ((vally_u16)bytes[i * 2 + 1] << 8);
+        out16(IDE_DATA, word);
+    }
     if (!wait_status(ATA_SR_BSY, 0)) return 0;
     out8(IDE_COMMAND, ATA_CMD_FLUSH);
     return wait_status(ATA_SR_BSY, 0);
