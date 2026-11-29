@@ -42,7 +42,7 @@ typedef struct {
     vally_u16 year;
     vally_u8 month, day, hour, minute, second, pad1;
     vally_u32 nanosecond;
-    vally_u16 timezone;
+    short timezone;
     vally_u8 daylight, pad2;
 } vally_system_time;
 
