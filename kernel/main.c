@@ -530,7 +530,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                         mouse_state.y >= menu_y + 19 && mouse_state.y < menu_y + 19 + 5 * 14) {
                         start_selected = (mouse_state.y - menu_y - 19) / 14;
                         key = VALLY_KEY_ENTER;
-                    } else if (mouse_state.y < menu_y || mouse_state.x >= 186) {
+                    } else if (mouse_state.x < 8 || mouse_state.x >= 186 || mouse_state.y < menu_y || mouse_state.y >= bar_y) {
                         page = 0;
                         draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
                     }
