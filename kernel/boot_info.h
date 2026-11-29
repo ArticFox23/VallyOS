@@ -39,6 +39,14 @@ typedef struct {
 } vally_user_record;
 
 typedef struct {
+    vally_u16 year;
+    vally_u8 month, day, hour, minute, second, pad1;
+    vally_u32 nanosecond;
+    vally_u16 timezone;
+    vally_u8 daylight, pad2;
+} vally_system_time;
+
+typedef struct {
     vally_u64 magic;
     vally_u32 version;
     vally_u32 structure_size;
@@ -51,6 +59,12 @@ typedef struct {
 int efi_save_theme(vally_u32 theme_index);
 vally_u32 efi_load_language(void);
 int efi_save_language(vally_u32 language);
+vally_u32 efi_load_region(void);
+int efi_save_region(vally_u32 region);
+vally_u32 efi_load_performance(void);
+int efi_save_performance(vally_u32 profile);
+int efi_get_time(vally_system_time *time);
+int efi_set_time(const vally_system_time *time);
 int efi_load_user(vally_user_record *user);
 int efi_save_user(const vally_user_record *user);
 void kernel_main(const vally_boot_info *boot_info);
