@@ -21,7 +21,7 @@ CFLAGS = --target=x86_64-pc-win32-coff \
 LDFLAGS = -subsystem:efi_application -nodefaultlib
 
 BOOT_OBJECTS = $(BUILD_DIR)/boot.obj $(BUILD_DIR)/console.obj $(BUILD_DIR)/loader.obj
-KERNEL_OBJECTS = $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/interrupts.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/memory_utils.obj $(BUILD_DIR)/framebuffer.obj $(BUILD_DIR)/keyboard.obj $(BUILD_DIR)/mouse.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/gop.obj
+KERNEL_OBJECTS = $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/interrupts.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/memory_utils.obj $(BUILD_DIR)/framebuffer.obj $(BUILD_DIR)/keyboard.obj $(BUILD_DIR)/mouse.obj $(BUILD_DIR)/fs.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/gop.obj
 BOOT_OUTPUT = $(EFI_DIR)/BOOTX64.EFI
 KERNEL_OUTPUT = $(KERNEL_EFI_DIR)/KERNEL.EFI
 
@@ -43,7 +43,7 @@ $(BUILD_DIR)/loader.obj: $(SOURCE_DIR)/loader.c $(SOURCE_DIR)/loader.h $(SOURCE_
 $(BUILD_DIR)/gop.obj: $(SOURCE_DIR)/gop.c $(SOURCE_DIR)/gop.h $(SOURCE_DIR)/console.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $< -o $@
 
-$(BUILD_DIR)/kernel.obj: $(KERNEL_DIR)/main.c $(KERNEL_DIR)/boot_info.h $(KERNEL_DIR)/memory.h $(KERNEL_DIR)/framebuffer.h $(KERNEL_DIR)/keyboard.h $(KERNEL_DIR)/mouse.h $(KERNEL_DIR)/interrupts.h | $(BUILD_DIR)
+$(BUILD_DIR)/kernel.obj: $(KERNEL_DIR)/main.c $(KERNEL_DIR)/boot_info.h $(KERNEL_DIR)/memory.h $(KERNEL_DIR)/framebuffer.h $(KERNEL_DIR)/keyboard.h $(KERNEL_DIR)/mouse.h $(KERNEL_DIR)/fs.h $(KERNEL_DIR)/interrupts.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $< -o $@
 
 $(BUILD_DIR)/interrupts.obj: $(KERNEL_DIR)/interrupts.c $(KERNEL_DIR)/interrupts.h $(KERNEL_DIR)/framebuffer.h | $(BUILD_DIR)
@@ -62,6 +62,9 @@ $(BUILD_DIR)/keyboard.obj: $(KERNEL_DIR)/keyboard.c $(KERNEL_DIR)/keyboard.h | $
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
 $(BUILD_DIR)/mouse.obj: $(KERNEL_DIR)/mouse.c $(KERNEL_DIR)/mouse.h $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
+
+$(BUILD_DIR)/fs.obj: $(KERNEL_DIR)/fs.c $(KERNEL_DIR)/fs.h $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
 $(BUILD_DIR)/kernel_entry.obj: $(KERNEL_DIR)/efi_entry.c $(KERNEL_DIR)/boot_info.h $(SOURCE_DIR)/gop.h | $(BUILD_DIR)
