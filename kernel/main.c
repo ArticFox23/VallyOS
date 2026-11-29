@@ -261,7 +261,7 @@ static void draw_information(const vally_boot_info *boot, const vally_graphics_t
     n=append_value(line,n,fb->width);line[n++]='X';n=append_value(line,n,fb->height);line[n]=0;
     draw_centered_text(boot,top+88,line,theme->foreground);
     draw_centered_text(boot,top+100,ui_text("NETWORK DRIVER NOT READY","DRIVER RETE NON DISPONIBILE"),theme->foreground);
-    draw_centered_text(boot,top+112,kernel_theme_names[theme_index],theme->foreground);
+    draw_centered_text(boot,top+112,ui_text("GPU LOAD NOT AVAILABLE","CARICO GPU NON DISPONIBILE"),theme->foreground);
 
     line[0]=0;n=0;label=ui_text("UPTIME ","TEMPO ATTIVO ");
     while(*label)line[n++]=*label++;
@@ -542,6 +542,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             vally_u64 seconds = timer_ticks() / VALLY_TIMER_HZ;
             if (seconds != info_second) {
                 info_second = seconds;
+                free_pages = memory_available_pages();
                 draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
                                  boot_info->tpm2_interface_available, seconds);
             }
