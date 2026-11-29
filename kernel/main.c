@@ -419,6 +419,14 @@ static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_t
     n=append_value(line,n,fs_bytes_read());label=ui_text(" W "," S ");while(*label)line[n++]=*label++;
     n=append_value(line,n,fs_bytes_written());line[n++]=' ';line[n++]='B';line[n]=0;
     draw_centered_text(boot,118,line,theme->foreground);
+    if(fb->height>=185){
+        line[0]=0;n=0;label=ui_text("GPU GOP MODE ","VIDEO GOP ");
+        while(*label)line[n++]=*label++;
+        n=append_value(line,n,fb->width);line[n++]='X';n=append_value(line,n,fb->height);line[n]=0;
+        draw_centered_text(boot,134,line,theme->foreground);
+        draw_centered_text(boot,148,ui_text("GPU LOAD NOT AVAILABLE","CARICO GPU NON DISPONIBILE"),theme->foreground);
+        draw_centered_text(boot,162,ui_text("DISK/NETWORK DRIVERS NOT READY","DRIVER DISCO/RETE NON PRONTI"),theme->foreground);
+    }
     draw_centered_text(boot,fb->height-13,ui_text("ESC BACK","ESC INDIETRO"),theme->foreground);
 }
 
@@ -507,6 +515,7 @@ static void draw_startup_time(const vally_boot_info *boot, const vally_graphics_
 static void draw_setup(const vally_boot_info *boot, const vally_graphics_theme *theme,
                        const char *username, const char *password, const char *confirmation,
                        vally_u32 field, vally_u32 status, vally_u64 startup_ticks) {
+    cursor_drawn=0;
     vally_u32 top = (boot->framebuffer.height - 134) / 2;
     vally_u32 password_length = 0, confirmation_length = 0;
     while (password[password_length]) ++password_length;
@@ -525,6 +534,7 @@ static void draw_setup(const vally_boot_info *boot, const vally_graphics_theme *
 static void draw_login(const vally_boot_info *boot, const vally_graphics_theme *theme,
                        const char *username, vally_u32 password_length,
                        vally_u32 status, vally_u64 startup_ticks) {
+    cursor_drawn=0;
     const vally_framebuffer_info *fb = &boot->framebuffer;
     vally_u32 top = (fb->height - 118) / 2;
     vally_u32 field_width = 260;
