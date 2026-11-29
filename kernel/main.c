@@ -144,8 +144,8 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
                           vally_u32 selected,vally_u32 save_status,vally_u32 region,vally_u32 profile){
     const vally_framebuffer_info *fb=&boot->framebuffer;
     vally_u32 x=(fb->width-320)/2,y=31;
-    const char *labels_en[]={"APPEARANCE","LANGUAGE","DATE AND TIME","REGION","PERFORMANCE"};
-    const char *labels_it[]={"ASPETTO","LINGUA","DATA E ORA","REGIONE","PRESTAZIONI"};
+    static const char *labels_en[]={"APPEARANCE","LANGUAGE","DATE AND TIME","REGION","PERFORMANCE"};
+    static const char *labels_it[]={"ASPETTO","LINGUA","DATA E ORA","REGIONE","PRESTAZIONI"};
     for(vally_u32 i=0;i<5;++i){
         vally_u32 row_y=y+i*16;
         if(i==selected)framebuffer_fill_rect(boot,x,row_y,320,14,theme->accent);
@@ -182,15 +182,16 @@ static void draw_clock_settings(const vally_boot_info *boot,const vally_graphics
     framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
     draw_centered_text(boot,9,ui_text("DATE AND TIME","DATA E ORA"),theme->background);
     if(valid){
-        const char *labels[]={"YEAR","MONTH","DAY","HOUR","MINUTE","SECOND"};
-        vally_u32 values[]={time->year,time->month,time->day,time->hour,time->minute,time->second};
+        static const char *labels[]={"YEAR","MONTH","DAY","HOUR","MINUTE","SECOND"};
         for(vally_u32 i=0;i<6;++i){
             vally_u32 y=32+i*13;
             if(i==field)framebuffer_fill_rect(boot,85,y-1,260,12,theme->accent);
-            framebuffer_draw_text(boot,94,y+2,1,ui_language?
-                (i==0?"ANNO":i==1?"MESE":i==2?"GIORNO":i==3?"ORA":i==4?"MINUTI":"SECONDI"):labels[i],
-                i==field?theme->background:theme->foreground);
-            char number[12];number[0]=0;vally_u32 n=append_value(number,0,values[i]);
+            const char *label=ui_language?
+                (i==0?"ANNO":i==1?"MESE":i==2?"GIORNO":i==3?"ORA":i==4?"MINUTI":"SECONDI"):labels[i];
+            framebuffer_draw_text(boot,94,y+2,1,label,i==field?theme->background:theme->foreground);
+            vally_u32 value=i==0?time->year:i==1?time->month:i==2?time->day:
+                            i==3?time->hour:i==4?time->minute:time->second;
+            char number[12];number[0]=0;append_value(number,0,value);
             framebuffer_draw_text(boot,270,y+2,1,number,i==field?theme->background:theme->foreground);
         }
         draw_centered_text(boot,111,region_name(region),theme->accent);
