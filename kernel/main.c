@@ -392,6 +392,10 @@ void kernel_main(const vally_boot_info *boot_info) {
     int memory_ready = memory_init(boot_info) && check_page_allocator();
     if (!memory_ready) kernel_panic(boot_info);
 
+    ui_language = efi_load_language();
+    mouse_state.x = boot_info->framebuffer.width / 2;
+    mouse_state.y = boot_info->framebuffer.height / 2;
+    mouse_enabled = mouse_init();
     vally_u32 theme_index = boot_info->theme_index;
     vally_u32 saved_theme_index = theme_index;
     vally_user_record saved_user = { 0 };
@@ -406,8 +410,10 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u32 setup_field = 0;
     vally_u32 setup_status = 0;
     vally_u32 selected_menu = 0;
-    vally_u32 settings_return_page = 0;
-    vally_u32 save_status = 0;
+    vally_u32 settings_return_page = 0, selected_setting = 0, save_status = 0;
+    vally_u64 cpu_sample_ticks = timer_ticks(), cpu_sample_idle_ticks = timer_idle_ticks();
+    vally_u32 cpu_load = 0, previous_mouse_buttons = 0;
+    vally_u64 task_second = ~0ULL;
     vally_u64 free_pages = memory_available_pages();
     vally_u64 info_second = ~0ULL;
     if (page == 3)
@@ -426,6 +432,21 @@ void kernel_main(const vally_boot_info *boot_info) {
     for (;;) {
         char character = 0;
         vally_key key = keyboard_poll(&character);
+        if (page == 0 && mouse_enabled && mouse_poll(&mouse_state, boot_info->framebuffer.width, boot_info->framebuffer.height)) {
+            draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
+            if ((mouse_state.buttons & 1) && !(previous_mouse_buttons & 1)) {
+                vally_u32 cw = (boot_info->framebuffer.width - 80) / 4;
+                vally_u32 cy = boot_info->framebuffer.height / 2 - 24;
+                if (mouse_state.y >= cy && mouse_state.y < cy + 60)
+                    for (vally_u32 i = 0; i < 4; ++i) {
+                        vally_u32 x = 20 + i * (cw + 6);
+                        if (mouse_state.x >= x && mouse_state.x < x + cw) {
+                            selected_menu = i; key = VALLY_KEY_ENTER; break;
+                        }
+                    }
+            }
+            previous_mouse_buttons = mouse_state.buttons;
+        }
         if (page == 2) {
             vally_u64 seconds = timer_ticks() / VALLY_TIMER_HZ;
             if (seconds != info_second) {
@@ -438,7 +459,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             if (key == VALLY_KEY_OPTIONS) {
                 settings_return_page = 3;
                 page = 6;
-                draw_settings(boot_info, &kernel_themes[theme_index]);
+                draw_settings(boot_info, &kernel_themes[theme_index], selected_setting, save_status);
                 continue;
             }
             if (character && login_length < sizeof(login_password) - 1) {
@@ -560,11 +581,13 @@ void kernel_main(const vally_boot_info *boot_info) {
             continue;
         }
         if (page == 6) {
-            if (key == VALLY_KEY_ESCAPE)
-                page = settings_return_page;
-            else if (key == VALLY_KEY_ENTER)
-                page = 1;
-            else {
+            if (key == VALLY_KEY_ESCAPE) { page = settings_return_page; save_status = 0; }
+            else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN) {
+                selected_setting = 1 - selected_setting; save_status = 0;
+            } else if (key == VALLY_KEY_ENTER) {
+                if (selected_setting == 0) page = 1;
+                else { ui_language = 1 - ui_language; save_status = efi_save_language(ui_language) ? 1 : 2; }
+            } else {
                 __asm__ volatile ("hlt");
                 continue;
             }
@@ -576,10 +599,11 @@ void kernel_main(const vally_boot_info *boot_info) {
                 page = 6;
                 save_status = 0;
             } else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN)
-                selected_menu = (selected_menu + (key == VALLY_KEY_UP ? 2 : 1)) % 3;
+                selected_menu = (selected_menu + (key == VALLY_KEY_UP ? 3 : 1)) % 4;
             else if (key == VALLY_KEY_ENTER) {
-                page = selected_menu == 0 ? 6 : selected_menu == 1 ? 2 : 5;
+                page = selected_menu == 0 ? 6 : selected_menu == 1 ? 7 : selected_menu == 2 ? 2 : 5;
                 if (page == 6) settings_return_page = 0;
+                if (page == 7) { task_second = ~0ULL; cpu_sample_ticks = timer_ticks(); cpu_sample_idle_ticks = timer_idle_ticks(); }
                 save_status = 0;
             } else {
                 __asm__ volatile ("hlt");
@@ -612,6 +636,9 @@ void kernel_main(const vally_boot_info *boot_info) {
 
         if (page == 1) {
             draw_appearance(boot_info, &kernel_themes[theme_index], theme_index, free_pages, save_status);
+        } else if (page == 7) {
+            task_second = timer_ticks() / VALLY_TIMER_HZ;
+            draw_task_manager(boot_info, &kernel_themes[theme_index], cpu_load, task_second, memory_total_pages(), memory_available_pages());
         } else if (page == 2) {
             info_second = timer_ticks() / VALLY_TIMER_HZ;
             draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
