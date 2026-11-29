@@ -677,8 +677,8 @@ void kernel_main(const vally_boot_info *boot_info) {
                             page = 8; start_selected=0;
                             draw_start_menu(boot_info, &kernel_themes[theme_index], start_selected);
                         }
-                    } else if (mouse_state.y >= 48 && mouse_state.y < 104) {
-                        vally_u32 row = (mouse_state.y - 48) / 34;
+                    } else if (mouse_state.y >= 57 && mouse_state.y < 133) {
+                        vally_u32 row = (mouse_state.y - 57) / 38;
                         vally_u32 col = mouse_state.x >= boot_info->framebuffer.width / 2;
                         selected_menu = row * 2 + col;
                         if (selected_menu < 4) key = VALLY_KEY_ENTER;
