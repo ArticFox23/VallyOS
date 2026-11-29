@@ -920,7 +920,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         } else if (page == 5) {
             draw_about(boot_info, &kernel_themes[theme_index]);
         } else if (page == 6) {
-            draw_settings(boot_info, &kernel_themes[theme_index], selected_setting, save_status);
+            draw_settings(boot_info, &kernel_themes[theme_index], selected_setting, save_status, region_index, performance_profile);
         } else if (page == 8) {
             draw_start_menu(boot_info, &kernel_themes[theme_index], start_selected);
         } else if (page == 9) {
