@@ -18,6 +18,10 @@ Copy both files to those paths on a FAT-formatted EFI System Partition or virtua
 
 ## First interactive screen
 
-The boot manager now starts the kernel directly, so the first VallyOS screen is a graphical password prompt. Typed characters are masked and cleared after Enter. Authentication is not implemented yet, so the prompt does not accept or validate a real account password.
+The boot manager starts the kernel directly. On the first boot, VallyOS asks for a username and password, then saves the account record in UEFI non-volatile variables. Later boots show the login screen and check the password against the saved record. Passwords are masked while typing.
 
-The displayed startup duration measures from kernel timer initialization to the first login screen. It does not include firmware startup or the time from pressing the computer's power button.
+This is an early prototype, not secure account protection: the stored password check is a small non-cryptographic fingerprint, and the kernel has no memory protection. Use a throwaway password only. A secure login needs a cryptographic password KDF and protected storage.
+
+Press F2 at the setup or login screen to open the existing system options. The current PS/2 keyboard driver has no mouse support, so the shortcut is keyboard-only. The options currently contain Appearance and System Information.
+
+The displayed startup duration measures from kernel timer initialization to the first login or setup screen. It does not include firmware startup or the time from pressing the computer's power button.
