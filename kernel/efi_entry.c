@@ -68,8 +68,18 @@ typedef efi_status (__attribute__((ms_abi)) *efi_get_time_fn)(vally_system_time 
 typedef efi_status (__attribute__((ms_abi)) *efi_set_time_fn)(vally_system_time *);
 
 void efi_reset_system(vally_u32 reset_type) {
-    if (!runtime_services || !runtime_services->reset_system || reset_type > 2) return;
-    runtime_services->reset_system(reset_type, 0, 0, 0);
+    if (reset_type > 2) return;
+    if (runtime_services && runtime_services->reset_system)
+        runtime_services->reset_system(reset_type, 0, 0, 0);
+
+    if (reset_type == 2) {
+        __asm__ volatile ("outw %0, %1" : : "a"((u16)0x2000), "Nd"((u16)0x0604));
+        __asm__ volatile ("outw %0, %1" : : "a"((u16)0x2000), "Nd"((u16)0x4004));
+        __asm__ volatile ("outw %0, %1" : : "a"((u16)0x2000), "Nd"((u16)0xb004));
+    } else {
+        u8 reset = 0xfe;
+        __asm__ volatile ("outb %0, %1" : : "a"(reset), "Nd"((u16)0x0064));
+    }
 }
 
 int efi_get_time(vally_system_time *time) {
