@@ -227,7 +227,7 @@ static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value){
 }
 static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_theme *theme,
                               vally_u32 cpu,vally_u64 uptime,vally_u64 total,vally_u64 free){
-    char line[40];vally_u32 n;const char *label;const vally_framebuffer_info *fb=&boot->framebuffer;
+    char line[48];vally_u32 n;const char *label;const vally_framebuffer_info *fb=&boot->framebuffer;
     framebuffer_clear(boot,theme->background);framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
     draw_centered_text(boot,9,ui_text("TASK MANAGER","GESTIONE ATTIVITA"),theme->background);
     line[0]=0;n=0;label=ui_text("CPU LOAD EST ","CARICO CPU STIM ");while(*label)line[n++]=*label++;
