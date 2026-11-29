@@ -369,16 +369,18 @@ void kernel_main(const vally_boot_info *boot_info) {
                 login_password[--login_length] = '\0';
                 login_status = 0;
             } else if (key == VALLY_KEY_ENTER) {
-                if (login_length && credential_hash(saved_user.username, login_password) == saved_user.password_hash) {
+                int login_ok = login_length &&
+                    credential_hash(saved_user.username, login_password) == saved_user.password_hash;
+                for (vally_u32 i = 0; i < sizeof(login_password); ++i) login_password[i] = 0;
+                login_length = 0;
+                if (login_ok) {
                     page = 0;
                     login_status = 0;
                     draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
                               save_status, 0, selected_menu);
-                } else {
-                    login_status = login_length ? 1 : 2;
+                    continue;
                 }
-                for (vally_u32 i = 0; i < sizeof(login_password); ++i) login_password[i] = 0;
-                login_length = 0;
+                login_status = login_ok ? 0 : (password_length ? 1 : 2);
             }
             if (character || key == VALLY_KEY_BACKSPACE || key == VALLY_KEY_ENTER)
                 draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
