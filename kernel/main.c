@@ -50,7 +50,8 @@ static vally_u32 append_page_count(char *text, vally_u64 free_pages) {
     return 11 + count;
 }
 
-static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *theme, vally_u32 theme_index, vally_u64 free_pages, vally_u32 save_status, int appearance_page, vally_u32 selected_menu) {
+static void draw_appearance(const vally_boot_info *boot, const vally_graphics_theme *theme,
+                            vally_u32 theme_index, vally_u64 free_pages, vally_u32 save_status) {
     const vally_framebuffer_info *fb = &boot->framebuffer;
     vally_u32 scale = (fb->width - 40) / 69;
     vally_u32 height_scale = (fb->height - 86) / 18;
@@ -103,15 +104,12 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
     while (kernel_theme_names[theme_index][theme_width]) ++theme_width;
     framebuffer_draw_text(boot, text_x, text_y, scale, "VALLYOS", theme->foreground);
     framebuffer_fill_rect(boot, x0, bar_y, total_width, 3, theme->accent);
-    draw_centered_text(boot, ready_y,
-                       appearance_page ? "APPEARANCE" : "KERNEL READY",
-                       theme->foreground);
+    draw_centered_text(boot, ready_y, "APPEARANCE", theme->foreground);
     vally_u32 page_text_width = page_length * 6;
     framebuffer_draw_text(boot, (fb->width - page_text_width) / 2, pages_y,
                           1, page_text, theme->foreground);
     framebuffer_draw_text(boot, (fb->width - theme_width * 6) / 2, theme_y,
                           1, kernel_theme_names[theme_index], theme->foreground);
-    if (appearance_page) {
         draw_centered_text(boot, hint_y, "ARROWS PREVIEW ENTER SAVE", theme->foreground);
         const char *status_text = save_status == 1 ? "THEME SAVED" :
                                   save_status == 2 ? "SAVE FAILED" : "PREVIEW THEME";
@@ -120,13 +118,6 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
         framebuffer_draw_text(boot, (fb->width - status_width * 6) / 2, status_y,
                               1, status_text, save_status == 2 ? theme->error : theme->foreground);
         draw_centered_text(boot, controls_y, "ESC BACK", theme->foreground);
-    } else {
-        draw_centered_text(boot, hint_y, "APPEARANCE",
-                           selected_menu == 0 ? theme->accent : theme->foreground);
-        draw_centered_text(boot, status_y, "SYSTEM INFORMATION",
-                           selected_menu == 1 ? theme->accent : theme->foreground);
-        draw_centered_text(boot, controls_y, "UP DOWN ENTER OPEN", theme->foreground);
-    }
 }
 
 static void draw_settings(const vally_boot_info *boot, const vally_graphics_theme *theme) {
@@ -591,8 +582,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         }
 
         if (page == 1) {
-            draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
-                      save_status, 1, selected_menu);
+            draw_appearance(boot_info, &kernel_themes[theme_index], theme_index, free_pages, save_status);
         } else if (page == 2) {
             info_second = timer_ticks() / VALLY_TIMER_HZ;
             draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
