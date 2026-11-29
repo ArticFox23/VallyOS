@@ -4,6 +4,7 @@
 #include "keyboard.h"
 #include "interrupts.h"
 #include "mouse.h"
+#include "fs.h"
 
 #define GOP_PIXEL_RGB 0
 #define GOP_PIXEL_BGR 1
@@ -21,6 +22,7 @@ static vally_u32 ui_language, mouse_enabled, cursor_drawn, cursor_saved_x, curso
 static vally_u32 cursor_saved[8][8];
 static vally_mouse_state mouse_state;
 static const char *ui_text(const char *en,const char *it){return ui_language?it:en;}
+static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value);
 
 static const vally_graphics_theme kernel_themes[] = {
     { 0x00141f33, 0x00f1f3f5, 0x0038add0, 0x00916c46, 0x00f9b83f, 0x00ee6677 },
@@ -222,11 +224,29 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
     draw_mouse_cursor(boot,theme);
 }
 
-static void draw_documents(const vally_boot_info *boot,const vally_graphics_theme *theme){
+static void draw_documents(const vally_boot_info *boot,const vally_graphics_theme *theme,
+                            const char *draft,vally_u32 draft_length,vally_u32 editing,vally_u32 status){
+    vally_fs_entry entries[8];
+    vally_u32 count=fs_list("DOCUMENTS",entries,8);
     framebuffer_clear(boot,theme->background);
-    draw_centered_text(boot,boot->framebuffer.height/2-22,ui_text("DOCUMENTS","DOCUMENTI"),theme->accent);
-    draw_centered_text(boot,boot->framebuffer.height/2,ui_text("FILE SYSTEM NOT AVAILABLE YET","FILE SYSTEM NON DISPONIBILE"),theme->foreground);
-    draw_centered_text(boot,boot->framebuffer.height/2+24,ui_text("ESC BACK","ESC INDIETRO"),theme->foreground);
+    framebuffer_fill_rect(boot,0,0,boot->framebuffer.width,26,theme->accent);
+    draw_centered_text(boot,9,ui_text("DOCUMENTS","DOCUMENTI"),theme->background);
+    draw_centered_text(boot,38,ui_text("RAM FILE SYSTEM","FILE SYSTEM IN RAM"),theme->accent);
+    for(vally_u32 i=0;i<count&&i<3;++i){
+        char line[48];vally_u32 n=0;
+        for(vally_u32 j=0;entries[i].name[j]&&n<24;++j)line[n++]=entries[i].name[j];
+        line[n++]=' ';n=append_value(line,n,entries[i].size);line[n++]=' ';line[n++]='B';line[n]=0;
+        draw_centered_text(boot,56+i*12,line,theme->foreground);
+    }
+    if(editing){
+        draw_centered_text(boot,94,ui_text("NEW NOTE","NUOVA NOTA"),theme->accent);
+        framebuffer_draw_text(boot,20,106,1,draft,theme->foreground);
+        draw_centered_text(boot,boot->framebuffer.height-13,ui_text("ENTER SAVE BACKSPACE EDIT","INVIO SALVA BACKSPACE MODIFICA"),theme->foreground);
+    }else{
+        draw_centered_text(boot,96,ui_text("N NEW NOTE ENTER READ ESC BACK","N NOTA INVIO LEGGI ESC INDIETRO"),theme->foreground);
+        if(status)draw_centered_text(boot,108,status==1?ui_text("SAVED IN RAM","SALVATO IN RAM"):ui_text("FILE READ","FILE LETTO"),theme->foreground);
+        draw_centered_text(boot,boot->framebuffer.height-13,ui_text("VOLATILE STORAGE - ESC BACK","MEMORIA TEMPORANEA - ESC INDIETRO"),theme->foreground);
+    }
 }
 
 static void draw_about(const vally_boot_info *boot, const vally_graphics_theme *theme) {
@@ -305,7 +325,10 @@ static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_t
     line[n++]=' ';line[n++]='M';line[n++]='B';line[n]=0;draw_centered_text(boot,86,line,theme->foreground);
     line[0]=0;n=0;label=ui_text("UPTIME ","TEMPO ATTIVO ");while(*label)line[n++]=*label++;
     n=append_value(line,n,uptime);line[n++]=' ';line[n++]='S';line[n]=0;draw_centered_text(boot,102,line,theme->foreground);
-    draw_centered_text(boot,118,ui_text("CPU ESTIMATE FROM IDLE TIMER","STIMA CPU DA TIMER INATTIVO"),theme->foreground);
+    line[0]=0;n=0;label=ui_text("RAM FS R ","FS RAM LETTI ");while(*label)line[n++]=*label++;
+    n=append_value(line,n,fs_bytes_read());label=ui_text(" W "," S ");while(*label)line[n++]=*label++;
+    n=append_value(line,n,fs_bytes_written());line[n++]=' ';line[n++]='B';line[n]=0;
+    draw_centered_text(boot,118,line,theme->foreground);
     draw_centered_text(boot,fb->height-13,ui_text("ESC BACK","ESC INDIETRO"),theme->foreground);
 }
 
@@ -458,6 +481,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u64 kernel_start_ticks = timer_ticks();
     int memory_ready = memory_init(boot_info) && check_page_allocator();
     if (!memory_ready) kernel_panic(boot_info);
+    fs_init();
 
     ui_language = efi_load_language();
     mouse_state.x = boot_info->framebuffer.width / 2;
@@ -482,6 +506,8 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u32 setup_status = 0;
     vally_u32 selected_menu = 0;
     vally_u32 start_selected = 0;
+    char note_draft[128] = { 0 };
+    vally_u32 note_length = 0, note_editing = 0, documents_status = 0;
     vally_u32 settings_return_page = 0, selected_setting = 0, save_status = 0;
     vally_u64 cpu_sample_ticks = timer_ticks(), cpu_sample_idle_ticks = timer_idle_ticks();
     vally_u32 cpu_load = 0, previous_mouse_buttons = 0;
@@ -714,7 +740,23 @@ void kernel_main(const vally_boot_info *boot_info) {
             }
         } else if (page == 9) {
             if (key == VALLY_KEY_ESCAPE) page = 0;
-            else { KERNEL_IDLE_HALT(); continue; }
+            else if (!note_editing && character == 'n') {
+                note_editing=1;note_length=0;note_draft[0]=0;documents_status=0;
+            } else if (note_editing && character && note_length<sizeof(note_draft)-1) {
+                if(character>='a'&&character<='z')character=(char)(character-'a'+'A');
+                note_draft[note_length++]=character;note_draft[note_length]=0;
+            } else if (note_editing && key==VALLY_KEY_BACKSPACE && note_length) {
+                note_draft[--note_length]=0;
+            } else if (note_editing && key==VALLY_KEY_ENTER) {
+                documents_status=fs_write("DOCUMENTS","NOTE.TXT",note_draft,note_length)?1:2;
+                note_editing=0;
+            } else if (!note_editing && key==VALLY_KEY_ENTER) {
+                char read_buffer[64];
+                fs_read("DOCUMENTS","WELCOME.TXT",read_buffer,sizeof(read_buffer));
+                documents_status=2;
+            } else if (!character && key==VALLY_KEY_NONE) {
+                KERNEL_IDLE_HALT();continue;
+            }
         } else if (page == 0) {
             if (key == VALLY_KEY_ESCAPE) {
                 page = user_exists ? 3 : 4;
@@ -781,7 +823,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         } else if (page == 8) {
             draw_start_menu(boot_info, &kernel_themes[theme_index], start_selected);
         } else if (page == 9) {
-            draw_documents(boot_info, &kernel_themes[theme_index]);
+            draw_documents(boot_info, &kernel_themes[theme_index], note_draft, note_length, note_editing, documents_status);
         } else {
             draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
         }
