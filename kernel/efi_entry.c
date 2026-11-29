@@ -41,6 +41,30 @@ int efi_save_theme(vally_u32 theme_index) {
                                           sizeof(theme), &theme) == 0;
 }
 
+static efi_guid user_guid = {
+    0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x02}
+};
+static efi_char16 user_variable_name[] = L"VallyOSUser";
+
+int efi_load_user(vally_user_record *user) {
+    if (!user || !runtime_services || !runtime_services->get_variable) return 0;
+    usize size = sizeof(*user);
+    efi_status status = runtime_services->get_variable(
+        user_variable_name, &user_guid, 0, &size, user);
+    return status == 0 && size == sizeof(*user) &&
+           user->magic == VALLY_USER_MAGIC && user->version == VALLY_USER_VERSION &&
+           user->username[0] && user->username[VALLY_USER_NAME_CAPACITY - 1] == '\\0';
+}
+
+int efi_save_user(const vally_user_record *user) {
+    if (!user || !runtime_services || !runtime_services->set_variable ||
+        user->magic != VALLY_USER_MAGIC || user->version != VALLY_USER_VERSION ||
+        !user->username[0] || user->username[VALLY_USER_NAME_CAPACITY - 1] != '\\0')
+        return 0;
+    return runtime_services->set_variable(user_variable_name, &user_guid, EFI_VARIABLE_FLAGS,
+                                          sizeof(*user), (void *)user) == 0;
+}
+
 static void halt_cpu(void) {
     for (;;) __asm__ volatile ("hlt");
 }
