@@ -335,26 +335,6 @@ void kernel_main(const vally_boot_info *boot_info) {
             }
         }
         if (page == 3) {
-            if (character && password_length < sizeof(password) - 1) {
-                password[password_length++] = character;
-                password[password_length] = '\0';
-                login_status = 0;
-            } else if (key == VALLY_KEY_BACKSPACE && password_length) {
-                password[--password_length] = '\0';
-                login_status = 0;
-            } else if (key == VALLY_KEY_ENTER) {
-                login_status = password_length ? 1 : 2;
-                for (vally_u32 i = 0; i < sizeof(password); ++i) password[i] = 0;
-                password_length = 0;
-            }
-            if (character || key == VALLY_KEY_BACKSPACE || key == VALLY_KEY_ENTER)
-                draw_login(boot_info, &kernel_themes[theme_index], password, password_length,
-                           login_status, first_screen_ticks);
-            else
-                __asm__ volatile ("hlt");
-            continue;
-        }
-        if (page == 3) {
             if (key == VALLY_KEY_OPTIONS) {
                 page = 0;
                 draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
