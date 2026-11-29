@@ -221,6 +221,29 @@ static void draw_information(const vally_boot_info *boot, const vally_graphics_t
     draw_centered_text(boot, top + 124, "ESC BACK", theme->foreground);
 }
 
+static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value){
+    char digits[20];vally_u32 count=0;do{digits[count++]=(char)('0'+value%10);value/=10;}while(value);
+    while(count)text[pos++]=digits[--count];text[pos]='\\0';return pos;
+}
+static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_theme *theme,
+                              vally_u32 cpu,vally_u64 uptime,vally_u64 total,vally_u64 free){
+    char line[40];vally_u32 n;const char *label;const vally_framebuffer_info *fb=&boot->framebuffer;
+    framebuffer_clear(boot,theme->background);framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
+    draw_centered_text(boot,9,ui_text("TASK MANAGER","GESTIONE ATTIVITA"),theme->background);
+    line[0]=0;n=0;label=ui_text("CPU LOAD EST ","CARICO CPU STIM ");while(*label)line[n++]=*label++;
+    n=append_value(line,n,cpu);line[n++]='%';line[n]=0;draw_centered_text(boot,38,line,theme->foreground);
+    line[0]=0;n=0;label=ui_text("USABLE RAM TOTAL ","RAM UTILIZZABILE ");while(*label)line[n++]=*label++;
+    n=append_value(line,n,total/256);line[n++]=' ';line[n++]='M';line[n++]='B';line[n]=0;draw_centered_text(boot,54,line,theme->foreground);
+    line[0]=0;n=0;label=ui_text("RAM FREE ","RAM LIBERA ");while(*label)line[n++]=*label++;
+    n=append_value(line,n,free/256);line[n++]=' ';line[n++]='M';line[n++]='B';line[n]=0;draw_centered_text(boot,70,line,theme->foreground);
+    line[0]=0;n=0;label=ui_text("RAM USED ","RAM USATA ");while(*label)line[n++]=*label++;
+    n=append_value(line,n,(total-free)/256);line[n++]=' ';line[n++]='M';line[n++]='B';line[n]=0;draw_centered_text(boot,86,line,theme->foreground);
+    line[0]=0;n=0;label=ui_text("UPTIME ","TEMPO ATTIVO ");while(*label)line[n++]=*label++;
+    n=append_value(line,n,uptime);line[n++]=' ';line[n++]='S';line[n]=0;draw_centered_text(boot,102,line,theme->foreground);
+    draw_centered_text(boot,118,ui_text("CPU ESTIMATE FROM IDLE TIMER","STIMA CPU DA TIMER INATTIVO"),theme->foreground);
+    draw_centered_text(boot,fb->height-13,ui_text("ESC BACK","ESC INDIETRO"),theme->foreground);
+}
+
 static vally_u64 credential_hash(const char *username, const char *password) {
     vally_u64 hash = 14695981039346656037ULL;
     for (vally_u32 i = 0; username[i]; ++i) {
