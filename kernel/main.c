@@ -224,6 +224,39 @@ static vally_u64 credential_hash(const char *username, const char *password) {
     return hash;
 }
 
+static void draw_field_contents(const vally_boot_info *boot, const vally_graphics_theme *theme,
+                                  vally_u32 x, vally_u32 y, vally_u32 width, vally_u32 height,
+                                  const char *value, vally_u32 length, int masked) {
+    framebuffer_fill_rect(boot, x + 3, y + 3, width - 6, height - 6, theme->background);
+    if (masked) {
+        for (vally_u32 i = 0; i < length; ++i)
+            framebuffer_fill_circle(boot, (int)(x + 10 + i * 12),
+                                    (int)(y + height / 2), 3, theme->foreground);
+    } else {
+        framebuffer_draw_text(boot, x + 6, y + 5, 1, value, theme->foreground);
+    }
+}
+
+static void draw_setup_status(const vally_boot_info *boot, const vally_graphics_theme *theme,
+                              vally_u32 top, vally_u32 status) {
+    const char *message = status == 1 ? "NAME REQUIRED" :
+                          status == 2 ? "PASSWORD MIN 4 CHARS" :
+                          status == 3 ? "PASSWORDS DO NOT MATCH" :
+                          status == 4 ? "SAVE FAILED" : "TAB NEXT ENTER SAVE";
+    framebuffer_fill_rect(boot, 0, top + 94, boot->framebuffer.width, 10, theme->background);
+    draw_centered_text(boot, top + 96, message, status ? theme->error : theme->foreground);
+}
+
+static void draw_login_status(const vally_boot_info *boot, const vally_graphics_theme *theme,
+                              vally_u32 top, vally_u32 status) {
+    const char *message = status == 1 ? "INCORRECT PASSWORD" :
+                          status == 2 ? "ENTER PASSWORD FIRST" :
+                          status == 3 ? "ACCOUNT SAVED SIGN IN" : "ENTER PASSWORD";
+    framebuffer_fill_rect(boot, 0, top + 82, boot->framebuffer.width, 10, theme->background);
+    draw_centered_text(boot, top + 84, message,
+                       status == 1 || status == 2 ? theme->error : theme->foreground);
+}
+
 static void draw_field(const vally_boot_info *boot, const vally_graphics_theme *theme,
                        vally_u32 y, const char *label, const char *value, vally_u32 length,
                        int masked, int selected) {
@@ -236,12 +269,7 @@ static void draw_field(const vally_boot_info *boot, const vally_graphics_theme *
     framebuffer_fill_rect(boot, x, y + 25, width, 2, color);
     framebuffer_fill_rect(boot, x, y + 9, 2, 18, color);
     framebuffer_fill_rect(boot, x + width - 2, y + 9, 2, 18, color);
-    if (masked) {
-        for (vally_u32 i = 0; i < length; ++i)
-            framebuffer_fill_circle(boot, (int)(x + 10 + i * 12), (int)(y + 18), 3, theme->foreground);
-    } else {
-        framebuffer_draw_text(boot, x + 6, y + 14, 1, value, theme->foreground);
-    }
+    draw_field_contents(boot, theme, x, y + 9, width, 18, value, length, masked);
 }
 
 static void draw_startup_time(const vally_boot_info *boot, const vally_graphics_theme *theme,
@@ -275,11 +303,7 @@ static void draw_setup(const vally_boot_info *boot, const vally_graphics_theme *
     draw_field(boot, theme, top + 14, "USER NAME", username, 0, 0, field == 0);
     draw_field(boot, theme, top + 40, "PASSWORD", password, password_length, 1, field == 1);
     draw_field(boot, theme, top + 66, "CONFIRM PASSWORD", confirmation, confirmation_length, 1, field == 2);
-    const char *message = status == 1 ? "NAME REQUIRED" :
-                          status == 2 ? "PASSWORD MIN 4 CHARS" :
-                          status == 3 ? "PASSWORDS DO NOT MATCH" :
-                          status == 4 ? "SAVE FAILED" : "TAB NEXT ENTER SAVE";
-    draw_centered_text(boot, top + 96, message, status ? theme->error : theme->foreground);
+    draw_setup_status(boot, theme, top, status);
     draw_centered_text(boot, top + 110, "F2 SYSTEM OPTIONS", theme->foreground);
     draw_startup_time(boot, theme, top + 124, startup_ticks);
 }
@@ -300,14 +324,9 @@ static void draw_login(const vally_boot_info *boot, const vally_graphics_theme *
     framebuffer_fill_rect(boot, field_x, top + 76, field_width, 2, theme->accent);
     framebuffer_fill_rect(boot, field_x, top + 56, 2, 22, theme->accent);
     framebuffer_fill_rect(boot, field_x + field_width - 2, top + 56, 2, 22, theme->accent);
-    for (vally_u32 i = 0; i < password_length; ++i)
-        framebuffer_fill_circle(boot, (int)(field_x + 12 + i * 12), (int)(top + 66), 3,
-                                theme->foreground);
-    draw_centered_text(boot, top + 84,
-                       status == 1 ? "INCORRECT PASSWORD" :
-                       status == 2 ? "ENTER PASSWORD FIRST" :
-                       status == 3 ? "ACCOUNT SAVED SIGN IN" : "ENTER PASSWORD",
-                       status == 1 || status == 2 ? theme->error : theme->foreground);
+    draw_field_contents(boot, theme, field_x, top + 56, field_width, 22,
+                        "", password_length, 1);
+    draw_login_status(boot, theme, top, status);
     draw_centered_text(boot, top + 98, "F2 SYSTEM OPTIONS", theme->foreground);
     draw_startup_time(boot, theme, top + 110, startup_ticks);
 }
@@ -407,11 +426,16 @@ void kernel_main(const vally_boot_info *boot_info) {
                 }
                 login_status = had_password ? 1 : 2;
             }
-            if (character || key == VALLY_KEY_BACKSPACE || key == VALLY_KEY_ENTER)
-                draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
-                           login_length, login_status, first_screen_ticks);
-            else if (key != VALLY_KEY_OPTIONS)
+            if (character || key == VALLY_KEY_BACKSPACE || key == VALLY_KEY_ENTER) {
+                const vally_graphics_theme *theme = &kernel_themes[theme_index];
+                vally_u32 top = (boot_info->framebuffer.height - 118) / 2;
+                vally_u32 x = (boot_info->framebuffer.width - 260) / 2;
+                draw_field_contents(boot_info, theme, x, top + 56, 260, 22,
+                                    "", login_length, 1);
+                draw_login_status(boot_info, theme, top, login_status);
+            } else if (key != VALLY_KEY_OPTIONS) {
                 __asm__ volatile ("hlt");
+            }
             continue;
         }
         if (page == 4) {
@@ -477,12 +501,24 @@ void kernel_main(const vally_boot_info *boot_info) {
                     }
                 }
             }
-            if (page == 4)
-                draw_setup(boot_info, &kernel_themes[theme_index], setup_username,
-                           setup_password, setup_confirmation, setup_field, setup_status, first_screen_ticks);
-            else
+            if (page == 4) {
+                if (key == VALLY_KEY_TAB || key == VALLY_KEY_ENTER) {
+                    draw_setup(boot_info, &kernel_themes[theme_index], setup_username,
+                               setup_password, setup_confirmation, setup_field, setup_status,
+                               first_screen_ticks);
+                } else if (character || key == VALLY_KEY_BACKSPACE) {
+                    const vally_graphics_theme *theme = &kernel_themes[theme_index];
+                    vally_u32 top = (boot_info->framebuffer.height - 134) / 2;
+                    vally_u32 field_y = top + 14 + setup_field * 26;
+                    vally_u32 x = (boot_info->framebuffer.width - 260) / 2;
+                    draw_field_contents(boot_info, theme, x, field_y + 9, 260, 18,
+                                        field_value, field_length, setup_field != 0);
+                    draw_setup_status(boot_info, theme, top, setup_status);
+                }
+            } else {
                 draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
                            login_length, login_status, first_screen_ticks);
+            }
             if (!character && key == VALLY_KEY_NONE)
                 __asm__ volatile ("hlt");
             continue;
