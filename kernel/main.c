@@ -188,18 +188,18 @@ static void draw_login(const vally_boot_info *boot, const vally_graphics_theme *
                        status == 2 ? "ENTER PASSWORD FIRST" : "AUTHENTICATION NOT CONFIGURED",
                        status ? theme->error : theme->foreground);
 
-    char time_text[32] = "KERNEL START ";
-    vally_u64 tenths = startup_ticks * 10 / VALLY_TIMER_HZ;
+    char time_text[32] = "KERNEL START 0.0S";
     char digits[20];
+    vally_u64 seconds = startup_ticks / VALLY_TIMER_HZ;
     vally_u32 count = 0;
     do {
-        digits[count++] = (char)('0' + tenths % 10);
-        tenths /= 10;
-    } while (tenths);
+        digits[count++] = (char)('0' + seconds % 10);
+        seconds /= 10;
+    } while (seconds);
     vally_u32 pos = 13;
     for (vally_u32 i = 0; i < count; ++i) time_text[pos++] = digits[count - 1 - i];
     time_text[pos++] = '.';
-    time_text[pos++] = (char)('0' + (startup_ticks * 10 / VALLY_TIMER_HZ) % 10);
+    time_text[pos++] = (char)('0' + (startup_ticks % VALLY_TIMER_HZ) * 10 / VALLY_TIMER_HZ);
     time_text[pos++] = 'S';
     time_text[pos] = '\0';
     draw_centered_text(boot, top + 110, time_text, theme->foreground);
@@ -232,34 +232,90 @@ void kernel_main(const vally_boot_info *boot_info) {
     if (!memory_ready) kernel_panic(boot_info);
 
     vally_u32 theme_index = boot_info->theme_index;
-    char password[24] = { 0 };
+    vally_u32 saved_theme_index = theme_index;
+    vally_u32 save_status = 0;
+    vally_u32 page = 3;
+    char password[20] = { 0 };
     vally_u32 password_length = 0;
     vally_u32 login_status = 0;
+    vally_u32 selected_menu = 0;
     vally_u64 free_pages = memory_available_pages();
-    const vally_graphics_theme *theme = &kernel_themes[theme_index];
-    draw_login(boot_info, theme, password, password_length, login_status, 0);
+    vally_u64 info_second = ~0ULL;
+    draw_login(boot_info, &kernel_themes[theme_index], password, password_length, login_status, 0);
     vally_u64 first_screen_ticks = timer_ticks() - kernel_start_ticks;
-    draw_login(boot_info, theme, password, password_length, login_status, first_screen_ticks);
-
+    draw_login(boot_info, &kernel_themes[theme_index], password, password_length, login_status, first_screen_ticks);
     for (;;) {
         char character = 0;
         vally_key key = keyboard_poll(&character);
-        if (character && password_length < sizeof(password) - 1) {
-            password[password_length++] = character;
-            password[password_length] = '\0';
-            login_status = 0;
-        } else if (key == VALLY_KEY_BACKSPACE && password_length) {
-            password[--password_length] = '\0';
-            login_status = 0;
-        } else if (key == VALLY_KEY_ENTER) {
-            login_status = password_length ? 1 : 2;
-            for (vally_u32 i = 0; i < sizeof(password); ++i) password[i] = 0;
-            password_length = 0;
+        if (page == 2) {
+            vally_u64 seconds = timer_ticks() / VALLY_TIMER_HZ;
+            if (seconds != info_second) {
+                info_second = seconds;
+                draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
+                                 boot_info->tpm2_interface_available, seconds);
+            }
         }
-        if (character || key == VALLY_KEY_BACKSPACE || key == VALLY_KEY_ENTER)
-            draw_login(boot_info, theme, password, password_length, login_status,
-                       first_screen_ticks);
-        else
+        if (page == 3) {
+            if (character && password_length < sizeof(password) - 1) {
+                password[password_length++] = character;
+                password[password_length] = '\0';
+                login_status = 0;
+            } else if (key == VALLY_KEY_BACKSPACE && password_length) {
+                password[--password_length] = '\0';
+                login_status = 0;
+            } else if (key == VALLY_KEY_ENTER) {
+                login_status = password_length ? 1 : 2;
+                for (vally_u32 i = 0; i < sizeof(password); ++i) password[i] = 0;
+                password_length = 0;
+            }
+            if (character || key == VALLY_KEY_BACKSPACE || key == VALLY_KEY_ENTER)
+                draw_login(boot_info, &kernel_themes[theme_index], password, password_length,
+                           login_status, first_screen_ticks);
+            else
+                __asm__ volatile ("hlt");
+            continue;
+        }
+        if (page == 0) {
+            if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN)
+                selected_menu = 1 - selected_menu;
+            else if (key == VALLY_KEY_ENTER) {
+                page = selected_menu + 1;
+                save_status = 0;
+            } else {
+                __asm__ volatile ("hlt");
+                continue;
+            }
+        } else if (page == 1) {
+            if (key == VALLY_KEY_LEFT || key == VALLY_KEY_UP) {
+                theme_index = (theme_index + KERNEL_THEME_COUNT - 1) % KERNEL_THEME_COUNT;
+                save_status = 0;
+            } else if (key == VALLY_KEY_RIGHT || key == VALLY_KEY_DOWN) {
+                theme_index = (theme_index + 1) % KERNEL_THEME_COUNT;
+                save_status = 0;
+            } else if (key == VALLY_KEY_ENTER) {
+                save_status = efi_save_theme(theme_index) ? 1 : 2;
+                if (save_status == 1) saved_theme_index = theme_index;
+            } else if (key == VALLY_KEY_ESCAPE) {
+                theme_index = saved_theme_index;
+                save_status = 0;
+                page = 0;
+            } else {
+                __asm__ volatile ("hlt");
+                continue;
+            }
+        } else if (key == VALLY_KEY_ESCAPE) {
+            page = 0;
+        } else {
             __asm__ volatile ("hlt");
+            continue;
+        }
+
+        if (page == 2) {
+            info_second = timer_ticks() / VALLY_TIMER_HZ;
+            draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
+                             boot_info->tpm2_interface_available, info_second);
+        } else
+            draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
+                      save_status, page == 1, selected_menu);
     }
 }
