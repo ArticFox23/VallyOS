@@ -439,7 +439,7 @@ static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_t
     n=append_value(line,n,fs_bytes_read());label=ui_text(" W "," S ");while(*label)line[n++]=*label++;
     n=append_value(line,n,fs_bytes_written());line[n++]=' ';line[n++]='B';line[n]=0;
     draw_centered_text(boot,118,line,theme->foreground);
-    if(fb->height>=185){
+    if(fb->height>=205){
         line[0]=0;n=0;label=ui_text("GPU GOP MODE ","VIDEO GOP ");
         while(*label)line[n++]=*label++;
         n=append_value(line,n,fb->width);line[n++]='X';n=append_value(line,n,fb->height);line[n]=0;
