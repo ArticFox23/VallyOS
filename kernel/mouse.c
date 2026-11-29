@@ -2,6 +2,7 @@
 
 typedef unsigned char u8;
 typedef unsigned short u16;
+typedef unsigned int u32;
 
 static u8 in8(u16 port) {
     u8 value;
