@@ -741,6 +741,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         int mouse_updated = mouse_enabled && mouse_poll(&mouse_state, boot_info->framebuffer.width,
                                                          boot_info->framebuffer.height);
         vally_key key = keyboard_poll(&character);
+        int mouse_pressed=mouse_updated&&(mouse_state.buttons&1)&&!(previous_mouse_buttons&1);
         if(page==0){
             vally_u64 seconds=timer_milliseconds()/1000;
             if(seconds!=desktop_second){
@@ -749,44 +750,68 @@ void kernel_main(const vally_boot_info *boot_info) {
                 draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
             }
         }
-        if (mouse_updated) {
-            if (page == 0 || page == 3 || page == 4 || page == 8 || page == 11) draw_mouse_cursor(boot_info, &kernel_themes[theme_index]);
-            if ((mouse_state.buttons & 1) && !(previous_mouse_buttons & 1)) {
-                vally_u32 bar_y = boot_info->framebuffer.height - 22;
-                if (page == 0) {
-                    if (mouse_state.y >= bar_y) {
-                        if (mouse_state.x >= boot_info->framebuffer.width-68) {
-                            page = 8; start_selected=0;
-                            draw_start_menu(boot_info, &kernel_themes[theme_index], start_selected);
-                        }
-                    } else if (mouse_state.y >= 57 && mouse_state.y < 133) {
-                        vally_u32 row = (mouse_state.y - 57) / 38;
-                        vally_u32 col = mouse_state.x >= boot_info->framebuffer.width / 2;
-                        selected_menu = row * 2 + col;
-                        if (selected_menu < 4) key = VALLY_KEY_ENTER;
+        if(mouse_updated){
+            if(page==0||page==3||page==4||page==8||page==11||is_window_app(page))
+                draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
+            vally_u32 bar_y=boot_info->framebuffer.height-22;
+            if(mouse_pressed){
+                if(page==0){
+                    if(mouse_state.y>=bar_y&&mouse_state.x>=boot_info->framebuffer.width-68){
+                        page=8;start_selected=0;draw_start_menu(boot_info,&kernel_themes[theme_index],start_selected);
+                    }else if(mouse_state.y>=57&&mouse_state.y<133){
+                        vally_u32 row=(mouse_state.y-57)/38,col=mouse_state.x>=boot_info->framebuffer.width/2;
+                        selected_menu=row*2+col;if(selected_menu<4)key=VALLY_KEY_ENTER;
                     }
-                } else if (page == 8) {
-                    vally_u32 menu_y = boot_info->framebuffer.height - 22 - 106;
-                    vally_u32 menu_x = boot_info->framebuffer.width - 186;
-                    if (mouse_state.x >= menu_x && mouse_state.x < menu_x + 178 &&
-                        mouse_state.y >= menu_y + 19 && mouse_state.y < menu_y + 19 + 6 * 14) {
-                        start_selected = (mouse_state.y - menu_y - 19) / 14;
-                        key = VALLY_KEY_ENTER;
-                    } else if (mouse_state.x < menu_x || mouse_state.x >= menu_x + 178 ||
-                               mouse_state.y < menu_y || mouse_state.y >= bar_y) {
-                        page = 0;
-                        draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
+                }else if(page==8){
+                    vally_u32 menu_y=boot_info->framebuffer.height-22-106;
+                    vally_u32 menu_x=boot_info->framebuffer.width-186;
+                    if(mouse_state.x>=menu_x&&mouse_state.x<menu_x+178&&mouse_state.y>=menu_y+19&&mouse_state.y<menu_y+103){
+                        start_selected=(mouse_state.y-menu_y-19)/14;key=VALLY_KEY_ENTER;
+                    }else if(mouse_state.x<menu_x||mouse_state.x>=menu_x+178||mouse_state.y<menu_y||mouse_state.y>=bar_y){
+                        page=0;draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu);
                     }
-                } else if (page == 11) {
+                }else if(page==11){
                     vally_u32 start_y=boot_info->framebuffer.height/2-28;
-                    if(mouse_state.x>=(boot_info->framebuffer.width-240)/2&&
-                       mouse_state.x<(boot_info->framebuffer.width+240)/2&&
-                       mouse_state.y>=start_y&&mouse_state.y<start_y+60){
+                    if(mouse_state.x>=(boot_info->framebuffer.width-240)/2&&mouse_state.x<(boot_info->framebuffer.width+240)/2&&mouse_state.y>=start_y&&mouse_state.y<start_y+60){
                         power_selected=(mouse_state.y-start_y)/20;key=VALLY_KEY_ENTER;
                     }
+                }else if(is_window_app(page)){
+                    vally_u32 mx=app_window_x+app_window_width-43,cx=app_window_x+app_window_width-23;
+                    if(mouse_state.y>=app_window_y&&mouse_state.y<app_window_y+25&&mouse_state.x>=cx&&mouse_state.x<cx+18){
+                        page=0;draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu);
+                    }else if(mouse_state.y>=app_window_y&&mouse_state.y<app_window_y+25&&mouse_state.x>=mx&&mouse_state.x<mx+18){
+                        if(!app_window_maximized){
+                            restore_window_x=app_window_x;restore_window_y=app_window_y;restore_window_width=app_window_width;restore_window_height=app_window_height;
+                            app_window_x=0;app_window_y=0;app_window_width=boot_info->framebuffer.width;app_window_height=bar_y;app_window_maximized=1;
+                        }else{
+                            app_window_x=restore_window_x;app_window_y=restore_window_y;app_window_width=restore_window_width;app_window_height=restore_window_height;app_window_maximized=0;
+                        }
+                        RENDER_ACTIVE_WINDOW();
+                    }else if(mouse_state.y>=bar_y&&mouse_state.x>=boot_info->framebuffer.width-68){
+                        page=8;start_selected=0;draw_start_menu(boot_info,&kernel_themes[theme_index],start_selected);
+                    }else if(!app_window_maximized&&mouse_state.x>=app_window_x+app_window_width-18&&mouse_state.y>=app_window_y+app_window_height-18){
+                        window_drag_mode=2;
+                    }else if(!app_window_maximized&&mouse_state.y>=app_window_y&&mouse_state.y<app_window_y+25&&mouse_state.x<mx){
+                        window_drag_mode=1;window_drag_offset_x=mouse_state.x-app_window_x;window_drag_offset_y=mouse_state.y-app_window_y;
+                    }
                 }
-            }
-            previous_mouse_buttons = mouse_state.buttons;
+            }else if(is_window_app(page)&&(mouse_state.buttons&1)&&window_drag_mode){
+                if(window_drag_mode==1){
+                    app_window_x=mouse_state.x>window_drag_offset_x?mouse_state.x-window_drag_offset_x:0;
+                    app_window_y=mouse_state.y>window_drag_offset_y?mouse_state.y-window_drag_offset_y:0;
+                }else{
+                    app_window_width=mouse_state.x>app_window_x?mouse_state.x-app_window_x:336;
+                    app_window_height=mouse_state.y>app_window_y?mouse_state.y-app_window_y:156;
+                    if(app_window_width<336)app_window_width=336;
+                    if(app_window_height<156)app_window_height=156;
+                    if(app_window_width>boot_info->framebuffer.width)app_window_width=boot_info->framebuffer.width;
+                    if(app_window_height>bar_y)app_window_height=bar_y;
+                }
+                if(app_window_x+app_window_width>boot_info->framebuffer.width)app_window_x=boot_info->framebuffer.width-app_window_width;
+                if(app_window_y+app_window_height>bar_y)app_window_y=bar_y-app_window_height;
+                RENDER_ACTIVE_WINDOW();
+            }else if(is_window_app(page)&&!(mouse_state.buttons&1))window_drag_mode=0;
+            previous_mouse_buttons=mouse_state.buttons;
         }
         if (page == 10) {
             vally_u64 seconds = timer_milliseconds() / 1000;
