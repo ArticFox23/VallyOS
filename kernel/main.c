@@ -506,7 +506,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                                                          boot_info->framebuffer.height);
         vally_key key = keyboard_poll(&character);
         if (mouse_updated) {
-            if (page == 0) draw_mouse_cursor(boot_info, &kernel_themes[theme_index]);
+            if (page == 0 || page == 8) draw_mouse_cursor(boot_info, &kernel_themes[theme_index]);
             if ((mouse_state.buttons & 1) && !(previous_mouse_buttons & 1)) {
                 vally_u32 bar_y = boot_info->framebuffer.height - 22;
                 if (page == 0) {
