@@ -7,9 +7,9 @@ VallyOS boots through UEFI and starts its own kernel. The project is exploring t
 ## What you can try
 
 - On first boot, create one local user. The next boot shows its sign-in screen.
-- The desktop shows **This PC**, **Documents**, **Settings**, and **Task Manager** icons, plus a Start menu and a bottom taskbar with app shortcuts. Documents is a placeholder until a filesystem exists.
-- Preview and save one of four color themes, and choose English or Italian in Settings.
-- The Task Manager refreshes estimated CPU load, usable/free memory, kernel-allocator memory use, and uptime. System Information shows the UEFI graphics mode and indicates that GPU load and networking are not yet available.
+- The desktop shows **This PC**, **Documents**, **Settings**, and **Task Manager** icons, plus a Start menu and a bottom taskbar with app shortcuts. The first filesystem is a volatile RAM filesystem with a Documents folder, a welcome file, and editable notes.
+- Preview and save one of four color themes; choose English or Italian; view and set the firmware date and time; choose a fixed UTC, Rome CET, or New York EST offset; and select a high, medium, or low timer profile.
+- The Task Manager refreshes estimated CPU load, usable/free memory, kernel-allocator memory use, RAM-filesystem bytes read/written, and uptime. System Information shows the UEFI graphics mode and indicates that GPU load and physical disk/network drivers are not yet available.
 - Read the startup time from kernel timer initialization to the first setup or sign-in screen.
 
 ## Controls
@@ -20,7 +20,7 @@ VallyOS boots through UEFI and starts its own kernel. The project is exploring t
 - **Settings:** Up/Down selects Appearance or Language; Enter opens Appearance or switches the saved language; Escape returns.
 - **Appearance:** Left/Right previews themes; Enter saves; Escape returns to Settings.
 
-The current interface supports a PS/2 keyboard and a polled PS/2 mouse. Mouse input depends on the machine or emulator exposing a standard PS/2 controller. Native USB input is not implemented. The CPU percentage is estimated from idle timer ticks. RAM use covers only pages allocated by the kernel page allocator, not every byte used by firmware or the kernel image. GPU utilization and network statistics need device drivers, which this prototype does not have yet.
+The current interface supports a PS/2 keyboard and a polled PS/2 mouse. Mouse input depends on the machine or emulator exposing a standard PS/2 controller. Native USB input is not implemented. The CPU percentage is estimated from idle timer ticks. The high/medium/low profile changes the timer rate (100/50/20 Hz), not CPU clock speed. RAM use covers only pages allocated by the kernel page allocator. Filesystem read/write totals are RAM operations and are lost on reboot; physical disk counters require a block-device driver. GPU utilization and network statistics need device drivers, which this prototype does not have yet.
 
 ## Build
 
