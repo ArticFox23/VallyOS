@@ -63,6 +63,46 @@ int efi_save_language(vally_u32 language) {
                                           EFI_VARIABLE_FLAGS, sizeof(value), &value) == 0;
 }
 
+
+typedef efi_status (__attribute__((ms_abi)) *efi_get_time_fn)(vally_system_time *, void *);
+typedef efi_status (__attribute__((ms_abi)) *efi_set_time_fn)(vally_system_time *);
+
+int efi_get_time(vally_system_time *time) {
+    if (!time || !runtime_services || !runtime_services->get_time) return 0;
+    efi_get_time_fn get_time = (efi_get_time_fn)runtime_services->get_time;
+    return get_time(time, 0) == 0;
+}
+
+int efi_set_time(const vally_system_time *time) {
+    if (!time || !runtime_services || !runtime_services->set_time) return 0;
+    efi_set_time_fn set_time = (efi_set_time_fn)runtime_services->set_time;
+    return set_time((vally_system_time *)time) == 0;
+}
+
+static efi_guid preferences_guid = {
+    0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x04}
+};
+static efi_char16 region_variable_name[] = L"VallyOSRegion";
+static efi_char16 performance_variable_name[] = L"VallyOSPerformance";
+
+static vally_u32 load_preference(efi_char16 *name, vally_u32 maximum, vally_u32 fallback) {
+    if (!runtime_services || !runtime_services->get_variable) return fallback;
+    u8 value=0;usize size=sizeof(value);
+    efi_status status=runtime_services->get_variable(name,&preferences_guid,0,&size,&value);
+    return status==0&&size==sizeof(value)&&value<=maximum?value:fallback;
+}
+
+static int save_preference(efi_char16 *name,vally_u32 value,vally_u32 maximum) {
+    if(value>maximum||!runtime_services||!runtime_services->set_variable)return 0;
+    u8 stored=(u8)value;
+    return runtime_services->set_variable(name,&preferences_guid,EFI_VARIABLE_FLAGS,sizeof(stored),&stored)==0;
+}
+
+vally_u32 efi_load_region(void){return load_preference(region_variable_name,2,0);}
+int efi_save_region(vally_u32 region){return save_preference(region_variable_name,region,2);}
+vally_u32 efi_load_performance(void){return load_preference(performance_variable_name,2,1);}
+int efi_save_performance(vally_u32 profile){return save_preference(performance_variable_name,profile,2);}
+
 static efi_guid user_guid = {
     0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x02}
 };
