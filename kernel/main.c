@@ -163,16 +163,68 @@ static void draw_information(const vally_boot_info *boot, const vally_graphics_t
     draw_centered_text(boot, top + 124, "ESC BACK", theme->foreground);
 }
 
+static vally_u64 credential_hash(const char *username, const char *password) {
+    vally_u64 hash = 14695981039346656037ULL;
+    for (vally_u32 i = 0; username[i]; ++i) {
+        hash ^= (vally_u8)username[i];
+        hash *= 1099511628211ULL;
+    }
+    hash ^= 0xff;
+    hash *= 1099511628211ULL;
+    for (vally_u32 i = 0; password[i]; ++i) {
+        hash ^= (vally_u8)password[i];
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
+static void draw_field(const vally_boot_info *boot, const vally_graphics_theme *theme,
+                       vally_u32 y, const char *label, const char *value, vally_u32 length,
+                       int masked, int selected) {
+    const vally_framebuffer_info *fb = &boot->framebuffer;
+    vally_u32 width = 260;
+    vally_u32 x = (fb->width - width) / 2;
+    vally_u32 color = selected ? theme->accent : theme->foreground;
+    draw_centered_text(boot, y, label, color);
+    framebuffer_fill_rect(boot, x, y + 9, width, 2, color);
+    framebuffer_fill_rect(boot, x, y + 25, width, 2, color);
+    framebuffer_fill_rect(boot, x, y + 9, 2, 18, color);
+    framebuffer_fill_rect(boot, x + width - 2, y + 9, 2, 18, color);
+    if (masked) {
+        for (vally_u32 i = 0; i < length; ++i)
+            framebuffer_fill_circle(boot, (int)(x + 10 + i * 12), (int)(y + 18), 3, theme->foreground);
+    } else {
+        framebuffer_draw_text(boot, x + 6, y + 14, 1, value, theme->foreground);
+    }
+}
+
+static void draw_setup(const vally_boot_info *boot, const vally_graphics_theme *theme,
+                       const char *username, const char *password, const char *confirmation,
+                       vally_u32 field, vally_u32 status) {
+    vally_u32 top = (boot->framebuffer.height - 136) / 2;
+    framebuffer_clear(boot, theme->background);
+    draw_centered_text(boot, top, "CREATE YOUR USER", theme->accent);
+    draw_field(boot, theme, top + 15, "USER NAME", username, 0, 0, field == 0);
+    draw_field(boot, theme, top + 43, "PASSWORD", password, 0, 1, field == 1);
+    draw_field(boot, theme, top + 71, "CONFIRM PASSWORD", confirmation, 0, 1, field == 2);
+    const char *message = status == 1 ? "NAME REQUIRED" :
+                          status == 2 ? "PASSWORD MIN 4 CHARS" :
+                          status == 3 ? "PASSWORDS DO NOT MATCH" :
+                          status == 4 ? "SAVE FAILED" : "TAB NEXT ENTER SAVE";
+    draw_centered_text(boot, top + 104, message, status ? theme->error : theme->foreground);
+    draw_centered_text(boot, top + 120, "F2 SYSTEM OPTIONS", theme->foreground);
+}
+
 static void draw_login(const vally_boot_info *boot, const vally_graphics_theme *theme,
-                       const char *password, vally_u32 password_length, vally_u32 status,
-                       vally_u64 startup_ticks) {
+                       const char *username, const char *password, vally_u32 password_length,
+                       vally_u32 status, vally_u64 startup_ticks) {
     const vally_framebuffer_info *fb = &boot->framebuffer;
     vally_u32 top = (fb->height - 118) / 2;
     vally_u32 field_width = 260;
     vally_u32 field_x = (fb->width - field_width) / 2;
     framebuffer_clear(boot, theme->background);
     draw_centered_text(boot, top, "VALLYOS", theme->accent);
-    draw_centered_text(boot, top + 18, "WELCOME", theme->foreground);
+    draw_centered_text(boot, top + 18, username, theme->foreground);
     framebuffer_fill_rect(boot, fb->width / 2 - 80, top + 31, 160, 2, theme->accent);
     draw_centered_text(boot, top + 42, "PASSWORD", theme->foreground);
     framebuffer_fill_rect(boot, field_x, top + 56, field_width, 2, theme->accent);
@@ -182,11 +234,12 @@ static void draw_login(const vally_boot_info *boot, const vally_graphics_theme *
     for (vally_u32 i = 0; i < password_length; ++i)
         framebuffer_fill_circle(boot, (int)(field_x + 12 + i * 12), (int)(top + 66), 3,
                                 theme->foreground);
-    draw_centered_text(boot, top + 84, "TYPE PASSWORD ENTER", theme->foreground);
-    draw_centered_text(boot, top + 98,
-                       status == 1 ? "PASSWORD NOT VERIFIED" :
-                       status == 2 ? "ENTER PASSWORD FIRST" : "AUTHENTICATION NOT CONFIGURED",
+    draw_centered_text(boot, top + 84,
+                       status == 1 ? "INCORRECT PASSWORD" :
+                       status == 2 ? "ENTER PASSWORD FIRST" :
+                       status == 3 ? "ACCOUNT SAVED SIGN IN" : "ENTER PASSWORD",
                        status ? theme->error : theme->foreground);
+    draw_centered_text(boot, top + 98, "F2 SYSTEM OPTIONS", theme->foreground);
 
     char time_text[32] = "KERNEL START 0.0S";
     char digits[20];
@@ -234,16 +287,34 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u32 theme_index = boot_info->theme_index;
     vally_u32 saved_theme_index = theme_index;
     vally_u32 save_status = 0;
-    vally_u32 page = 3;
-    char password[20] = { 0 };
-    vally_u32 password_length = 0;
+    vally_user_record saved_user = { 0 };
+    vally_u32 page = efi_load_user(&saved_user) ? 3 : 4;
+    int user_exists = page == 3;
+    char login_password[20] = { 0 };
+    vally_u32 login_length = 0;
     vally_u32 login_status = 0;
+    char setup_username[VALLY_USER_NAME_CAPACITY] = { 0 };
+    char setup_password[20] = { 0 };
+    char setup_confirmation[20] = { 0 };
+    vally_u32 setup_field = 0;
+    vally_u32 setup_status = 0;
     vally_u32 selected_menu = 0;
+    vally_u32 save_status = 0;
     vally_u64 free_pages = memory_available_pages();
     vally_u64 info_second = ~0ULL;
-    draw_login(boot_info, &kernel_themes[theme_index], password, password_length, login_status, 0);
+    if (page == 3)
+        draw_login(boot_info, &kernel_themes[theme_index], saved_user.username, login_password,
+                   login_length, login_status, 0);
+    else
+        draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
+                   setup_confirmation, setup_field, setup_status);
     vally_u64 first_screen_ticks = timer_ticks() - kernel_start_ticks;
-    draw_login(boot_info, &kernel_themes[theme_index], password, password_length, login_status, first_screen_ticks);
+    if (page == 3)
+        draw_login(boot_info, &kernel_themes[theme_index], saved_user.username, login_password,
+                   login_length, login_status, first_screen_ticks);
+    else
+        draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
+                   setup_confirmation, setup_field, setup_status);
     for (;;) {
         char character = 0;
         vally_key key = keyboard_poll(&character);
@@ -275,8 +346,116 @@ void kernel_main(const vally_boot_info *boot_info) {
                 __asm__ volatile ("hlt");
             continue;
         }
+        if (page == 3) {
+            if (key == VALLY_KEY_OPTIONS) {
+                page = 0;
+                draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
+                          save_status, 0, selected_menu);
+                continue;
+            }
+            if (character && login_length < sizeof(login_password) - 1) {
+                login_password[login_length++] = character;
+                login_password[login_length] = '\0';
+                login_status = 0;
+            } else if (key == VALLY_KEY_BACKSPACE && login_length) {
+                login_password[--login_length] = '\0';
+                login_status = 0;
+            } else if (key == VALLY_KEY_ENTER) {
+                if (login_length && credential_hash(saved_user.username, login_password) == saved_user.password_hash) {
+                    page = 0;
+                    login_status = 0;
+                    draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
+                              save_status, 0, selected_menu);
+                } else {
+                    login_status = login_length ? 1 : 2;
+                }
+                for (vally_u32 i = 0; i < sizeof(login_password); ++i) login_password[i] = 0;
+                login_length = 0;
+            }
+            if (character || key == VALLY_KEY_BACKSPACE || key == VALLY_KEY_ENTER)
+                draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
+                           login_password, login_length, login_status, first_screen_ticks);
+            else if (key != VALLY_KEY_OPTIONS)
+                __asm__ volatile ("hlt");
+            continue;
+        }
+        if (page == 4) {
+            if (key == VALLY_KEY_OPTIONS) {
+                page = 0;
+                draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
+                          save_status, 0, selected_menu);
+                continue;
+            }
+            char *field_value = setup_field == 0 ? setup_username :
+                                setup_field == 1 ? setup_password : setup_confirmation;
+            vally_u32 field_capacity = setup_field == 0 ? sizeof(setup_username) - 1 :
+                                      sizeof(setup_password) - 1;
+            vally_u32 field_length = 0;
+            while (field_value[field_length]) ++field_length;
+            if (character && field_length < field_capacity) {
+                if (setup_field == 0 && character >= 'a' && character <= 'z')
+                    character = (char)(character - 'a' + 'A');
+                field_value[field_length++] = character;
+                field_value[field_length] = '\0';
+                setup_status = 0;
+            } else if (key == VALLY_KEY_BACKSPACE && field_length) {
+                field_value[--field_length] = '\0';
+                setup_status = 0;
+            } else if (key == VALLY_KEY_TAB) {
+                setup_field = (setup_field + 1) % 3;
+                setup_status = 0;
+            } else if (key == VALLY_KEY_ENTER) {
+                if (setup_field < 2) {
+                    ++setup_field;
+                } else if (!setup_username[0]) {
+                    setup_status = 1;
+                } else if (field_length < 4) {
+                    setup_status = 2;
+                } else {
+                    int matches = 1;
+                    for (vally_u32 i = 0; i < sizeof(setup_password); ++i)
+                        if (setup_password[i] != setup_confirmation[i]) matches = 0;
+                    if (!matches) {
+                        setup_status = 3;
+                    } else {
+                        vally_user_record new_user = {
+                            .magic = VALLY_USER_MAGIC,
+                            .version = VALLY_USER_VERSION
+                        };
+                        for (vally_u32 i = 0; i < sizeof(new_user.username) - 1 && setup_username[i]; ++i)
+                            new_user.username[i] = setup_username[i];
+                        new_user.password_hash = credential_hash(new_user.username, setup_password);
+                        if (efi_save_user(&new_user)) {
+                            saved_user = new_user;
+                            user_exists = 1;
+                            page = 3;
+                            login_status = 3;
+                            setup_status = 0;
+                            for (vally_u32 i = 0; i < sizeof(setup_password); ++i) {
+                                setup_password[i] = 0;
+                                setup_confirmation[i] = 0;
+                            }
+                            login_length = 0;
+                        } else {
+                            setup_status = 4;
+                        }
+                    }
+                }
+            }
+            if (page == 4)
+                draw_setup(boot_info, &kernel_themes[theme_index], setup_username,
+                           setup_password, setup_confirmation, setup_field, setup_status);
+            else
+                draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
+                           login_password, login_length, login_status, first_screen_ticks);
+            if (!character && key == VALLY_KEY_NONE)
+                __asm__ volatile ("hlt");
+            continue;
+        }
         if (page == 0) {
-            if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN)
+            if (key == VALLY_KEY_ESCAPE) {
+                page = user_exists ? 3 : 4;
+            } else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN)
                 selected_menu = 1 - selected_menu;
             else if (key == VALLY_KEY_ENTER) {
                 page = selected_menu + 1;
@@ -314,6 +493,12 @@ void kernel_main(const vally_boot_info *boot_info) {
             info_second = timer_ticks() / VALLY_TIMER_HZ;
             draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
                              boot_info->tpm2_interface_available, info_second);
+        } else if (page == 3) {
+            draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
+                       login_password, login_length, login_status, first_screen_ticks);
+        } else if (page == 4) {
+            draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
+                       setup_confirmation, setup_field, setup_status);
         } else
             draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
                       save_status, page == 1, selected_menu);
