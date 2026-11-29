@@ -110,14 +110,14 @@ static void draw_appearance(const vally_boot_info *boot, const vally_graphics_th
                           1, page_text, theme->foreground);
     framebuffer_draw_text(boot, (fb->width - theme_width * 6) / 2, theme_y,
                           1, kernel_theme_names[theme_index], theme->foreground);
-        draw_centered_text(boot, hint_y, "ARROWS PREVIEW ENTER SAVE", theme->foreground);
-        const char *status_text = save_status == 1 ? "THEME SAVED" :
-                                  save_status == 2 ? "SAVE FAILED" : "PREVIEW THEME";
-        vally_u32 status_width = 0;
-        while (status_text[status_width]) ++status_width;
-        framebuffer_draw_text(boot, (fb->width - status_width * 6) / 2, status_y,
-                              1, status_text, save_status == 2 ? theme->error : theme->foreground);
-        draw_centered_text(boot, controls_y, "ESC BACK", theme->foreground);
+    draw_centered_text(boot, hint_y, "ARROWS PREVIEW ENTER SAVE", theme->foreground);
+    const char *status_text = save_status == 1 ? "THEME SAVED" :
+                              save_status == 2 ? "SAVE FAILED" : "PREVIEW THEME";
+    vally_u32 status_width = 0;
+    while (status_text[status_width]) ++status_width;
+    framebuffer_draw_text(boot, (fb->width - status_width * 6) / 2, status_y,
+                          1, status_text, save_status == 2 ? theme->error : theme->foreground);
+    draw_centered_text(boot, controls_y, "ESC BACK", theme->foreground);
 }
 
 static void draw_settings(const vally_boot_info *boot, const vally_graphics_theme *theme) {
