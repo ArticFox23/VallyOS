@@ -261,6 +261,27 @@ static void draw_network_page(const vally_boot_info *boot,const vally_graphics_t
     draw_centered_text(boot,boot->framebuffer.height-13,ui_text("ESC BACK","ESC INDIETRO"),theme->foreground);
 }
 
+static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    vally_u32 y=fb->height-22;
+    framebuffer_fill_rect(boot,0,y,fb->width,22,theme->background);
+    framebuffer_fill_rect(boot,0,y,fb->width,1,theme->accent);
+    vally_system_time now={0};
+    char clock[6]={'-','-',';', '-','-',0};
+    if(efi_get_time(&now)){
+        clock[0]=(char)('0'+now.hour/10);clock[1]=(char)('0'+now.hour%10);
+        clock[2]=':';clock[3]=(char)('0'+now.minute/10);clock[4]=(char)('0'+now.minute%10);
+    }
+    framebuffer_draw_text(boot,12,y+8,1,clock,theme->foreground);
+    static const char *apps[]={"","APPEARANCE","SYSTEM INFO","","ABOUT","SETTINGS","TASK MANAGER","","","DOCUMENTS","DATE AND TIME","","NETWORK"};
+    if(page<sizeof(apps)/sizeof(apps[0])&&apps[page][0]){
+        framebuffer_fill_rect(boot,88,y+3,118,16,theme->accent);
+        framebuffer_draw_text(boot,96,y+8,1,apps[page],theme->background);
+    }
+    framebuffer_fill_rect(boot,fb->width-68,y+3,60,16,theme->accent);
+    framebuffer_draw_text(boot,fb->width-54,y+8,1,"START",theme->background);
+}
+
 static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected_menu){
     cursor_drawn=0;
     const vally_framebuffer_info *fb=&boot->framebuffer;
@@ -268,49 +289,20 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
     static const char *it[]={"QUESTO PC","DOCUMENTI","IMPOSTAZIONI","GESTIONE ATTIVITA"};
     static const char icons[]={'P','D','S','T'};
     framebuffer_clear(boot,theme->background);
-    framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
-    framebuffer_draw_text(boot,10,9,1,"VALLYOS",theme->background);
-    draw_centered_text(boot,34,ui_text("BUILT IN THE PRINCIPALITY OF EISVERNA","COSTRUITO NEL PRINCIPATO DI EISVERNA"),theme->foreground);
+    framebuffer_fill_rect(boot,0,0,fb->width,30,theme->accent);
+    framebuffer_draw_text(boot,14,11,1,"VALLYOS",theme->background);
+    draw_centered_text(boot,40,ui_text("BUILT IN THE PRINCIPALITY OF EISVERNA","COSTRUITO NEL PRINCIPATO DI EISVERNA"),theme->foreground);
     for(vally_u32 i=0;i<4;++i){
-        vally_u32 x=20+(i%2)*(fb->width/2),y=49+(i/2)*34;
-        if(i==selected_menu)framebuffer_fill_rect(boot,x-4,y-2,170,27,theme->accent);
-        framebuffer_fill_rect(boot,x,y+4,18,13,theme->sunlight);
-        framebuffer_fill_rect(boot,x+2,y+1,9,4,theme->sunlight);
-        char icon[]={icons[i],'\0'};
-        framebuffer_draw_text(boot,x+6,y+7,1,icon,theme->background);
-        framebuffer_draw_text(boot,x+24,y+7,1,ui_language?it[i]:en[i],
+        vally_u32 x=24+(i%2)*(fb->width/2),y=62+(i/2)*38;
+        if(i==selected_menu)framebuffer_fill_rect(boot,x-7,y-5,184,30,theme->accent);
+        framebuffer_fill_rect(boot,x,y+3,22,18,theme->sunlight);
+        framebuffer_fill_rect(boot,x+3,y,11,5,theme->sunlight);
+        char icon[]={icons[i],'\\0'};
+        framebuffer_draw_text(boot,x+8,y+9,1,icon,theme->background);
+        framebuffer_draw_text(boot,x+31,y+9,1,ui_language?it[i]:en[i],
                               i==selected_menu?theme->background:theme->foreground);
     }
-    vally_u32 bar_y=fb->height-22;
-    framebuffer_fill_rect(boot,0,bar_y,fb->width,22,theme->accent);
-    framebuffer_fill_rect(boot,8,bar_y+3,48,16,theme->sunlight);
-    draw_centered_text(boot,bar_y+8,"START",theme->background);
-    framebuffer_draw_text(boot,68,bar_y+8,1,ui_text("FILES","FILE"),theme->background);
-    framebuffer_draw_text(boot,122,bar_y+8,1,"TASK",theme->background);
-    framebuffer_draw_text(boot,170,bar_y+8,1,ui_text("SETTINGS","IMPOSTAZIONI"),theme->background);
-    framebuffer_draw_text(boot,265,bar_y+8,1,"INFO",theme->background);
-    framebuffer_draw_text(boot,315,bar_y+8,1,ui_text("NET","RETE"),theme->background);
-    draw_mouse_cursor(boot,theme);
-}
-
-static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected){
-    const vally_framebuffer_info *fb=&boot->framebuffer;
-    static const char *en[]={"DOCUMENTS","TASK MANAGER","SETTINGS","THIS PC","NETWORK","ABOUT"};
-    static const char *it[]={"DOCUMENTI","GESTIONE ATTIVITA","IMPOSTAZIONI","QUESTO PC","RETE","INFO"};
-    vally_u32 cursor_was_enabled=mouse_enabled;
-    mouse_enabled=0;
-    draw_desktop(boot,theme,0);
-    mouse_enabled=cursor_was_enabled;
-    vally_u32 y=fb->height-22-106;
-    framebuffer_fill_rect(boot,8,y,178,106,theme->foreground);
-    framebuffer_fill_rect(boot,10,y+2,174,102,theme->background);
-    draw_centered_text(boot,y+5,ui_text("START MENU","MENU START"),theme->accent);
-    for(vally_u32 i=0;i<6;++i){
-        vally_u32 row_y=y+19+i*14;
-        if(i==selected)framebuffer_fill_rect(boot,14,row_y,166,13,theme->accent);
-        framebuffer_draw_text(boot,20,row_y+3,1,ui_language?it[i]:en[i],
-                              i==selected?theme->background:theme->foreground);
-    }
+    draw_taskbar(boot,theme,0);
     draw_mouse_cursor(boot,theme);
 }
 
@@ -665,7 +657,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                         mouse_state.y >= menu_y + 19 && mouse_state.y < menu_y + 19 + 6 * 14) {
                         start_selected = (mouse_state.y - menu_y - 19) / 14;
                         key = VALLY_KEY_ENTER;
-                    } else if (mouse_state.x < 8 || mouse_state.x >= 186 || mouse_state.y < menu_y || mouse_state.y >= bar_y) {
+                    } else if (mouse_state.x < menu_x || mouse_state.x >= menu_x + 178 || mouse_state.y < menu_y || mouse_state.y >= bar_y) {
                         page = 0;
                         draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
                     }
