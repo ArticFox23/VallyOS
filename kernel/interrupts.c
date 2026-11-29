@@ -113,6 +113,8 @@ DEFINE_EXCEPTION_NO_ERROR(31)
 
 
 static volatile vally_u64 tick_count;
+static volatile vally_u64 idle_tick_count;
+static volatile vally_u32 cpu_idle;
 
 static void port_out(vally_u16 port, vally_u8 value) {
     __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port) : "memory");
@@ -125,11 +127,20 @@ static void io_wait(void) {
 static __attribute__((interrupt)) void timer_interrupt(interrupt_frame *frame) {
     (void)frame;
     ++tick_count;
+    if (cpu_idle) ++idle_tick_count;
     port_out(0x20, 0x20);
 }
 
 vally_u64 timer_ticks(void) {
     return tick_count;
+}
+
+vally_u64 timer_idle_ticks(void) {
+    return idle_tick_count;
+}
+
+void interrupts_set_idle(vally_u32 idle) {
+    cpu_idle = idle != 0;
 }
 
 static void remap_pic(void) {
