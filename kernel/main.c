@@ -360,11 +360,12 @@ static void draw_documents(const vally_boot_info *boot,const vally_graphics_them
     framebuffer_fill_rect(boot,0,0,boot->framebuffer.width,26,theme->accent);
     draw_centered_text(boot,9,ui_text("DOCUMENTS","DOCUMENTI"),theme->background);
     draw_centered_text(boot,38,ui_text("RAM FILE SYSTEM","FILE SYSTEM IN RAM"),theme->accent);
+    draw_centered_text(boot,49,ui_text("DISK DRIVER NOT READY","DRIVER DISCO NON PRONTO"),theme->error);
     for(vally_u32 i=0;i<count&&i<3;++i){
         char line[48];vally_u32 n=0;
         for(vally_u32 j=0;entries[i].name[j]&&n<24;++j)line[n++]=entries[i].name[j];
         line[n++]=' ';n=append_value(line,n,entries[i].size);line[n++]=' ';line[n++]='B';line[n]=0;
-        draw_centered_text(boot,56+i*12,line,theme->foreground);
+        draw_centered_text(boot,61+i*12,line,theme->foreground);
     }
     if(editing){
         draw_centered_text(boot,94,ui_text("NEW NOTE","NUOVA NOTA"),theme->accent);
@@ -709,11 +710,11 @@ void kernel_main(const vally_boot_info *boot_info) {
                                                          boot_info->framebuffer.height);
         vally_key key = keyboard_poll(&character);
         int mouse_pressed=mouse_updated&&(mouse_state.buttons&1)&&!(previous_mouse_buttons&1);
-        if(page==0){
+        if(page==0||is_window_app(page)){
             vally_u64 seconds=timer_milliseconds()/1000;
             if(seconds!=desktop_second){
                 desktop_second=seconds;cursor_drawn=0;
-                draw_taskbar(boot_info,&kernel_themes[theme_index],0);
+                draw_taskbar(boot_info,&kernel_themes[theme_index],page);
                 draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
             }
         }
@@ -737,7 +738,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     vally_u32 row_top=menu_y+(wide?36:19);
                     if(mouse_state.x>=menu_x&&mouse_state.x<menu_x+panel_w&&mouse_state.y>=row_top&&mouse_state.y<row_top+6*14){
                         start_selected=(mouse_state.y-row_top)/14;key=VALLY_KEY_ENTER;
-                    }else if(mouse_state.x<menu_x||mouse_state.x>=menu_x+178||mouse_state.y<menu_y||mouse_state.y>=bar_y){
+                    }else if(mouse_state.x<menu_x||mouse_state.x>=menu_x+panel_w||mouse_state.y<menu_y||mouse_state.y>=bar_y){
                         page=0;draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu);
                     }
                 }else if(page==11){
