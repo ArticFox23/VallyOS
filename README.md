@@ -17,7 +17,7 @@ VallyOS boots through UEFI and starts its own kernel. The project is exploring t
 - **First boot:** Tab moves between fields; Enter advances or saves.
 - **Sign-in/setup:** F2 opens Settings.
 - **Desktop:** Click folder icons, Start, or taskbar shortcuts with a PS/2 mouse; Up/Down and Enter also open desktop icons. Escape signs out.
-- **Settings:** Up/Down selects Appearance or Language; Enter opens Appearance or switches the saved language; Escape returns.
+- **Settings:** Up/Down selects Appearance, Language, Date and Time, Region, or Performance; Enter opens or changes the selected item. The clock editor uses Left/Right to choose a field, Up/Down to adjust it, and Enter to save.
 - **Appearance:** Left/Right previews themes; Enter saves; Escape returns to Settings.
 
 The current interface supports a PS/2 keyboard and a polled PS/2 mouse. Mouse input depends on the machine or emulator exposing a standard PS/2 controller. Native USB input is not implemented. The CPU percentage is estimated from idle timer ticks. The high/medium/low profile changes the timer rate (100/50/20 Hz), not CPU clock speed. RAM use covers only pages allocated by the kernel page allocator. Filesystem read/write totals are RAM operations and are lost on reboot; physical disk counters require a block-device driver. GPU utilization and network statistics need device drivers, which this prototype does not have yet.
@@ -39,8 +39,8 @@ Copy these files to the matching paths on a FAT-formatted EFI System Partition, 
 
 ## Project status and safety
 
-VallyOS is an educational prototype. It does not yet have a filesystem, desktop applications, networking, paging, or memory protection. The saved password check is a small non-cryptographic fingerprint, not secure password storage. Use only a throwaway test password.
+VallyOS is an educational prototype. Its first filesystem exists only in RAM and loses files at reboot. It does not yet have persistent storage, desktop applications beyond the prototype screens, networking, paging, or memory protection. The saved password check is a small non-cryptographic fingerprint, not secure password storage. Use only a throwaway test password.
 
 ## Italiano
 
-VallyOS è un sistema operativo x86-64 sperimentale, costruito da zero nel Principato di Eisverna. Si avvia tramite UEFI, esegue un proprio kernel e sta costruendo le prime schermate utilizzabili: registrazione, accesso, desktop, impostazioni e informazioni di sistema. Dopo l'accesso, il desktop include il Task Manager con carico CPU stimato, memoria disponibile e tempo di attivita. Il mouse PS/2 permette di aprire le schede; da Impostazioni si possono scegliere Aspetto e lingua inglese o italiana. È un prototipo didattico, non un sistema pronto per l'uso quotidiano.
+VallyOS è un sistema operativo x86-64 sperimentale, costruito da zero nel Principato di Eisverna. Si avvia tramite UEFI, esegue un proprio kernel e sta costruendo le prime schermate utilizzabili: registrazione, accesso, desktop, impostazioni e informazioni di sistema. Dopo l'accesso, il desktop include Start, taskbar e cartelle. Documents usa un file system temporaneo in RAM con note modificabili. Il Task Manager mostra carico CPU stimato, memoria gestita dal kernel e contatori lettura/scrittura del file system RAM. Da Impostazioni si gestiscono Aspetto, lingua, data/ora firmware, regione e profilo timer. È un prototipo didattico, non un sistema pronto per l'uso quotidiano.
