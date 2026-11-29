@@ -374,6 +374,8 @@ static int check_page_allocator(void) {
     return first == block + 4096 && second == block;
 }
 
+#define KERNEL_IDLE_HALT() do { interrupts_set_idle(1); __asm__ volatile ("hlt"); interrupts_set_idle(0); } while (0)
+
 void kernel_main(const vally_boot_info *boot_info) {
     if (!boot_info || boot_info->magic != VALLY_BOOT_INFO_MAGIC ||
         boot_info->version != VALLY_BOOT_INFO_VERSION ||
@@ -392,6 +394,10 @@ void kernel_main(const vally_boot_info *boot_info) {
     int memory_ready = memory_init(boot_info) && check_page_allocator();
     if (!memory_ready) kernel_panic(boot_info);
 
+    ui_language = efi_load_language();
+    mouse_state.x = boot_info->framebuffer.width / 2;
+    mouse_state.y = boot_info->framebuffer.height / 2;
+    mouse_enabled = mouse_init();
     ui_language = efi_load_language();
     mouse_state.x = boot_info->framebuffer.width / 2;
     mouse_state.y = boot_info->framebuffer.height / 2;
@@ -430,6 +436,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
                    setup_confirmation, setup_field, setup_status, first_screen_ticks);
     for (;;) {
+        interrupts_set_idle(0);
         char character = 0;
         vally_key key = keyboard_poll(&character);
         if (page == 0 && mouse_enabled && mouse_poll(&mouse_state, boot_info->framebuffer.width, boot_info->framebuffer.height)) {
@@ -446,6 +453,20 @@ void kernel_main(const vally_boot_info *boot_info) {
                     }
             }
             previous_mouse_buttons = mouse_state.buttons;
+        }
+        if (page == 7) {
+            vally_u64 now = timer_ticks(), seconds = now / VALLY_TIMER_HZ;
+            if (seconds != task_second) {
+                vally_u64 elapsed = now - cpu_sample_ticks;
+                vally_u64 idle = timer_idle_ticks() - cpu_sample_idle_ticks;
+                cpu_load = elapsed ? (vally_u32)(100 - (idle > elapsed ? 100 : idle * 100 / elapsed)) : 0;
+                cpu_sample_ticks = now;
+                cpu_sample_idle_ticks = timer_idle_ticks();
+                task_second = seconds;
+                free_pages = memory_available_pages();
+                draw_task_manager(boot_info, &kernel_themes[theme_index], cpu_load, seconds,
+                                  memory_total_pages(), free_pages);
+            }
         }
         if (page == 2) {
             vally_u64 seconds = timer_ticks() / VALLY_TIMER_HZ;
