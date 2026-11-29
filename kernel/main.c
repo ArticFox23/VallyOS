@@ -21,6 +21,8 @@ typedef struct {
 static vally_u32 ui_language, mouse_enabled, cursor_drawn, cursor_saved_x, cursor_saved_y;
 static vally_u32 startup_timer_hz = VALLY_TIMER_HZ;
 static vally_u32 cursor_saved[8][8];
+static char opened_content[64];
+static vally_u32 opened_length;
 static vally_mouse_state mouse_state;
 static const char *ui_text(const char *en,const char *it){return ui_language?it:en;}
 static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value);
@@ -296,7 +298,8 @@ static void draw_documents(const vally_boot_info *boot,const vally_graphics_them
         draw_centered_text(boot,boot->framebuffer.height-13,ui_text("ENTER SAVE BACKSPACE EDIT","INVIO SALVA BACKSPACE MODIFICA"),theme->foreground);
     }else{
         draw_centered_text(boot,96,ui_text("N NEW NOTE ENTER READ ESC BACK","N NOTA INVIO LEGGI ESC INDIETRO"),theme->foreground);
-        if(status)draw_centered_text(boot,108,status==1?ui_text("SAVED IN RAM","SALVATO IN RAM"):ui_text("FILE READ","FILE LETTO"),theme->foreground);
+        if(status==1)draw_centered_text(boot,108,ui_text("SAVED IN RAM","SALVATO IN RAM"),theme->foreground);
+        else if(opened_length)framebuffer_draw_text(boot,20,110,1,opened_content,theme->foreground);
         draw_centered_text(boot,boot->framebuffer.height-13,ui_text("VOLATILE STORAGE - ESC BACK","MEMORIA TEMPORANEA - ESC INDIETRO"),theme->foreground);
     }
 }
@@ -815,7 +818,12 @@ void kernel_main(const vally_boot_info *boot_info) {
                     page=10;clock_field=0;clock_status=0;clock_dirty=0;
                     clock_valid=efi_get_time(&clock_time);clock_second=timer_milliseconds()/1000;
                 } else if (selected_setting == 3) {
-                    region_index=(region_index+1)%3;save_status=efi_save_region(region_index)?1:2;
+                    region_index=(region_index+1)%3;
+                    save_status=efi_save_region(region_index)?1:2;
+                    if(efi_get_time(&clock_time)){
+                        clock_time.timezone=region_offset(region_index);
+                        if(!efi_set_time(&clock_time))save_status=2;
+                    }
                 } else {
                     performance_profile=(performance_profile+1)%3;
                     timer_set_frequency(performance_profile==0?100:performance_profile==1?50:20);
@@ -842,7 +850,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         } else if (page == 9) {
             if (key == VALLY_KEY_ESCAPE) page = 0;
             else if (!note_editing && character == 'n') {
-                note_editing=1;note_length=0;note_draft[0]=0;documents_status=0;
+                note_editing=1;note_length=0;note_draft[0]=0;documents_status=0;opened_length=0;
             } else if (note_editing && character && note_length<sizeof(note_draft)-1) {
                 if(character>='a'&&character<='z')character=(char)(character-'a'+'A');
                 note_draft[note_length++]=character;note_draft[note_length]=0;
@@ -852,8 +860,8 @@ void kernel_main(const vally_boot_info *boot_info) {
                 documents_status=fs_write("DOCUMENTS","NOTE.TXT",note_draft,note_length)?1:2;
                 note_editing=0;
             } else if (!note_editing && key==VALLY_KEY_ENTER) {
-                char read_buffer[64];
-                fs_read("DOCUMENTS","WELCOME.TXT",read_buffer,sizeof(read_buffer));
+                opened_length=fs_read("DOCUMENTS","WELCOME.TXT",opened_content,sizeof(opened_content)-1);
+                opened_content[opened_length]=0;
                 documents_status=2;
             } else if (!character && key==VALLY_KEY_NONE) {
                 KERNEL_IDLE_HALT();continue;
