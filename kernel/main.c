@@ -287,6 +287,26 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
     }
 }
 
+static void draw_startup_splash(const vally_boot_info *boot,const vally_graphics_theme *theme,
+                                const char *status,vally_u32 progress){
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    framebuffer_clear(boot,theme->background);
+    framebuffer_fill_rect(boot,0,0,fb->width,4,theme->accent);
+    framebuffer_draw_circle(boot,(int)(fb->width/2),(int)(fb->height/2-35),18,theme->accent);
+    framebuffer_draw_line(boot,(int)(fb->width/2-12),(int)(fb->height/2-29),
+                          (int)(fb->width/2-2),(int)(fb->height/2-42),theme->sunlight);
+    framebuffer_draw_line(boot,(int)(fb->width/2-2),(int)(fb->height/2-42),
+                          (int)(fb->width/2+11),(int)(fb->height/2-27),theme->sunlight);
+    draw_centered_text(boot,fb->height/2-8,"VALLYOS",theme->foreground);
+    draw_centered_text(boot,fb->height/2+18,status,theme->foreground);
+    vally_u32 width=fb->width/2;
+    vally_u32 x=(fb->width-width)/2,y=fb->height/2+36;
+    framebuffer_fill_rect(boot,x,y,width,4,theme->foreground);
+    framebuffer_fill_rect(boot,x+1,y+1,(width-2)*progress/100,2,theme->accent);
+    draw_centered_text(boot,fb->height-22,
+        "BUILT IN THE PRINCIPALITY OF EISVERNA",theme->foreground);
+}
+
 static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected_menu){
     cursor_drawn=0;
     const vally_framebuffer_info *fb=&boot->framebuffer;
@@ -603,13 +623,21 @@ void kernel_main(const vally_boot_info *boot_info) {
     timer_set_frequency(performance_profile==0?100:performance_profile==1?50:20);
     startup_timer_hz = timer_frequency();
     vally_u64 kernel_start_ticks = timer_ticks();
+    draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING KERNEL",10);
+    vally_u64 splash_start=timer_milliseconds();
+    while(timer_milliseconds()-splash_start<1000){
+        interrupts_set_idle(1);__asm__ volatile("hlt");interrupts_set_idle(0);
+    }
+    draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING MEMORY",45);
     int memory_ready = memory_init(boot_info) && check_page_allocator();
     if (!memory_ready) kernel_panic(boot_info);
+    draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING FILE SYSTEM",70);
     fs_init();
 
     ui_language = efi_load_language();
     mouse_state.x = boot_info->framebuffer.width - 12;
     mouse_state.y = boot_info->framebuffer.height - 28;
+    draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING INPUT",88);
     mouse_enabled = mouse_init();
     vally_u32 theme_index = boot_info->theme_index;
     vally_u32 saved_theme_index = theme_index;
