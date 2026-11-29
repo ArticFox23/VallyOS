@@ -250,7 +250,7 @@ static void draw_information(const vally_boot_info *boot, const vally_graphics_t
     n=append_value(line,n,free_pages/256);line[n++]=' ';line[n++]='M';line[n++]='B';line[n]=0;
     draw_centered_text(boot,top+52,line,theme->foreground);
 
-    line[0]=0;n=0;label=ui_text("RAM USED ","RAM USATA ");
+    line[0]=0;n=0;label=ui_text("KERNEL ALLOC ","RAM KERNEL ");
     while(*label)line[n++]=*label++;
     n=append_value(line,n,used_pages/256);line[n++]=' ';line[n++]='M';line[n++]='B';line[n]=0;
     draw_centered_text(boot,top+64,line,theme->foreground);
