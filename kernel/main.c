@@ -129,6 +129,52 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
     }
 }
 
+static void draw_desktop(const vally_boot_info *boot, const vally_graphics_theme *theme,
+                           vally_u32 selected_menu) {
+    const vally_framebuffer_info *fb = &boot->framebuffer;
+    static const char *labels[] = { "APPEARANCE", "SYSTEM INFO", "ABOUT VALLYOS" };
+    static const char icons[] = { 'A', 'I', 'V' };
+    vally_u32 card_width = (fb->width - 80) / 3;
+    vally_u32 card_y = fb->height / 2 - 24;
+
+    framebuffer_clear(boot, theme->background);
+    framebuffer_fill_rect(boot, 0, 0, fb->width, 26, theme->accent);
+    framebuffer_draw_text(boot, 10, 9, 1, "VALLYOS", theme->background);
+    draw_centered_text(boot, 34, "BUILT IN THE PRINCIPALITY OF EISVERNA", theme->foreground);
+
+    for (vally_u32 i = 0; i < 3; ++i) {
+        vally_u32 x = 20 + i * (card_width + 10);
+        vally_u32 card_color = i == selected_menu ? theme->accent : theme->foreground;
+        if (i == selected_menu)
+            framebuffer_fill_rect(boot, x, card_y, card_width, 60, theme->accent);
+        framebuffer_fill_rect(boot, x, card_y, card_width, 2, card_color);
+        framebuffer_fill_rect(boot, x, card_y + 58, card_width, 2, card_color);
+        framebuffer_fill_rect(boot, x, card_y, 2, 60, card_color);
+        framebuffer_fill_rect(boot, x + card_width - 2, card_y, 2, 60, card_color);
+        framebuffer_fill_rect(boot, x + card_width / 2 - 8, card_y + 7, 16, 16, theme->sunlight);
+        char icon_text[] = { icons[i], '\0' };
+        framebuffer_draw_text(boot, x + card_width / 2 - 3, card_y + 11, 1,
+                              icon_text, theme->background);
+        vally_u32 label_width = 0;
+        while (labels[i][label_width]) ++label_width;
+        framebuffer_draw_text(boot, x + (card_width - label_width * 6) / 2, card_y + 37, 1,
+                              labels[i], i == selected_menu ? theme->background : theme->foreground);
+    }
+
+    framebuffer_fill_rect(boot, 0, fb->height - 20, fb->width, 20, theme->accent);
+    draw_centered_text(boot, fb->height - 13, "UP DOWN ENTER OPEN F2 OPTIONS", theme->background);
+}
+
+static void draw_about(const vally_boot_info *boot, const vally_graphics_theme *theme) {
+    framebuffer_clear(boot, theme->background);
+    draw_centered_text(boot, boot->framebuffer.height / 2 - 32, "ABOUT VALLYOS", theme->accent);
+    draw_centered_text(boot, boot->framebuffer.height / 2 - 12,
+                       "EXPERIMENTAL X86 64 OPERATING SYSTEM", theme->foreground);
+    draw_centered_text(boot, boot->framebuffer.height / 2 + 4,
+                       "BUILT IN THE PRINCIPALITY OF EISVERNA", theme->foreground);
+    draw_centered_text(boot, boot->framebuffer.height / 2 + 28, "ESC BACK", theme->foreground);
+}
+
 static void draw_information(const vally_boot_info *boot, const vally_graphics_theme *theme,
                              vally_u32 theme_index, vally_u64 free_pages,
                              vally_u32 tpm2_available, vally_u64 uptime_seconds) {
@@ -336,8 +382,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         if (page == 3) {
             if (key == VALLY_KEY_OPTIONS) {
                 page = 0;
-                draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
-                          save_status, 0, selected_menu);
+                draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
                 continue;
             }
             if (character && login_length < sizeof(login_password) - 1) {
@@ -446,9 +491,9 @@ void kernel_main(const vally_boot_info *boot_info) {
             if (key == VALLY_KEY_ESCAPE) {
                 page = user_exists ? 3 : 4;
             } else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN)
-                selected_menu = 1 - selected_menu;
+                selected_menu = (selected_menu + (key == VALLY_KEY_UP ? 2 : 1)) % 3;
             else if (key == VALLY_KEY_ENTER) {
-                page = selected_menu + 1;
+                page = selected_menu == 0 ? 1 : selected_menu == 1 ? 2 : 5;
                 save_status = 0;
             } else {
                 __asm__ volatile ("hlt");
@@ -479,7 +524,10 @@ void kernel_main(const vally_boot_info *boot_info) {
             continue;
         }
 
-        if (page == 2) {
+        if (page == 1) {
+            draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
+                      save_status, 1, selected_menu);
+        } else if (page == 2) {
             info_second = timer_ticks() / VALLY_TIMER_HZ;
             draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
                              boot_info->tpm2_interface_available, info_second);
@@ -489,8 +537,10 @@ void kernel_main(const vally_boot_info *boot_info) {
         } else if (page == 4) {
             draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
                        setup_confirmation, setup_field, setup_status, first_screen_ticks);
-        } else
-            draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
-                      save_status, page == 1, selected_menu);
+        } else if (page == 5) {
+            draw_about(boot_info, &kernel_themes[theme_index]);
+        } else {
+            draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
+        }
     }
 }
