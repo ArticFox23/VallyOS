@@ -152,29 +152,67 @@ static void draw_mouse_cursor(const vally_boot_info *boot,const vally_graphics_t
     framebuffer_fill_rect(boot,x+2,y+2,2,4,theme->foreground);
     framebuffer_fill_rect(boot,x+2,y+3,2,3,theme->background);
 }
+static void draw_mouse_cursor(const vally_boot_info *boot,const vally_graphics_theme *theme){
+    if(!mouse_enabled)return;
+    vally_u32 x=mouse_state.x,y=mouse_state.y;
+    framebuffer_fill_rect(boot,x,y,2,7,theme->foreground);
+    framebuffer_fill_rect(boot,x+2,y+2,2,4,theme->foreground);
+    framebuffer_fill_rect(boot,x+2,y+3,2,3,theme->background);
+}
+
 static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected_menu){
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    static const char *en[]={"SETTINGS","TASK MANAGER","SYSTEM INFO","ABOUT VALLYOS"};
-    static const char *it[]={"IMPOSTAZIONI","GESTIONE ATTIVITA","INFO SISTEMA","INFO VALLYOS"};
-    static const char icons[]={'S','T','I','V'};
-    vally_u32 card_width=(fb->width-80)/4,card_y=fb->height/2-24;
+    static const char *en[]={"THIS PC","DOCUMENTS","SETTINGS","TASK MANAGER"};
+    static const char *it[]={"QUESTO PC","DOCUMENTI","IMPOSTAZIONI","GESTIONE ATTIVITA"};
+    static const char icons[]={'P','D','S','T'};
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
     framebuffer_draw_text(boot,10,9,1,"VALLYOS",theme->background);
     draw_centered_text(boot,34,ui_text("BUILT IN THE PRINCIPALITY OF EISVERNA","COSTRUITO NEL PRINCIPATO DI EISVERNA"),theme->foreground);
     for(vally_u32 i=0;i<4;++i){
-        vally_u32 x=20+i*(card_width+6),color=i==selected_menu?theme->accent:theme->foreground;
-        if(i==selected_menu)framebuffer_fill_rect(boot,x,card_y,card_width,60,color);
-        framebuffer_fill_rect(boot,x,card_y,card_width,2,color); framebuffer_fill_rect(boot,x,card_y+58,card_width,2,color);
-        framebuffer_fill_rect(boot,x,card_y,2,60,color); framebuffer_fill_rect(boot,x+card_width-2,card_y,2,60,color);
-        framebuffer_fill_rect(boot,x+card_width/2-8,card_y+7,16,16,theme->sunlight);
-        char icon[]={icons[i],'\0'}; framebuffer_draw_text(boot,x+card_width/2-3,card_y+11,1,icon,theme->background);
-        const char *label=ui_language?it[i]:en[i];vally_u32 w=0;while(label[w])++w;
-        if(w*6<=card_width)framebuffer_draw_text(boot,x+(card_width-w*6)/2,card_y+37,1,label,i==selected_menu?theme->background:theme->foreground);
+        vally_u32 x=20+(i%2)*(fb->width/2),y=49+(i/2)*34;
+        if(i==selected_menu)framebuffer_fill_rect(boot,x-4,y-2,170,27,theme->accent);
+        framebuffer_fill_rect(boot,x,y+4,18,13,theme->sunlight);
+        framebuffer_fill_rect(boot,x+2,y+1,9,4,theme->sunlight);
+        char icon[]={icons[i],'\\0'};
+        framebuffer_draw_text(boot,x+6,y+7,1,icon,theme->background);
+        framebuffer_draw_text(boot,x+24,y+7,1,ui_language?it[i]:en[i],
+                              i==selected_menu?theme->background:theme->foreground);
     }
-    framebuffer_fill_rect(boot,0,fb->height-20,fb->width,20,theme->accent);
-    draw_centered_text(boot,fb->height-13,ui_text("UP DOWN ENTER OPEN ESC SIGN OUT","SU GIU INVIO APRI ESC ESCI"),theme->background);
+    vally_u32 bar_y=fb->height-22;
+    framebuffer_fill_rect(boot,0,bar_y,fb->width,22,theme->accent);
+    framebuffer_fill_rect(boot,8,bar_y+3,48,16,theme->sunlight);
+    draw_centered_text(boot,bar_y+8,"START",theme->background);
+    framebuffer_draw_text(boot,68,bar_y+8,1,ui_text("FILES","FILE"),theme->background);
+    framebuffer_draw_text(boot,122,bar_y+8,1,"TASK",theme->background);
+    framebuffer_draw_text(boot,170,bar_y+8,1,ui_text("SETTINGS","IMPOSTAZIONI"),theme->background);
+    framebuffer_draw_text(boot,265,bar_y+8,1,"INFO",theme->background);
     draw_mouse_cursor(boot,theme);
+}
+
+static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected){
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    static const char *en[]={"DOCUMENTS","TASK MANAGER","SETTINGS","THIS PC","ABOUT"};
+    static const char *it[]={"DOCUMENTI","GESTIONE ATTIVITA","IMPOSTAZIONI","QUESTO PC","INFO"};
+    draw_desktop(boot,theme,selected_menu);
+    vally_u32 y=fb->height-22-92;
+    framebuffer_fill_rect(boot,8,y,178,92,theme->foreground);
+    framebuffer_fill_rect(boot,10,y+2,174,88,theme->background);
+    draw_centered_text(boot,y+5,ui_text("START MENU","MENU START"),theme->accent);
+    for(vally_u32 i=0;i<5;++i){
+        vally_u32 row_y=y+19+i*14;
+        if(i==selected)framebuffer_fill_rect(boot,14,row_y,166,13,theme->accent);
+        framebuffer_draw_text(boot,20,row_y+3,1,ui_language?it[i]:en[i],
+                              i==selected?theme->background:theme->foreground);
+    }
+    draw_mouse_cursor(boot,theme);
+}
+
+static void draw_documents(const vally_boot_info *boot,const vally_graphics_theme *theme){
+    framebuffer_clear(boot,theme->background);
+    draw_centered_text(boot,boot->framebuffer.height/2-22,ui_text("DOCUMENTS","DOCUMENTI"),theme->accent);
+    draw_centered_text(boot,boot->framebuffer.height/2,ui_text("FILE SYSTEM NOT AVAILABLE YET","FILE SYSTEM NON DISPONIBILE"),theme->foreground);
+    draw_centered_text(boot,boot->framebuffer.height/2+24,ui_text("ESC BACK","ESC INDIETRO"),theme->foreground);
 }
 
 static void draw_about(const vally_boot_info *boot, const vally_graphics_theme *theme) {
