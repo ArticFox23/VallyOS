@@ -4,8 +4,42 @@
 #define EFI_BUFFER_TOO_SMALL 0x8000000000000005ULL
 #define EFI_INVALID_PARAMETER 0x8000000000000002ULL
 #define EFI_MEMORY_TYPE_LOADER_DATA 2
-#define GOP_PIXEL_BGR 0
-#define GOP_PIXEL_RGB 1
+#define GOP_PIXEL_RGB 0
+#define GOP_PIXEL_BGR 1
+#define EFI_VARIABLE_FLAGS 7
+
+static efi_runtime_services *runtime_services;
+
+static vally_u32 detect_tpm2_interface(efi_system_table *st) {
+    static efi_guid tcg2_guid = {
+        0x607f766c, 0x7455, 0x42be, {0x93,0x0b,0xe4,0xd7,0x6d,0xb2,0x72,0x0f}
+    };
+    void *protocol = 0;
+    if (!st || !st->boot_services || !st->boot_services->locate_protocol) return 0;
+    return st->boot_services->locate_protocol(&tcg2_guid, 0, &protocol) == 0 && protocol != 0;
+}
+
+static efi_guid theme_guid = {
+    0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x01}
+};
+static efi_char16 theme_variable_name[] = L"VallyOSTheme";
+
+static vally_u32 load_saved_theme(void) {
+    if (!runtime_services || !runtime_services->get_variable) return 0;
+    u8 theme = 0;
+    usize size = sizeof(theme);
+    efi_status status = runtime_services->get_variable(
+        theme_variable_name, &theme_guid, 0, &size, &theme);
+    return status == 0 && size == sizeof(theme) && theme < VALLY_THEME_COUNT ? theme : 0;
+}
+
+/* Valid while the kernel still uses firmware's physical memory map. */
+int efi_save_theme(vally_u32 theme_index) {
+    if (theme_index >= VALLY_THEME_COUNT || !runtime_services || !runtime_services->set_variable) return 0;
+    u8 theme = (u8)theme_index;
+    return runtime_services->set_variable(theme_variable_name, &theme_guid, EFI_VARIABLE_FLAGS,
+                                          sizeof(theme), &theme) == 0;
+}
 
 static void halt_cpu(void) {
     for (;;) __asm__ volatile ("hlt");
@@ -42,6 +76,7 @@ static efi_status prepare_handoff(efi_system_table *st, void *image, vally_boot_
 }
 
 efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
+    runtime_services = system_table ? system_table->runtime_services : 0;
     efi_graphics_output_protocol *gop = 0;
     efi_status status = efi_locate_gop(system_table, &gop);
     if (status || !gop || !gop->mode || !gop->mode->info) return status ? status : 1;
@@ -59,7 +94,9 @@ efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
             .height = gop->mode->info->vertical_resolution,
             .pixels_per_scanline = gop->mode->info->pixels_per_scanline,
             .pixel_format = gop->mode->info->pixel_format
-        }
+        },
+        .theme_index = load_saved_theme(),
+        .tpm2_interface_available = detect_tpm2_interface(system_table)
     };
     status = prepare_handoff(system_table, image_handle, &boot_info);
     if (status) return status;

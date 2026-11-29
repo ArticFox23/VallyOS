@@ -1,7 +1,7 @@
 #include "framebuffer.h"
 
-#define GOP_PIXEL_BGR 0
-#define GOP_PIXEL_RGB 1
+#define GOP_PIXEL_RGB 0
+#define GOP_PIXEL_BGR 1
 
 void framebuffer_put_pixel(const vally_boot_info *boot, vally_u32 x, vally_u32 y, vally_u32 color) {
     if (!boot || !boot->framebuffer.base_address) return;
@@ -22,6 +22,63 @@ void framebuffer_fill_rect(const vally_boot_info *boot, vally_u32 x, vally_u32 y
     for (vally_u32 row = 0; row < height; ++row)
         for (vally_u32 col = 0; col < width; ++col)
             framebuffer_put_pixel(boot, x + col, y + row, color);
+}
+
+void framebuffer_draw_text(const vally_boot_info *boot, vally_u32 x, vally_u32 y,
+                            vally_u32 scale, const char *text, vally_u32 color) {
+    static const vally_u8 font[36][7] = {
+        {14,17,17,31,17,17,17},
+        {30,17,17,30,17,17,30},
+        {14,17,16,16,16,17,14},
+        {30,17,17,17,17,17,30},
+        {31,16,16,30,16,16,31},
+        {31,16,16,30,16,16,16},
+        {14,17,16,23,17,17,15},
+        {17,17,17,31,17,17,17},
+        {14,4,4,4,4,4,14},
+        {7,2,2,2,2,18,12},
+        {17,18,20,24,20,18,17},
+        {16,16,16,16,16,16,31},
+        {17,27,21,21,17,17,17},
+        {17,25,25,21,19,19,17},
+        {14,17,17,17,17,17,14},
+        {30,17,17,30,16,16,16},
+        {14,17,17,17,21,18,13},
+        {30,17,17,30,20,18,17},
+        {15,16,16,14,1,1,30},
+        {31,4,4,4,4,4,4},
+        {17,17,17,17,17,17,14},
+        {17,17,17,17,10,10,4},
+        {17,17,17,21,21,21,10},
+        {17,17,10,4,10,17,17},
+        {17,17,10,4,4,4,4},
+        {31,1,2,4,8,16,31},
+        {14,17,19,21,25,17,14},
+        {4,12,4,4,4,4,14},
+        {14,17,1,2,4,8,31},
+        {30,1,1,14,1,1,30},
+        {2,6,10,18,31,2,2},
+        {31,16,16,30,1,1,30},
+        {14,16,16,30,17,17,14},
+        {31,1,2,4,8,8,8},
+        {14,17,17,14,17,17,14},
+        {14,17,17,15,1,1,14}
+    };
+
+    if (!boot || !text || scale == 0) return;
+    for (vally_u32 i = 0; text[i]; ++i) {
+        char ch = text[i];
+        int glyph_index = ch >= 'A' && ch <= 'Z' ? ch - 'A' :
+                          ch >= '0' && ch <= '9' ? 26 + ch - '0' : -1;
+        if (glyph_index >= 0) {
+            const vally_u8 *glyph = font[glyph_index];
+            for (vally_u32 row = 0; row < 7; ++row)
+                for (vally_u32 col = 0; col < 5; ++col)
+                    if (glyph[row] & (1u << (4 - col)))
+                        framebuffer_fill_rect(boot, x + i * 6 * scale + col * scale,
+                                              y + row * scale, scale, scale, color);
+        }
+    }
 }
 
 void framebuffer_draw_line(const vally_boot_info *boot, int x0, int y0, int x1, int y1, vally_u32 color) {
@@ -86,6 +143,7 @@ void kernel_panic(const vally_boot_info *boot) {
             framebuffer_fill_rect(boot, center_x - i, center_y + i, 3, 3, 0x00ffffff);
             framebuffer_fill_rect(boot, center_x + i, center_y + i, 3, 3, 0x00ffffff);
         }
+        framebuffer_draw_text(boot, center_x - 72, center_y + size / 8 + 12, 2, "KERNEL PANIC", 0x00ffffff);
     }
     for (;;) __asm__ volatile ("hlt");
 }

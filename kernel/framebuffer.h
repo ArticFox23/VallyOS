@@ -3,6 +3,7 @@
 #include "boot_info.h"
 void framebuffer_put_pixel(const vally_boot_info *boot, vally_u32 x, vally_u32 y, vally_u32 color);
 void framebuffer_fill_rect(const vally_boot_info *boot, vally_u32 x, vally_u32 y, vally_u32 width, vally_u32 height, vally_u32 color);
+void framebuffer_draw_text(const vally_boot_info *boot, vally_u32 x, vally_u32 y, vally_u32 scale, const char *text, vally_u32 color);
 void framebuffer_draw_line(const vally_boot_info *boot, int x0, int y0, int x1, int y1, vally_u32 color);
 void framebuffer_draw_circle(const vally_boot_info *boot, int center_x, int center_y, int radius, vally_u32 color);
 void framebuffer_fill_circle(const vally_boot_info *boot, int center_x, int center_y, int radius, vally_u32 color);
