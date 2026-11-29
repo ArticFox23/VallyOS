@@ -34,6 +34,8 @@ static vally_u32 minimized_pages[MINIMIZED_WINDOW_LIMIT];
 static vally_u32 minimized_x[MINIMIZED_WINDOW_LIMIT],minimized_y[MINIMIZED_WINDOW_LIMIT];
 static vally_u32 minimized_width[MINIMIZED_WINDOW_LIMIT],minimized_height[MINIMIZED_WINDOW_LIMIT];
 static vally_u32 minimized_count;
+static void minimize_window(vally_u32 page,vally_u32 x,vally_u32 y,vally_u32 width,vally_u32 height);
+static void remove_minimized_window(vally_u32 index);
 static const char *ui_text(const char *en,const char *it){return ui_language?it:en;}
 static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value);
 static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page);
@@ -349,6 +351,49 @@ static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics
     draw_centered_text(boot,boot->framebuffer.height-13,"ENTER RUN BACKSPACE EDIT ESC CLOSE",theme->foreground);
 }
 
+static void draw_calendar(const vally_boot_info *boot,const vally_graphics_theme *theme,
+                         const vally_system_time *time,vally_u32 valid){
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    static const char *months_en[]={"JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY",
+        "AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"};
+    static const char *months_it[]={"GENNAIO","FEBBRAIO","MARZO","APRILE","MAGGIO","GIUGNO","LUGLIO",
+        "AGOSTO","SETTEMBRE","OTTOBRE","NOVEMBRE","DICEMBRE"};
+    framebuffer_clear(boot,theme->background);
+    framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
+    draw_centered_text(boot,9,ui_text("CALENDAR","CALENDARIO"),theme->background);
+    if(valid&&time->month>=1&&time->month<=12){
+        draw_centered_text(boot,fb->height/2-22,ui_language?months_it[time->month-1]:months_en[time->month-1],theme->accent);
+        char date[32];vally_u32 n=0;
+        n=append_value(date,n,time->day);date[n++]=' ';n=append_value(date,n,time->year);date[n]=0;
+        draw_centered_text(boot,fb->height/2-6,date,theme->foreground);
+        char clock[6]={(char)('0'+time->hour/10),(char)('0'+time->hour%10),':',
+                       (char)('0'+time->minute/10),(char)('0'+time->minute%10),0};
+        draw_centered_text(boot,fb->height/2+12,clock,theme->foreground);
+    }else draw_centered_text(boot,fb->height/2,ui_text("UEFI CLOCK UNAVAILABLE","OROLOGIO UEFI NON DISPONIBILE"),theme->error);
+}
+static void draw_calculator(const vally_boot_info *boot,const vally_graphics_theme *theme,
+                            const char *left,const char *right,vally_u32 operand,
+                            vally_u32 operation,const char *result){
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    static const char *ops_en[]={"ADD","SUBTRACT","MULTIPLY","DIVIDE"};
+    static const char *ops_it[]={"SOMMA","SOTTRAI","MOLTIPLICA","DIVIDI"};
+    framebuffer_clear(boot,theme->background);
+    framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
+    draw_centered_text(boot,9,ui_text("CALCULATOR","CALCOLATRICE"),theme->background);
+    draw_centered_text(boot,38,ui_text("TYPE DIGITS TAB FOR SECOND VALUE","DIGITA CIFRE TAB SECONDO VALORE"),theme->foreground);
+    if(operand==0)framebuffer_fill_rect(boot,fb->width/2-126,55,120,18,theme->accent);
+    else framebuffer_fill_rect(boot,fb->width/2+6,55,120,18,theme->accent);
+    framebuffer_draw_text(boot,fb->width/2-120,61,1,left,operand==0?theme->background:theme->foreground);
+    framebuffer_draw_text(boot,fb->width/2+12,61,1,right,operand==1?theme->background:theme->foreground);
+    draw_centered_text(boot,88,ui_language?ops_it[operation]:ops_en[operation],theme->accent);
+    draw_centered_text(boot,108,result,theme->foreground);
+    draw_centered_text(boot,fb->height-13,ui_text("UP DOWN OP TAB ENTER CALCULATE ESC CLOSE","SU GIU OP TAB INVIO CALCOLA ESC CHIUDI"),theme->foreground);
+}
+static vally_u64 parse_decimal(const char *text){
+    vally_u64 value=0;
+    for(vally_u32 i=0;text[i];++i)if(text[i]>='0'&&text[i]<='9')value=value*10+(vally_u32)(text[i]-'0');
+    return value;
+}
 static void draw_media_player(const vally_boot_info *boot,const vally_graphics_theme *theme){
     const vally_framebuffer_info *fb=&boot->framebuffer;
     framebuffer_clear(boot,theme->background);
@@ -359,7 +404,7 @@ static void draw_media_player(const vally_boot_info *boot,const vally_graphics_t
     draw_centered_text(boot,fb->height/2+34,ui_text("PLAYBACK WILL BE AVAILABLE WITH AUDIO SUPPORT","RIPRODUZIONE DISPONIBILE CON IL SUPPORTO AUDIO"),theme->foreground);
 }
 static int is_window_app(vally_u32 page){
-    return page==1||page==2||page==5||page==6||page==7||page==9||page==10||page==12||page==13||page==14;
+    return page==1||page==2||page==5||page==6||page==7||page==9||page==10||page==12||page==13||page==14||page==15||page==16;
 }
 static void activate_minimized_window(vally_u32 index,vally_u32 *page){
     if(index>=minimized_count)return;
@@ -397,7 +442,7 @@ static void prepare_window_view(const vally_boot_info *boot){
     fb->height=app_window_height>28?app_window_height-28:1;
 }
 static void draw_window_chrome(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
-    static const char *titles[]={"","APPEARANCE","SYSTEM INFORMATION","","ABOUT VALLYOS","SETTINGS","TASK MANAGER","","","NOTEPAD","DATE AND TIME","","NETWORK","COMMAND PROMPT","MEDIA PLAYER"};
+    static const char *titles[]={"","APPEARANCE","SYSTEM INFORMATION","","ABOUT VALLYOS","SETTINGS","TASK MANAGER","","","NOTEPAD","DATE AND TIME","","NETWORK","COMMAND PROMPT","MEDIA PLAYER","CALENDAR","CALCULATOR"};
     framebuffer_fill_rect(boot,app_window_x+2,app_window_y+2,app_window_width-4,22,theme->accent);
     if(page<sizeof(titles)/sizeof(titles[0]))
         framebuffer_draw_text(boot,app_window_x+10,app_window_y+10,1,titles[page],theme->background);
@@ -428,7 +473,7 @@ static const char *window_short_name(vally_u32 page){
         case 1:return "THEME";case 2:return "PC";case 5:return "ABOUT";
         case 6:return "SETTINGS";case 7:return "TASKS";case 9:return "NOTES";
         case 10:return "CLOCK";case 12:return "NETWORK";case 13:return "PROMPT";
-        case 14:return "MEDIA";default:return "APP";
+        case 14:return "MEDIA";case 15:return "CAL";case 16:return "CALC";default:return "APP";
     }
 }
 static void minimize_window(vally_u32 page,vally_u32 x,vally_u32 y,vally_u32 width,vally_u32 height){
@@ -525,11 +570,11 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
 
 static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected,const char *username){
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    static const char *en[]={"NOTEPAD","TASK MANAGER","SETTINGS","THIS PC","NETWORK","COMMAND PROMPT","MEDIA PLAYER"};
-    static const char *it[]={"BLOCCO NOTE","GESTIONE ATTIVITA","IMPOSTAZIONI","QUESTO PC","RETE","PROMPT","LETTORE MULTIMEDIALE"};
+    static const char *en[]={"NOTEPAD","TASK MANAGER","SETTINGS","THIS PC","NETWORK","COMMAND PROMPT","MEDIA PLAYER","CALENDAR","CALCULATOR"};
+    static const char *it[]={"BLOCCO NOTE","GESTIONE ATTIVITA","IMPOSTAZIONI","QUESTO PC","RETE","PROMPT","LETTORE MULTIMEDIALE","CALENDARIO","CALCOLATRICE"};
     vally_u32 wide=fb->height>=210;
-    vally_u32 panel_w=wide?248:186,panel_h=wide?150:106;
-    vally_u32 item_count=wide?7:6;
+    vally_u32 panel_w=wide?248:186,panel_h=wide?178:106;
+    vally_u32 item_count=wide?9:6;
     vally_u32 menu_x=fb->width-panel_w-8,menu_y=fb->height-22-panel_h;
     vally_u32 cursor_was_enabled=mouse_enabled;
     mouse_enabled=0;draw_desktop(boot,theme,0);mouse_enabled=cursor_was_enabled;
@@ -561,7 +606,7 @@ static void draw_documents(const vally_boot_info *boot,const vally_graphics_them
     framebuffer_fill_rect(boot,0,0,boot->framebuffer.width,26,theme->accent);
     draw_centered_text(boot,9,ui_text("DOCUMENTS","DOCUMENTI"),theme->background);
     draw_centered_text(boot,38,ui_text("RAM FILE SYSTEM","FILE SYSTEM IN RAM"),theme->accent);
-    draw_centered_text(boot,49,ui_text("DISK DRIVER NOT READY","DRIVER DISCO NON PRONTO"),theme->error);
+    draw_centered_text(boot,49,ui_text("DISK DRIVER N/A - NOTE BACKUP IN UEFI","DRIVER DISCO N/D - NOTE SALVATE IN UEFI"),theme->error);
     for(vally_u32 i=0;i<count&&i<3;++i){
         char line[48];vally_u32 n=0;
         for(vally_u32 j=0;entries[i].name[j]&&n<24;++j)line[n++]=entries[i].name[j];
@@ -574,9 +619,9 @@ static void draw_documents(const vally_boot_info *boot,const vally_graphics_them
         draw_centered_text(boot,boot->framebuffer.height-13,ui_text("ENTER SAVE BACKSPACE EDIT","INVIO SALVA BACKSPACE MODIFICA"),theme->foreground);
     }else{
         draw_centered_text(boot,96,ui_text("N NEW NOTE ENTER READ ESC BACK","N NOTA INVIO LEGGI ESC INDIETRO"),theme->foreground);
-        if(status==1)draw_centered_text(boot,108,ui_text("SAVED IN RAM","SALVATO IN RAM"),theme->foreground);
+        if(status==1)draw_centered_text(boot,108,ui_text("NOTE SAVED IN UEFI NVRAM","NOTA SALVATA IN UEFI NVRAM"),theme->foreground);
         else if(opened_length)framebuffer_draw_text(boot,20,110,1,opened_content,theme->foreground);
-        draw_centered_text(boot,boot->framebuffer.height-13,ui_text("VOLATILE STORAGE - ESC BACK","MEMORIA TEMPORANEA - ESC INDIETRO"),theme->foreground);
+        draw_centered_text(boot,boot->framebuffer.height-13,ui_text("RAM FILES, NOTE BACKUP IN UEFI - ESC BACK","FILE RAM, NOTA IN UEFI - ESC INDIETRO"),theme->foreground);
     }
 }
 
@@ -868,6 +913,9 @@ void kernel_main(const vally_boot_info *boot_info) {
     if (!memory_ready) kernel_panic(boot_info);
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING FILE SYSTEM",70);
     fs_init();
+    char saved_note[128]={0};
+    vally_u32 saved_note_length=efi_load_note(saved_note,sizeof(saved_note));
+    if(saved_note_length)fs_write("DOCUMENTS","NOTE.TXT",saved_note,saved_note_length);
 
     ui_language = efi_load_language();
     mouse_state.x = boot_info->framebuffer.width - 12;
@@ -910,6 +958,11 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u32 page_before_start=0;
     char prompt_line[64]={0},prompt_output[64]={0};
     vally_u32 prompt_length=0;
+    vally_system_time calendar_time={0};
+    vally_u32 calendar_valid=0;
+    vally_u64 calendar_minute=~0ULL;
+    char calc_left[10]={0},calc_right[10]={0},calc_result[32]={0};
+    vally_u32 calc_operand=0,calc_operation=0;
 #define DRAW_WINDOW_AT(target_page,target_x,target_y,target_w,target_h) do { \
         vally_u32 saved_page=page,saved_x=app_window_x,saved_y=app_window_y,saved_w=app_window_width,saved_h=app_window_height; \
         page=(target_page);app_window_x=(target_x);app_window_y=(target_y);app_window_width=(target_w);app_window_height=(target_h); \
@@ -924,6 +977,8 @@ void kernel_main(const vally_boot_info *boot_info) {
         else if(page==12)draw_network_page(&app_window_view,&kernel_themes[theme_index]); \
         else if(page==13)draw_command_prompt(&app_window_view,&kernel_themes[theme_index],prompt_line,prompt_output); \
         else if(page==14)draw_media_player(&app_window_view,&kernel_themes[theme_index]); \
+        else if(page==15)draw_calendar(&app_window_view,&kernel_themes[theme_index],&calendar_time,calendar_valid); \
+        else if(page==16)draw_calculator(&app_window_view,&kernel_themes[theme_index],calc_left,calc_right,calc_operand,calc_operation,calc_result); \
         page=saved_page;app_window_x=saved_x;app_window_y=saved_y;app_window_width=saved_w;app_window_height=saved_h; \
     } while(0)
 #define RENDER_ACTIVE_WINDOW() do { \
@@ -984,7 +1039,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     vally_u32 menu_y=boot_info->framebuffer.height-22-panel_h;
                     vally_u32 menu_x=boot_info->framebuffer.width-panel_w-8;
                     vally_u32 row_top=menu_y+(wide?36:19);
-                    if(mouse_state.x>=menu_x&&mouse_state.x<menu_x+panel_w&&mouse_state.y>=row_top&&mouse_state.y<row_top+(wide?7:6)*14){
+                    if(mouse_state.x>=menu_x&&mouse_state.x<menu_x+panel_w&&mouse_state.y>=row_top&&mouse_state.y<row_top+(wide?9:6)*14){
                         start_selected=(mouse_state.y-row_top)/14;key=VALLY_KEY_ENTER;
                     }else if(mouse_state.x<menu_x||mouse_state.x>=menu_x+panel_w||mouse_state.y<menu_y||mouse_state.y>=bar_y){
                         page=page_before_start;page_before_start=0;
@@ -1058,6 +1113,17 @@ void kernel_main(const vally_boot_info *boot_info) {
                 RENDER_ACTIVE_WINDOW();
             }else if(is_window_app(page)&&!(mouse_state.buttons&1))window_drag_mode=0;
             previous_mouse_buttons=mouse_state.buttons;
+        }
+        if (page == 15) {
+            vally_u64 minute=timer_milliseconds()/60000;
+            if(minute!=calendar_minute){
+                calendar_minute=minute;calendar_valid=efi_get_time(&calendar_time);
+                erase_mouse_cursor(boot_info);
+                draw_calendar(&app_window_view,&kernel_themes[theme_index],&calendar_time,calendar_valid);
+                draw_window_chrome(boot_info,&kernel_themes[theme_index],page);
+                draw_taskbar(boot_info,&kernel_themes[theme_index],page);
+                draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
+            }
         }
         if (page == 10) {
             vally_u64 seconds = timer_milliseconds() / 1000;
@@ -1270,9 +1336,30 @@ void kernel_main(const vally_boot_info *boot_info) {
                 if(character>='a'&&character<='z')character=(char)(character-'a'+'A');
                 prompt_line[prompt_length++]=character;prompt_line[prompt_length]=0;
             }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
-        } else if (page == 12) {
+        } else if (page == 12 || page == 15) {
             if(key==VALLY_KEY_ESCAPE)page=0;
             else {KERNEL_IDLE_HALT();continue;}
+        } else if (page == 16) {
+            char *value=calc_operand?calc_right:calc_left;
+            vally_u32 length=0;while(value[length])++length;
+            if(key==VALLY_KEY_ESCAPE)page=0;
+            else if(key==VALLY_KEY_TAB){calc_operand=1-calc_operand;calc_result[0]=0;}
+            else if(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN){
+                calc_operation=(calc_operation+(key==VALLY_KEY_UP?3:1))%4;calc_result[0]=0;
+            }else if(key==VALLY_KEY_BACKSPACE&&length){value[--length]=0;calc_result[0]=0;}
+            else if(character>='0'&&character<='9'&&length<9){
+                value[length++]=character;value[length]=0;calc_result[0]=0;
+            }else if(key==VALLY_KEY_ENTER){
+                vally_u64 left=parse_decimal(calc_left),right=parse_decimal(calc_right),answer=0;
+                calc_result[0]=0;
+                if(calc_operation==0)answer=left+right;
+                else if(calc_operation==1&&right>left){calc_result[0]='-';append_value(calc_result,1,right-left);}
+                else if(calc_operation==1)answer=left-right;
+                else if(calc_operation==2)answer=left*right;
+                else if(!right)copy_text(calc_result,"DIVISION BY ZERO",sizeof(calc_result));
+                else answer=left/right;
+                if(!calc_result[0])append_value(calc_result,0,answer);
+            }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         } else if (page == 6) {
             if (key == VALLY_KEY_ESCAPE) { page = settings_return_page; save_status = 0; }
             else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN) {
@@ -1304,12 +1391,14 @@ void kernel_main(const vally_boot_info *boot_info) {
         } else if (page == 8) {
             if (key == VALLY_KEY_ESCAPE) { page=page_before_start;page_before_start=0; }
             else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN)
-                start_selected = (start_selected + (key == VALLY_KEY_UP ? (boot_info->framebuffer.height>=210?6:5) : 1)) % (boot_info->framebuffer.height>=210?7:6);
+                start_selected = (start_selected + (key == VALLY_KEY_UP ? (boot_info->framebuffer.height>=210?8:5) : 1)) % (boot_info->framebuffer.height>=210?9:6);
             else if (key == VALLY_KEY_ENTER) {
                 page = start_selected == 0 ? 9 : start_selected == 1 ? 7 :
                        start_selected == 2 ? 6 : start_selected == 3 ? 2 :
-                       start_selected == 4 ? 12 : start_selected == 5 ? 13 : 14;
+                       start_selected == 4 ? 12 : start_selected == 5 ? 13 :
+                       start_selected == 6 ? 14 : start_selected == 7 ? 15 : 16;
                 if (page == 7) { task_second = ~0ULL; cpu_sample_ticks = timer_ticks(); cpu_sample_idle_ticks = timer_idle_ticks(); }
+                if(page==15){calendar_valid=efi_get_time(&calendar_time);calendar_minute=~0ULL;}
                 if(is_window_app(page)){
                     for(vally_u32 i=0;i<minimized_count;++i)if(minimized_pages[i]==page){
                         app_window_x=minimized_x[i];app_window_y=minimized_y[i];
@@ -1355,6 +1444,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 note_draft[--note_length]=0;
             } else if (note_editing && key==VALLY_KEY_ENTER) {
                 documents_status=fs_write("DOCUMENTS","NOTE.TXT",note_draft,note_length)?1:2;
+                if(documents_status==1&&!efi_save_note(note_draft,note_length))documents_status=2;
                 note_editing=0;
             } else if (!note_editing && key==VALLY_KEY_ENTER) {
                 opened_length=fs_read("DOCUMENTS","WELCOME.TXT",opened_content,sizeof(opened_content)-1);
