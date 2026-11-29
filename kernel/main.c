@@ -699,6 +699,29 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u64 task_second = ~0ULL;
     vally_u64 free_pages = memory_available_pages();
     vally_u64 info_second = ~0ULL, desktop_second = ~0ULL;
+    app_window_x=24;app_window_y=12;
+    app_window_width=boot_info->framebuffer.width-48;
+    app_window_height=boot_info->framebuffer.height-34;
+    restore_window_x=app_window_x;restore_window_y=app_window_y;
+    restore_window_width=app_window_width;restore_window_height=app_window_height;
+    vally_u32 window_drag_mode=0,window_drag_offset_x=0,window_drag_offset_y=0;
+#define RENDER_ACTIVE_WINDOW() do { \
+        vally_u32 mouse_was_enabled=mouse_enabled; mouse_enabled=0; \
+        draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu); \
+        mouse_enabled=mouse_was_enabled; \
+        prepare_window_view(boot_info); \
+        draw_window_frame(boot_info,&kernel_themes[theme_index],page); \
+        if(page==1)draw_appearance(&app_window_view,&kernel_themes[theme_index],theme_index,free_pages,save_status); \
+        else if(page==2)draw_information(&app_window_view,&kernel_themes[theme_index],theme_index,free_pages,boot_info->tpm2_interface_available,info_second); \
+        else if(page==5)draw_about(&app_window_view,&kernel_themes[theme_index]); \
+        else if(page==6)draw_settings(&app_window_view,&kernel_themes[theme_index],selected_setting,save_status,region_index,performance_profile); \
+        else if(page==7)draw_task_manager(&app_window_view,&kernel_themes[theme_index],cpu_load,task_second,memory_total_pages(),memory_available_pages()); \
+        else if(page==9)draw_documents(&app_window_view,&kernel_themes[theme_index],note_draft,note_editing,documents_status); \
+        else if(page==10)draw_clock_settings(&app_window_view,&kernel_themes[theme_index],&clock_time,clock_valid,clock_field,region_index,clock_status); \
+        else if(page==12)draw_network_page(&app_window_view,&kernel_themes[theme_index]); \
+        draw_taskbar(boot_info,&kernel_themes[theme_index],page); \
+        cursor_drawn=0;draw_mouse_cursor(boot_info,&kernel_themes[theme_index]); \
+    } while(0)
     if (page == 3)
         draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
                    login_length, login_status, 0);
@@ -1074,41 +1097,18 @@ void kernel_main(const vally_boot_info *boot_info) {
             continue;
         }
 
-        if (page == 1) {
-            draw_appearance(boot_info, &kernel_themes[theme_index], theme_index, free_pages, save_status);
-        } else if (page == 7) {
-            task_second = timer_milliseconds() / 1000;
-            draw_task_manager(boot_info, &kernel_themes[theme_index], cpu_load, task_second, memory_total_pages(), memory_available_pages());
-        } else if (page == 2) {
-            info_second = timer_milliseconds() / 1000;
-            draw_information(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
-                             boot_info->tpm2_interface_available, info_second);
-        } else if (page == 3) {
-            draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
-                       login_length, login_status, first_screen_ticks);
-        } else if (page == 4) {
-            draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
-                       setup_confirmation, setup_field, setup_status, first_screen_ticks);
-        } else if (page == 5) {
-            draw_about(boot_info, &kernel_themes[theme_index]);
-        } else if (page == 6) {
-            draw_settings(boot_info, &kernel_themes[theme_index], selected_setting, save_status, region_index, performance_profile);
-        } else if (page == 8) {
-            draw_start_menu(boot_info, &kernel_themes[theme_index], start_selected);
-        } else if (page == 9) {
-            draw_documents(boot_info, &kernel_themes[theme_index], note_draft, note_editing, documents_status);
-        } else if (page == 10) {
-            draw_clock_settings(boot_info,&kernel_themes[theme_index],&clock_time,clock_valid,clock_field,region_index,clock_status);
-        } else if (page == 11) {
+        if(is_window_app(page)){
+            RENDER_ACTIVE_WINDOW();
+        }else if(page==3){
+            draw_login(boot_info,&kernel_themes[theme_index],saved_user.username,login_length,login_status,first_screen_ticks);
+        }else if(page==4){
+            draw_setup(boot_info,&kernel_themes[theme_index],setup_username,setup_password,setup_confirmation,setup_field,setup_status,first_screen_ticks);
+        }else if(page==8){
+            draw_start_menu(boot_info,&kernel_themes[theme_index],start_selected);
+        }else if(page==11){
             draw_power_options(boot_info,&kernel_themes[theme_index],power_selected);
-        } else if (page == 12) {
-            draw_network_page(boot_info,&kernel_themes[theme_index]);
-        } else {
-            draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
-        }
-        if(page!=0&&page!=3&&page!=4&&page!=8&&page!=11){
-            draw_taskbar(boot_info,&kernel_themes[theme_index],page);
-            cursor_drawn=0;draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
+        }else{
+            draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu);
         }
     }
 }
