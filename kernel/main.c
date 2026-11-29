@@ -129,11 +129,26 @@ static void draw_logo(const vally_boot_info *boot, const vally_graphics_theme *t
     }
 }
 
+static void draw_settings(const vally_boot_info *boot, const vally_graphics_theme *theme) {
+    const vally_framebuffer_info *fb = &boot->framebuffer;
+    vally_u32 width = 240;
+    vally_u32 x = (fb->width - width) / 2;
+    vally_u32 y = fb->height / 2 - 20;
+    framebuffer_clear(boot, theme->background);
+    framebuffer_fill_rect(boot, 0, 0, fb->width, 26, theme->accent);
+    draw_centered_text(boot, 9, "SETTINGS", theme->background);
+    framebuffer_fill_rect(boot, x, y, width, 44, theme->accent);
+    draw_centered_text(boot, y + 9, "APPEARANCE", theme->background);
+    draw_centered_text(boot, y + 24, "COLOR THEMES", theme->background);
+    framebuffer_fill_rect(boot, 0, fb->height - 20, fb->width, 20, theme->accent);
+    draw_centered_text(boot, fb->height - 13, "ENTER OPEN ESC BACK", theme->background);
+}
+
 static void draw_desktop(const vally_boot_info *boot, const vally_graphics_theme *theme,
                            vally_u32 selected_menu) {
     const vally_framebuffer_info *fb = &boot->framebuffer;
-    static const char *labels[] = { "APPEARANCE", "SYSTEM INFO", "ABOUT VALLYOS" };
-    static const char icons[] = { 'A', 'I', 'V' };
+    static const char *labels[] = { "SETTINGS", "SYSTEM INFO", "ABOUT VALLYOS" };
+    static const char icons[] = { 'S', 'I', 'V' };
     vally_u32 card_width = (fb->width - 80) / 3;
     vally_u32 card_y = fb->height / 2 - 24;
 
@@ -371,6 +386,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u32 setup_field = 0;
     vally_u32 setup_status = 0;
     vally_u32 selected_menu = 0;
+    vally_u32 settings_return_page = 0;
     vally_u32 save_status = 0;
     vally_u64 free_pages = memory_available_pages();
     vally_u64 info_second = ~0ULL;
@@ -400,8 +416,9 @@ void kernel_main(const vally_boot_info *boot_info) {
         }
         if (page == 3) {
             if (key == VALLY_KEY_OPTIONS) {
-                page = 0;
-                draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
+                settings_return_page = 3;
+                page = 6;
+                draw_settings(boot_info, &kernel_themes[theme_index]);
                 continue;
             }
             if (character && login_length < sizeof(login_password) - 1) {
@@ -420,8 +437,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 if (login_ok) {
                     page = 0;
                     login_status = 0;
-                    draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
-                              save_status, 0, selected_menu);
+                    draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
                     continue;
                 }
                 login_status = had_password ? 1 : 2;
@@ -440,9 +456,9 @@ void kernel_main(const vally_boot_info *boot_info) {
         }
         if (page == 4) {
             if (key == VALLY_KEY_OPTIONS) {
-                page = 0;
-                draw_logo(boot_info, &kernel_themes[theme_index], theme_index, free_pages,
-                          save_status, 0, selected_menu);
+                settings_return_page = 4;
+                page = 6;
+                draw_settings(boot_info, &kernel_themes[theme_index]);
                 continue;
             }
             char *field_value = setup_field == 0 ? setup_username :
@@ -523,13 +539,27 @@ void kernel_main(const vally_boot_info *boot_info) {
                 __asm__ volatile ("hlt");
             continue;
         }
-        if (page == 0) {
+        if (page == 6) {
+            if (key == VALLY_KEY_ESCAPE)
+                page = settings_return_page;
+            else if (key == VALLY_KEY_ENTER)
+                page = 1;
+            else {
+                __asm__ volatile ("hlt");
+                continue;
+            }
+        } else if (page == 0) {
             if (key == VALLY_KEY_ESCAPE) {
                 page = user_exists ? 3 : 4;
+            } else if (key == VALLY_KEY_OPTIONS) {
+                settings_return_page = 0;
+                page = 6;
+                save_status = 0;
             } else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN)
                 selected_menu = (selected_menu + (key == VALLY_KEY_UP ? 2 : 1)) % 3;
             else if (key == VALLY_KEY_ENTER) {
-                page = selected_menu == 0 ? 1 : selected_menu == 1 ? 2 : 5;
+                page = selected_menu == 0 ? 6 : selected_menu == 1 ? 2 : 5;
+                if (page == 6) settings_return_page = 0;
                 save_status = 0;
             } else {
                 __asm__ volatile ("hlt");
@@ -548,7 +578,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             } else if (key == VALLY_KEY_ESCAPE) {
                 theme_index = saved_theme_index;
                 save_status = 0;
-                page = 0;
+                page = 6;
             } else {
                 __asm__ volatile ("hlt");
                 continue;
@@ -575,6 +605,8 @@ void kernel_main(const vally_boot_info *boot_info) {
                        setup_confirmation, setup_field, setup_status, first_screen_ticks);
         } else if (page == 5) {
             draw_about(boot_info, &kernel_themes[theme_index]);
+        } else if (page == 6) {
+            draw_settings(boot_info, &kernel_themes[theme_index]);
         } else {
             draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
         }
