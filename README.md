@@ -7,20 +7,20 @@ VallyOS boots through UEFI and starts its own kernel. The project is exploring t
 ## What you can try
 
 - On first boot, create one local user. The next boot shows its sign-in screen.
-- After signing in, open the desktop cards for **Settings**, **System Information**, and **About VallyOS**. Appearance is inside Settings.
-- Preview and save one of four color themes.
-- See kernel uptime, available memory pages, and whether the firmware exposes its TPM 2 interface.
+- After signing in, open desktop cards for **Settings**, **Task Manager**, **System Information**, and **About VallyOS**. Appearance and language selection are inside Settings.
+- Preview and save one of four color themes, and choose English or Italian in Settings.
+- See estimated CPU load, usable/free/used RAM, uptime, and whether the firmware exposes its TPM 2 interface.
 - Read the startup time from kernel timer initialization to the first setup or sign-in screen.
 
 ## Controls
 
 - **First boot:** Tab moves between fields; Enter advances or saves.
 - **Sign-in/setup:** F2 opens Settings.
-- **Desktop:** Up/Down selects a card; Enter opens it; Escape signs out.
-- **Settings:** Enter opens Appearance; Escape returns.
+- **Desktop:** Move and click the PS/2 mouse, or use Up/Down and Enter; Escape signs out.
+- **Settings:** Up/Down selects Appearance or Language; Enter opens Appearance or switches the saved language; Escape returns.
 - **Appearance:** Left/Right previews themes; Enter saves; Escape returns to Settings.
 
-The current interface uses a PS/2 keyboard. Mouse and native USB keyboard support are not implemented.
+The current interface supports a PS/2 keyboard and a polled PS/2 mouse. Mouse input depends on the machine or emulator exposing a standard PS/2 controller. Native USB input is not implemented. The Task Manager CPU percentage is an estimate from idle timer ticks.
 
 ## Build
 
