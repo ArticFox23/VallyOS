@@ -43,4 +43,4 @@ VallyOS is an educational prototype. It does not yet have a filesystem, desktop 
 
 ## Italiano
 
-VallyOS è un sistema operativo x86-64 sperimentale, costruito da zero nel Principato di Eisverna. Si avvia tramite UEFI, esegue un proprio kernel e sta costruendo le prime schermate utilizzabili: registrazione, accesso, desktop, impostazioni e informazioni di sistema. È un prototipo didattico, non un sistema pronto per l'uso quotidiano.
+VallyOS è un sistema operativo x86-64 sperimentale, costruito da zero nel Principato di Eisverna. Si avvia tramite UEFI, esegue un proprio kernel e sta costruendo le prime schermate utilizzabili: registrazione, accesso, desktop, impostazioni e informazioni di sistema. Dopo l'accesso, il desktop include il Task Manager con carico CPU stimato, memoria disponibile e tempo di attivita. Il mouse PS/2 permette di aprire le schede; da Impostazioni si possono scegliere Aspetto e lingua inglese o italiana. È un prototipo didattico, non un sistema pronto per l'uso quotidiano.
