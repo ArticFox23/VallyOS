@@ -280,6 +280,10 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
     }
     framebuffer_fill_rect(boot,fb->width-68,y+3,60,16,theme->accent);
     framebuffer_draw_text(boot,fb->width-54,y+8,1,"START",theme->background);
+    if(page){
+        framebuffer_fill_rect(boot,fb->width-23,4,19,18,theme->error);
+        framebuffer_draw_text(boot,fb->width-18,10,1,"X",theme->background);
+    }
 }
 
 static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected_menu){
@@ -723,6 +727,19 @@ void kernel_main(const vally_boot_info *boot_info) {
                                  boot_info->tpm2_interface_available, seconds);
             }
         }
+        if (mouse_updated && (mouse_state.buttons & 1) && !(previous_mouse_buttons & 1) &&
+            page != 0 && page != 3 && page != 4 && page != 8 && page != 11) {
+            if (mouse_state.y < 22 && mouse_state.x >= boot_info->framebuffer.width-24) {
+                page=0;draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu);
+                continue;
+            }
+            if (mouse_state.y >= boot_info->framebuffer.height-22 &&
+                mouse_state.x >= boot_info->framebuffer.width-68) {
+                page=8;start_selected=0;
+                draw_start_menu(boot_info,&kernel_themes[theme_index],start_selected);
+                continue;
+            }
+        }
         if (page == 3) {
             if (key == VALLY_KEY_OPTIONS) {
                 power_return_page = 3; power_selected = 0; page = 11;
@@ -1018,6 +1035,10 @@ void kernel_main(const vally_boot_info *boot_info) {
             draw_network_page(boot_info,&kernel_themes[theme_index]);
         } else {
             draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
+        }
+        if(page!=0&&page!=3&&page!=4&&page!=8&&page!=11){
+            draw_taskbar(boot_info,&kernel_themes[theme_index],page);
+            cursor_drawn=0;draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
         }
     }
 }
