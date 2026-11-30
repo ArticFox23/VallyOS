@@ -407,6 +407,7 @@ static int parse_ipv4_token(const char **cursor,vally_u32 *address){
     while(*p==' ')++p;*cursor=p;return 1;
 }
 
+static vally_u32 prompt_strlen(const char *text){vally_u32 n=0;while(text[n])++n;return n;}
 static void execute_prompt_command(const char *command,const char *username,char *directory,char *output,vally_u32 cap){
     output[0]=0;
     const char *arg;
@@ -486,13 +487,13 @@ static void execute_prompt_command(const char *command,const char *username,char
         else{
             interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
             int connected=network_tcp_connect(destination,(vally_u16)port,5000);
-            int sent=connected?network_tcp_send(cursor,(vally_u32)strlen(cursor)):0;
-            int got=connected&&sent==(int)strlen(cursor)?network_tcp_receive(response,sizeof(response)-1,&received,3000):-1;
+            int sent=connected?network_tcp_send(cursor,(vally_u32)prompt_strlen(cursor)):0;
+            int got=connected&&sent==(int)prompt_strlen(cursor)?network_tcp_receive(response,sizeof(response)-1,&received,3000):-1;
             network_tcp_close();
             interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
             vally_u32 out=0;
             if(!connected)copy_text(output,"TCP CONNECT FAILED",cap);
-            else if(sent!=(int)strlen(cursor))copy_text(output,"TCP SEND FAILED",cap);
+            else if(sent!=(int)prompt_strlen(cursor))copy_text(output,"TCP SEND FAILED",cap);
             else{
                 out=append_prompt_text(output,out,cap,"TCP SENT ");out=append_value(output,out,(vally_u32)sent);
                 out=append_prompt_text(output,out,cap,got>0?" RX ":" RX NONE ");
@@ -508,7 +509,7 @@ static void execute_prompt_command(const char *command,const char *username,char
             copy_text(output,"USAGE: UDPSEND IP PORT MESSAGE",cap);
         else{
             interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
-            int sent=network_udp_send(destination,49152,(vally_u16)port,cursor,(vally_u32)strlen(cursor));
+            int sent=network_udp_send(destination,49152,(vally_u16)port,cursor,(vally_u32)prompt_strlen(cursor));
             interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
             copy_text(output,sent?"UDP DATAGRAM SENT":"UDP SEND FAILED",cap);
         }
