@@ -126,7 +126,11 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
         network_tcp_close();tls_clear_state();tls_busy=0;return 0;
     }
     unsigned char *out=(unsigned char *)response;vally_u32 total=0;int read_result=0;
-    while(total<capacity){read_result=br_sslio_read(&tls_io,out+total,capacity-total);if(read_result<0)break;total+=(vally_u32)read_result;}
+    while(total<capacity){
+        read_result=br_sslio_read(&tls_io,out+total,capacity-total);
+        if(read_result<=0)break; /* BearSSL returns zero at clean TLS EOF. */
+        total+=(vally_u32)read_result;
+    }
     int error=br_ssl_engine_last_error(&tls_client.eng),state=br_ssl_engine_current_state(&tls_client.eng);
     network_tcp_close();tls_clear_state();tls_busy=0;
     if(!total||(error!=0&&error!=BR_ERR_IO))return 0;
