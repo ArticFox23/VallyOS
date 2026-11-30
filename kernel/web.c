@@ -113,7 +113,7 @@ static int read_response(const char *host,const char *path,vally_u32 *status,
 }
 static int resolve_link(const char *base,const char *href,char *out,vally_u32 cap){
     if(starts_ci(href,"https://")){if(text_length(href)>=cap)return 0;copy_string(out,href,cap);return 1;}
-    if(starts_ci(href,"http://")||!href[0]||href[0]=='#'||href[0]=='\')return 0;
+    if(starts_ci(href,"http://")||!href[0]||href[0]=='#'||href[0]=='\\')return 0;
     char host[WEB_HOST_CAP],path[WEB_PATH_CAP];if(!url_parse(base,host,sizeof(host),path,sizeof(path)))return 0;
     vally_u32 n=0;static const char prefix[]="https://";
     for(vally_u32 i=0;i<sizeof(prefix)-1;++i)if(!append_char(out,&n,cap,prefix[i]))return 0;
