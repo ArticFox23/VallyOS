@@ -67,21 +67,50 @@ int efi_save_language(vally_u32 language) {
 typedef efi_status (__attribute__((ms_abi)) *efi_get_time_fn)(vally_system_time *, void *);
 typedef efi_status (__attribute__((ms_abi)) *efi_set_time_fn)(vally_system_time *);
 
+static vally_u32 read_pci_config(vally_u8 device,vally_u8 function,vally_u8 offset) {
+    u32 address=0x80000000U|((u32)device<<11)|((u32)function<<8)|(offset&0xfc);
+    __asm__ volatile ("outl %0, %1" : : "a"(address), "Nd"((u16)0x0cf8));
+    u32 value;
+    __asm__ volatile ("inl %1, %0" : "=a"(value) : "Nd"((u16)0x0cfc));
+    return value;
+}
+
+static vally_u16 piix4_pm_base(void) {
+    if(read_pci_config(7,3,0)!=0x71138086U)return 0;
+    u32 bar=read_pci_config(7,3,0x40);
+    if(!(bar&1U))return 0;
+    vally_u16 base=(vally_u16)(bar&0xffc0U);
+    return base>=0x100?base:0;
+}
+
 void efi_reset_system(vally_u32 reset_type) {
     if (reset_type > 2) return;
     if (runtime_services && runtime_services->reset_system)
         runtime_services->reset_system(reset_type, 0, 0, 0);
 
     if (reset_type == 2) {
-        __asm__ volatile ("outw %0, %1" : : "a"((u16)0x2000), "Nd"((u16)0x0604));
-        __asm__ volatile ("outw %0, %1" : : "a"((u16)0x2000), "Nd"((u16)0x4004));
-        __asm__ volatile ("outw %0, %1" : : "a"((u16)0x2000), "Nd"((u16)0xb004));
+        vally_u16 pm_base=piix4_pm_base();
+        if(pm_base){
+            u16 shutdown=(u16)((5U<<10)|(1U<<13));
+            __asm__ volatile ("outw %0, %1" : : "a"(shutdown), "Nd"((u16)(pm_base+4)));
+        }
+        u16 qemu_shutdown=0x2000;
+        __asm__ volatile ("outw %0, %1" : : "a"(qemu_shutdown), "Nd"((u16)0x0604));
+        __asm__ volatile ("outw %0, %1" : : "a"(qemu_shutdown), "Nd"((u16)0xb004));
     } else {
         u8 reset = 0xfe;
         __asm__ volatile ("outb %0, %1" : : "a"(reset), "Nd"((u16)0x0064));
     }
 }
 
+int efi_suspend_system(void) {
+    vally_u16 pm_base=piix4_pm_base();
+    if(!pm_base)return 0;
+    u16 sleep=(u16)((1U<<10)|(1U<<13));
+    __asm__ volatile ("outw %0, %1" : : "a"(sleep), "Nd"((u16)(pm_base+4)));
+    for(volatile u32 i=0;i<100000;++i)__asm__ volatile ("pause");
+    return 1;
+}
 int efi_get_time(vally_system_time *time) {
     if (!time || !runtime_services || !runtime_services->get_time) return 0;
     efi_get_time_fn get_time = (efi_get_time_fn)runtime_services->get_time;
