@@ -391,6 +391,45 @@ static int parse_ipv4_text(const char *text,vally_u32 *address){
     }
     *address=value;return 1;
 }
+static int parse_ping_target(const char *arg,vally_u32 *address,vally_u32 *count){
+    static char token[128];
+    if(!arg||!address||!count)return 0;
+    vally_u32 n=0;
+    while(*arg&&*arg!=' '){if(n+1>=sizeof(token))return 0;token[n++]=*arg++;}
+    token[n]=0;
+    while(*arg==' ')++arg;
+    *count=4;
+    if(*arg){
+        if(arg[0]=='-'&&(arg[1]=='n'||arg[1]=='N')&&arg[2]==' ')arg+=3;
+        vally_u32 value=0,digits=0;
+        while(*arg>='0'&&*arg<='9'){if(++digits>2)return 0;value=value*10U+(vally_u32)(*arg++-'0');}
+        while(*arg==' ')++arg;
+        if(!digits||*arg||value<1||value>10)return 0;
+        *count=value;
+    }
+    const char *host=token;
+    static const char https[]="https://",http[]="http://";
+    const char *schemes[2]={https,http};
+    for(vally_u32 s=0;s<2;++s){
+        vally_u32 i=0;
+        while(schemes[s][i]){
+            char a=host[i],b=schemes[s][i];
+            if(a>='A'&&a<='Z')a=(char)(a-'A'+'a');
+            if(a!=b)break;
+            ++i;
+        }
+        if(!schemes[s][i]){host+=i;break;}
+    }
+    char hostname[128];n=0;
+    while(host[n]&&host[n]!='/'&&host[n]!='?'&&host[n]!='#'&&host[n]!=':'){
+        if(n+1>=sizeof(hostname)||(unsigned char)host[n]<33||(unsigned char)host[n]>126)return 0;
+        hostname[n]=host[n];++n;
+    }
+    hostname[n]=0;
+    if(!n)return 0;
+    if(parse_ipv4_text(hostname,address))return 1;
+    return network_dns_resolve(hostname,address);
+}
 static vally_u32 append_prompt_text(char *out,vally_u32 pos,vally_u32 cap,const char *text){
     while(*text&&pos+1<cap)out[pos++]=*text++;
     out[pos]=0;return pos;
@@ -478,17 +517,22 @@ static void execute_prompt_command(const char *command,const char *username,char
         if(!github_logs_configured())copy_text(output,"SET A TOKEN FIRST WITH LOGTOKEN",cap);
         else{github_log_due_ms=timer_milliseconds();copy_text(output,"LOG UPLOAD QUEUED",cap);}
     }else if((arg=prompt_argument(command,"PING"))!=0){
-        vally_u32 target=0,rtt=0;
-        if(!parse_ipv4_text(arg,&target))copy_text(output,"PING: USE PING A.B.C.D",cap);
-        else{
-            interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
-            int replied=network_ping(target,&rtt);
+        vally_u32 target=0,count=4,replies=0,total_ms=0;
+        interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
+        if(!parse_ping_target(arg,&target,&count)){
             interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
-            if(replied){
-                char ip[16];format_ipv4(target,ip);vally_u32 pos=append_prompt_text(output,0,cap,"REPLY FROM ");
-                pos=append_prompt_text(output,pos,cap,ip);pos=append_prompt_text(output,pos,cap," TIME_MS ");
-                if(pos+1<cap){pos=append_value(output,pos,rtt);output[pos]=0;}
-            }else copy_text(output,"PING: REQUEST TIMED OUT OR NO ROUTE",cap);
+            copy_text(output,"USAGE: PING IP OR HOSTNAME [-n 1..10]",cap);
+        }else{
+            for(vally_u32 i=0;i<count;++i){
+                vally_u32 rtt=0;
+                if(network_ping(target,&rtt)){++replies;total_ms+=rtt;}
+            }
+            interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
+            char ip[16];format_ipv4(target,ip);vally_u32 pos=append_prompt_text(output,0,cap,"PING ");
+            pos=append_prompt_text(output,pos,cap,ip);pos=append_prompt_text(output,pos,cap,": ");
+            pos=append_value(output,pos,replies);if(pos+1<cap)output[pos++]='/';
+            pos=append_value(output,pos,count);pos=append_prompt_text(output,pos,cap," REPLIES");
+            if(replies){pos=append_prompt_text(output,pos,cap," AVG ");pos=append_value(output,pos,total_ms/replies);append_prompt_text(output,pos,cap," MS");}
         }
     }else if((arg=prompt_argument(command,"TCPSEND"))!=0){
         const char *cursor=arg;vally_u32 destination=0,port=0,received=0;static char response[192];
