@@ -8,6 +8,7 @@
 #include "ide_disk.h"
 #include "pcnet.h"
 #include "network.h"
+#include "web.h"
 
 #define GOP_PIXEL_RGB 0
 #define GOP_PIXEL_BGR 1
@@ -32,7 +33,7 @@ static char opened_content[64];
 static char notepad_content[4096],notepad_name[VALLY_FS_NAME_CAPACITY],notepad_directory[VALLY_FS_NAME_CAPACITY];
 static vally_u32 notepad_length,notepad_status,last_file_click_index=~0U;
 static vally_u64 last_file_click_ms;
-static vally_u32 saved_window_valid[23],saved_window_x[23],saved_window_y[23],saved_window_width[23],saved_window_height[23];
+static vally_u32 saved_window_valid[24],saved_window_x[24],saved_window_y[24],saved_window_width[24],saved_window_height[24];
 static vally_u32 log_view_file,log_view_offset=~0U;
 static vally_u32 opened_length;
 static vally_mouse_state mouse_state;
@@ -561,6 +562,27 @@ static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics
     draw_centered_text(boot,boot->framebuffer.height-13,"ENTER RUN BACKSPACE EDIT ESC CLOSE",theme->foreground);
 }
 
+static void draw_browser(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *address,vally_u32 editing,vally_u32 scroll){
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    const char *url=address[0]?address:"https://";
+    framebuffer_clear(boot,theme->background);
+    framebuffer_fill_rect(boot,6,30,fb->width>12?fb->width-12:fb->width,18,theme->accent);
+    framebuffer_draw_text(boot,12,35,1,url,theme->foreground);
+    framebuffer_draw_text(boot,12,54,1,web_status(),theme->accent);
+    const char *text=web_page_text();
+    vally_u32 cols=fb->width>24?(fb->width-24)/6:1;if(cols>120)cols=120;
+    vally_u32 max_lines=fb->height>92?(fb->height-92)/10:1;
+    vally_u32 pos=0,line=0;
+    while(text[pos]&&line<scroll){while(text[pos]&&text[pos]!='\n')++pos;if(text[pos])++pos;++line;}
+    while(text[pos]&&line<scroll+max_lines){
+        char row[121];vally_u32 n=0;
+        while(text[pos]&&text[pos]!='\n'&&n<cols)row[n++]=text[pos++];
+        if(text[pos]=='\n')++pos;
+        row[n]=0;framebuffer_draw_text(boot,12,74+(line-scroll)*10,1,row,theme->foreground);++line;
+    }
+    draw_centered_text(boot,fb->height-13,editing?"TYPE HTTPS URL  ENTER OPEN  TAB PAGE  ESC CLOSE":"TAB URL  LEFT/RIGHT BACK/FORWARD  1-9 LINK  UP/DOWN SCROLL  ESC CLOSE",theme->foreground);
+}
+
 static void draw_prompt_input(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *input){
     vally_u32 width=boot->framebuffer.width>70?boot->framebuffer.width-70:1;
     framebuffer_fill_rect(boot,64,82,width,10,theme->background);
@@ -721,10 +743,10 @@ static void draw_logs(const vally_boot_info *boot,const vally_graphics_theme *th
     draw_centered_text(boot,fb->height-13,ui_text("LEFT RIGHT FILE UP DOWN SCROLL ESC BACK","SX DX FILE SU GIU SCORRI ESC INDIETRO"),theme->foreground);
 }
 static int is_window_app(vally_u32 page){
-    return page==1||page==2||page==5||page==6||page==7||page==9||page==10||page==12||page==13||page==14||page==15||page==16||page==17||page==20||page==21||page==22;
+    return page==1||page==2||page==5||page==6||page==7||page==9||page==10||page==12||page==13||page==14||page==15||page==16||page==17||page==20||page==21||page==22||page==23;
 }
 static void remember_window_geometry(vally_u32 page){
-    if(page>=23)return;
+    if(page>=24)return;
     saved_window_valid[page]=1;saved_window_x[page]=app_window_x;saved_window_y[page]=app_window_y;
     saved_window_width[page]=app_window_width;saved_window_height[page]=app_window_height;
 }
@@ -748,6 +770,7 @@ static void open_window_geometry(vally_u32 page,const vally_boot_info *boot){
             case 16:width=360;height=300;break;
             case 17:width=600;height=400;break;
             case 22:width=600;height=400;break;
+            case 23:width=640;height=440;break;
         }
         app_window_width=width<fb->width?width:fb->width;
         app_window_height=height<fb->height-22?height:fb->height-22;
@@ -795,7 +818,8 @@ static void prepare_window_view(const vally_boot_info *boot){
 static void draw_window_chrome(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
     static const char *titles[]={"","APPEARANCE","SYSTEM INFORMATION","","","ABOUT VALLYOS","SETTINGS","TASK MANAGER","","DOCUMENTS","DATE AND TIME","","NETWORK","COMMAND PROMPT","MEDIA PLAYER","CALENDAR","CALCULATOR","NOTEPAD","","","USER ACCOUNTS","CHANGE PASSWORD"};
     framebuffer_fill_rect(boot,app_window_x+2,app_window_y+2,app_window_width-4,22,theme->accent);
-    if(page<sizeof(titles)/sizeof(titles[0]))
+    if(page==23)framebuffer_draw_text(boot,app_window_x+10,app_window_y+10,1,"WEB BROWSER",theme->background);
+    else if(page<sizeof(titles)/sizeof(titles[0]))
         framebuffer_draw_text(boot,app_window_x+10,app_window_y+10,1,titles[page],theme->background);
     vally_u32 minx=app_window_x+app_window_width-63;
     vally_u32 mx=app_window_x+app_window_width-43,cx=app_window_x+app_window_width-23;
@@ -824,7 +848,7 @@ static const char *window_short_name(vally_u32 page){
         case 1:return "THEME";case 2:return "PC";case 5:return "ABOUT";
         case 6:return "SETTINGS";case 7:return "TASKS";case 9:return "NOTES";
         case 10:return "CLOCK";case 12:return "NETWORK";case 13:return "PROMPT";
-        case 14:return "MEDIA";case 15:return "CAL";case 16:return "CALC";case 20:return "USERS";case 21:return "PASSWORD";case 22:return "LOGS";default:return "APP";
+        case 14:return "MEDIA";case 15:return "CAL";case 16:return "CALC";case 20:return "USERS";case 21:return "PASSWORD";case 22:return "LOGS";case 23:return "BROWSER";default:return "APP";
     }
 }
 static void minimize_window(vally_u32 page,vally_u32 x,vally_u32 y,vally_u32 width,vally_u32 height){
@@ -926,11 +950,11 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
 
 static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected,const char *username){
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    static const char *en[]={"NOTEPAD","TASK MANAGER","SETTINGS","THIS PC","NETWORK","COMMAND PROMPT","MEDIA PLAYER","CALENDAR","CALCULATOR"};
-    static const char *it[]={"BLOCCO NOTE","GESTIONE ATTIVITA","IMPOSTAZIONI","QUESTO PC","RETE","PROMPT","LETTORE MULTIMEDIALE","CALENDARIO","CALCOLATRICE"};
+    static const char *en[]={"NOTEPAD","TASK MANAGER","SETTINGS","THIS PC","NETWORK","COMMAND PROMPT","MEDIA PLAYER","CALENDAR","CALCULATOR","WEB BROWSER"};
+    static const char *it[]={"BLOCCO NOTE","GESTIONE ATTIVITA","IMPOSTAZIONI","QUESTO PC","RETE","PROMPT","LETTORE MULTIMEDIALE","CALENDARIO","CALCOLATRICE","NAVIGAZIONE WEB"};
     vally_u32 wide=fb->height>=226;
     vally_u32 panel_w=wide?248:186,panel_h=wide?196:106;
-    vally_u32 item_count=wide?10:6;
+    vally_u32 item_count=wide?11:start_menu_page?4:6;
     vally_u32 menu_x=fb->width-panel_w-8,menu_y=fb->height-22-panel_h;
     vally_u32 cursor_was_enabled=mouse_enabled;
     mouse_enabled=0;draw_desktop(boot,theme,0);mouse_enabled=cursor_was_enabled;
@@ -942,10 +966,11 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
     for(vally_u32 i=0;i<item_count;++i){
         vally_u32 row_y=row_top+i*14,app_index=i;
         if(!wide){
-            app_index=start_menu_page?(i<3?i+6:i==3?9:11):(i<5?i:i==5?10:11);
+            app_index=start_menu_page?(i<4?i+6:11):(i<5?i:i==5?10:11);
         }
-        const char *label=app_index<9?(ui_language?it[app_index]:en[app_index]):
-                          app_index==9?(wide?ui_text("POWER / LOCK","BLOCCA / ARRESTO"):ui_text("BACK","INDIETRO")):app_index==10?ui_text("MORE APPS","ALTRE APP"):"";
+        const char *label=app_index<10?(ui_language?it[app_index]:en[app_index]):
+                          app_index==10?(wide?ui_text("POWER / LOCK","BLOCCA / ARRESTO"):ui_text("MORE APPS","ALTRE APP")):
+                          app_index==11?ui_text("BACK","INDIETRO"):"";
         if(i==selected)framebuffer_fill_rect(boot,menu_x+6,row_y,panel_w-12,13,theme->accent);
         framebuffer_draw_text(boot,menu_x+12,row_y+3,1,label,
                               i==selected?theme->background:theme->foreground);
@@ -1483,6 +1508,8 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u32 window_drag_mode=0,window_drag_offset_x=0,window_drag_offset_y=0;
     vally_u32 page_before_start=0;
     char prompt_line[64]={0},prompt_output[64]={0};
+    static char browser_address[256]={0};
+    vally_u32 browser_editing=1,browser_scroll=0;
     vally_u32 prompt_length=0;
     vally_system_time calendar_time={0};
     vally_calendar_event calendar_events[VALLY_CALENDAR_EVENT_CAPACITY]={0};
@@ -1514,6 +1541,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         else if(page==20)draw_user_manager(&app_window_view,&kernel_themes[theme_index],users,user_count,selected_user,user_status); \
         else if(page==21)draw_password_change(&app_window_view,&kernel_themes[theme_index],new_password,confirm_password,password_field,user_status); \
         else if(page==22)draw_logs(&app_window_view,&kernel_themes[theme_index],log_view_file,&log_view_offset); \
+        else if(page==23)draw_browser(&app_window_view,&kernel_themes[theme_index],browser_address,browser_editing,browser_scroll); \
         page=saved_page;app_window_x=saved_x;app_window_y=saved_y;app_window_width=saved_w;app_window_height=saved_h; \
     } while(0)
 #define RENDER_ACTIVE_WINDOW() do { \
@@ -2003,6 +2031,24 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if(key==VALLY_KEY_UP&&log_view_offset!=~0U&&log_view_offset)--log_view_offset;
             else if(key==VALLY_KEY_DOWN&&log_view_offset!=~0U)++log_view_offset;
             else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
+        }else if(page==23){
+            if(key==VALLY_KEY_ESCAPE){page=0;browser_editing=0;}
+            else if(key==VALLY_KEY_TAB)browser_editing=1;
+            else if(browser_editing&&key==VALLY_KEY_BACKSPACE){vally_u32 n=0;while(browser_address[n])++n;if(n)browser_address[n-1]=0;}
+            else if(browser_editing&&key==VALLY_KEY_ENTER){
+                interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
+                int loaded=web_navigate(browser_address);
+                interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
+                if(loaded)copy_text(browser_address,web_current_url(),sizeof(browser_address));
+                browser_editing=0;browser_scroll=0;
+            }else if(!browser_editing&&key==VALLY_KEY_LEFT){interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);web_back();interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_scroll=0;}
+            else if(!browser_editing&&key==VALLY_KEY_RIGHT){interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);web_forward();interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_scroll=0;}
+            else if(!browser_editing&&(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN)){if(key==VALLY_KEY_UP&&browser_scroll)--browser_scroll;else if(key==VALLY_KEY_DOWN)++browser_scroll;}
+            else if(!browser_editing&&character>='1'&&character<='9'){
+                const char *target=web_link_url((vally_u32)(character-'1'));
+                if(target){copy_text(browser_address,target,sizeof(browser_address));interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);int loaded=web_navigate(browser_address);interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);if(loaded)copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_scroll=0;}
+            }else if(browser_editing&&character){vally_u32 n=0;while(browser_address[n])++n;if(n<sizeof(browser_address)-1){browser_address[n]=character;browser_address[n+1]=0;}}
+            else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         }else if(page==21){
             char *value=password_field?confirm_password:new_password;vally_u32 length=0;while(value[length])++length;
             if(key==VALLY_KEY_ESCAPE){page=20;user_status=0;new_password[0]=confirm_password[0]=0;}
@@ -2183,30 +2229,26 @@ void kernel_main(const vally_boot_info *boot_info) {
             if (key == VALLY_KEY_ESCAPE) { page=page_before_start;page_before_start=0;start_menu_page=0; }
             else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN)
                 start_selected = (start_selected + (key == VALLY_KEY_UP ?
-                    ((boot_info->framebuffer.height>=226?10:start_menu_page?4:6)-1) : 1)) %
-                    (boot_info->framebuffer.height>=226?9:start_menu_page?4:6);
+                    ((boot_info->framebuffer.height>=226?11:start_menu_page?4:6)-1) : 1)) %
+                    (boot_info->framebuffer.height>=226?11:start_menu_page?4:6);
             else if (key == VALLY_KEY_ENTER) {
                 if(boot_info->framebuffer.height<210&&!start_menu_page&&start_selected==5){
                     start_menu_page=1;start_selected=0;
                     draw_start_menu(boot_info,&kernel_themes[theme_index],start_selected,saved_user.username);
                     continue;
                 }
-                if(boot_info->framebuffer.height<210&&start_menu_page&&start_selected==3){
-                    start_menu_page=0;start_selected=0;
-                    draw_start_menu(boot_info,&kernel_themes[theme_index],start_selected,saved_user.username);
-                    continue;
-                }
                 vally_u32 app_index=boot_info->framebuffer.height>=226?start_selected:
                     start_menu_page?start_selected+6:start_selected;
-                if(boot_info->framebuffer.height>=226&&app_index==9){
+                if(boot_info->framebuffer.height>=226&&app_index==10){
                     power_return_page=0;power_selected=0;page=11;
                     draw_power_options(boot_info,&kernel_themes[theme_index],power_selected);continue;
                 }
                 page = app_index == 0 ? 17 : app_index == 1 ? 7 :
                        app_index == 2 ? 6 : app_index == 3 ? 2 :
                        app_index == 4 ? 12 : app_index == 5 ? 13 :
-                       app_index == 6 ? 14 : app_index == 7 ? 15 : 16;
+                       app_index == 6 ? 14 : app_index == 7 ? 15 : app_index == 8 ? 16 : app_index == 9 ? 23 : 16;
                  open_window_geometry(page,boot_info);
+                if(page==23){browser_editing=1;browser_scroll=0;if(!browser_address[0])copy_text(browser_address,"https://example.com/",sizeof(browser_address));}
                 if (page == 7) { task_second = ~0ULL; cpu_sample_ticks = timer_ticks(); cpu_sample_idle_ticks = timer_idle_ticks(); }
                 if(page==15){calendar_valid=efi_get_time(&calendar_time);if(calendar_valid){calendar_year=calendar_time.year;calendar_month=calendar_time.month;calendar_day=calendar_time.day;}}
                 if(is_window_app(page)){
