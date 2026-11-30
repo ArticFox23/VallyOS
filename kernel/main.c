@@ -2039,7 +2039,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 note_editing=2;note_length=0;note_draft[0]=0;documents_status=0;opened_length=0;
             } else if (!note_editing && (character=='r'||character=='R')) {
                 static vally_fs_entry listed[16];vally_u32 count=fs_list(fs_current_directory,listed,16);
-                if(count&&fs_selected<count){copy_text(note_draft,listed[fs_selected].name,sizeof(note_draft));note_length=0;while(note_draft[note_length])++note_length;note_editing=3;documents_status=0;}
+                if(count&&fs_selected<count){copy_text(fs_context_name,listed[fs_selected].name,sizeof(fs_context_name));copy_text(note_draft,listed[fs_selected].name,sizeof(note_draft));note_length=0;while(note_draft[note_length])++note_length;note_editing=3;documents_status=0;}
             } else if (note_editing && character && note_length<(note_editing==1?sizeof(note_draft)-1:VALLY_FS_NAME_CAPACITY-1)) {
                 note_draft[note_length++]=character;note_draft[note_length]=0;
             } else if (note_editing && key==VALLY_KEY_BACKSPACE && note_length) {
@@ -2050,8 +2050,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     if(documents_status==1&&!fs_is_disk_backed()&&command_equal(fs_current_directory,"DOCUMENTS")&&!efi_save_note(note_draft,note_length))documents_status=2;
                 }else if(note_editing==2)documents_status=fs_create_directory(fs_current_directory,note_draft)?1:2;
                 else{
-                    static vally_fs_entry listed[16];vally_u32 count=fs_list(fs_current_directory,listed,16);
-                    documents_status=fs_selected<count&&fs_rename(fs_current_directory,listed[fs_selected].name,note_draft)?1:2;
+                    documents_status=fs_rename(fs_current_directory,fs_context_name,note_draft)?1:2;
                 }
                 if(documents_status==1)fs_selected=0;
                 note_editing=0;
