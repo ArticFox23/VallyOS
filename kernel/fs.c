@@ -148,7 +148,10 @@ int fs_init(void) {
         static const char welcome[]="VALLYOS DISK FILE SYSTEM";
         if(fs_write("DOCUMENTS","WELCOME.TXT",welcome,sizeof(welcome)-1)!=sizeof(welcome)-1)return 0;
     }
-    if(find_node("","SYSTEM.LOG")<0&&fs_write("","SYSTEM.LOG","",0)!=0)return 0;
+    if(find_node("","SYSTEM.LOG")<0){
+        static const char log_header[]="VALLYOS SYSTEM LOG\n";
+        if(fs_write("","SYSTEM.LOG",log_header,sizeof(log_header)-1)!=sizeof(log_header)-1)return 0;
+    }
     return 1;
 }
 int fs_is_disk_backed(void){return disk_backed!=0;}
