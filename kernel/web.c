@@ -138,11 +138,16 @@ static int decode_chunked(const unsigned char *src,vally_u32 n,vally_u32 *outlen
 static int read_response(const char *host,const char *path,vally_u32 *status,
                          unsigned char **payload,vally_u32 *payload_len,int *clean,vally_u32 *header_length){
     vally_u32 ip=0;
-    if(!parse_ipv4(host,&ip)&&!network_dns_resolve(host,&ip)){log_web_event("DNS_FAIL",host,0,0,0);return 0;}
+    if(!parse_ipv4(host,&ip)&&!network_dns_resolve(host,&ip)){copy_string(status_text,"DNS LOOKUP FAILED",sizeof(status_text));log_web_event("DNS_FAIL",host,0,0,0);return 0;}
     log_web_event("DNS_OK",host,ip,0,0);
     vally_u32 length=0;int result=tls_https_get(ip,host,path,response,sizeof(response),&length);
-    if(!result){log_web_event("TLS_TCP_FAIL",host,ip,(vally_u32)result,length);return 0;}
-    if(!find_header_end(response,length,payload_len)){log_web_event("HTTP_HEADER_FAIL",host,ip,(vally_u32)result,length);return 0;}
+    if(!result){
+        vally_u32 failure=tls_last_status();
+        static const char *messages[]={"HTTPS RESPONSE EMPTY","TCP CONNECT FAILED","UEFI CLOCK INVALID","TLS HANDSHAKE FAILED","HTTPS SEND FAILED","TLS CLOSED BEFORE HTTP RESPONSE","TLS RECEIVE FAILED","TLS RESPONSE INCOMPLETE"};
+        copy_string(status_text,failure<sizeof(messages)/sizeof(messages[0])?messages[failure]:"HTTPS FAILED",sizeof(status_text));
+        log_web_event("TLS_TCP_FAIL",host,ip,failure,length);return 0;
+    }
+    if(!find_header_end(response,length,payload_len)){copy_string(status_text,"HTTP RESPONSE HEADER INVALID",sizeof(status_text));log_web_event("HTTP_HEADER_FAIL",host,ip,(vally_u32)result,length);return 0;}
     vally_u32 header_end=*payload_len;if(header_length)*header_length=header_end;*status=0;vally_u32 content_length=0;int have_length=0,chunked=0;
     if(length<12||response[0]!='H'||response[1]!='T'||response[2]!='T'||response[3]!='P')return 0;
     vally_u32 p=9;while(p<length&&response[p]>='0'&&response[p]<='9'){*status=*status*10U+(response[p++]-'0');}
@@ -166,9 +171,9 @@ static int read_response(const char *host,const char *path,vally_u32 *status,
     if(chunked){if(!decode_chunked(response+header_end,raw_len,payload_len))return 0;*payload=body;}
     else{if(raw_len>sizeof(body))return 0;for(vally_u32 i=0;i<raw_len;++i)body[i]=response[header_end+i];*payload_len=raw_len;*payload=body;}
     *clean=result==1;
-    if(have_length&&*payload_len!=content_length){log_web_event("HTTP_LENGTH_MISMATCH",host,ip,content_length,*payload_len);return 0;}
-    if(!have_length&&!chunked&&!*clean){log_web_event("HTTP_INCOMPLETE",host,ip,*status,*payload_len);return 0;}
-    log_web_event("HTTP_RESPONSE",host,ip,*status,*payload_len);
+    if(have_length&&*payload_len!=content_length){copy_string(status_text,"HTTP BODY INCOMPLETE",sizeof(status_text));log_web_event("HTTP_LENGTH_MISMATCH",host,ip,content_length,*payload_len);return 0;}
+    if(!have_length&&!chunked&&!*clean){copy_string(status_text,"HTTP CONNECTION ENDED EARLY",sizeof(status_text));log_web_event("HTTP_INCOMPLETE",host,ip,*status,*payload_len);return 0;}
+    copy_string(status_text,"HTTP RESPONSE RECEIVED",sizeof(status_text));log_web_event("HTTP_RESPONSE",host,ip,*status,*payload_len);
     return 1;
 }
 static int resolve_link(const char *base,const char *href,char *out,vally_u32 cap){
@@ -272,7 +277,7 @@ static int fetch_url(const char *url,char *final_url){
             char redirected[WEB_URL_CAP];if(!location[0]||!resolve_link(working,location,redirected,sizeof(redirected)))return 0;
             copy_string(working,redirected,sizeof(working));continue;
         }
-        if(status<200||status>=300){log_web_event("HTTP_STATUS_FAIL",host,0,status,payload_len);return 0;}
+        if(status<200||status>=300){copy_string(status_text,"HTTP STATUS ERROR",sizeof(status_text));log_web_event("HTTP_STATUS_FAIL",host,0,status,payload_len);return 0;}
         html_to_text(payload,payload_len,working);
         log_web_event("PAGE_OK",host,0,status,payload_len);
         copy_string(final_url,working,WEB_URL_CAP);return 1;
@@ -280,8 +285,8 @@ static int fetch_url(const char *url,char *final_url){
     return 0;
 }
 int web_navigate(const char *url){
-    char final_url[WEB_URL_CAP];
-    if(!fetch_url(url,final_url)){copy_string(status_text,"HTTPS LOAD FAILED",sizeof(status_text));return 0;}
+    char final_url[WEB_URL_CAP];copy_string(status_text,"CONNECTING HTTPS",sizeof(status_text));
+    if(!fetch_url(url,final_url)){if(equal_ci(status_text,"CONNECTING HTTPS"))copy_string(status_text,"HTTPS LOAD FAILED",sizeof(status_text));return 0;}
     copy_string(current_url,final_url,sizeof(current_url));copy_string(status_text,"SECURE HTTPS",sizeof(status_text));
     if(history_count&&history_pos+1<history_count)history_count=history_pos+1;
     if(history_count==WEB_HISTORY_LIMIT){for(vally_u32 i=1;i<history_count;++i)copy_string(history[i-1],history[i],sizeof(history[i-1]));--history_count;}
@@ -292,7 +297,8 @@ static int history_go(int delta){
     if((delta<0&&history_pos==0)||(delta>0&&history_pos+1>=history_count))return 0;
     history_pos=(vally_u32)((int)history_pos+delta);
     char target[WEB_URL_CAP];copy_string(target,history[history_pos],sizeof(target));char final_url[WEB_URL_CAP];
-    if(!fetch_url(target,final_url)){copy_string(status_text,"HTTPS LOAD FAILED",sizeof(status_text));return 0;}
+    copy_string(status_text,"CONNECTING HTTPS",sizeof(status_text));
+    if(!fetch_url(target,final_url)){if(equal_ci(status_text,"CONNECTING HTTPS"))copy_string(status_text,"HTTPS LOAD FAILED",sizeof(status_text));return 0;}
     copy_string(current_url,final_url,sizeof(current_url));copy_string(status_text,"SECURE HTTPS",sizeof(status_text));return 1;
 }
 int web_back(void){return history_go(-1);}
