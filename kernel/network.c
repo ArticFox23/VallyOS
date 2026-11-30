@@ -280,7 +280,11 @@ static int dns_resolve_server(const char *hostname,vally_u32 *address,vally_u32 
     if(!dhcp_ready||!hostname||!hostname[0]||!address||!dns_server)return 0;
     vally_u8 dest_mac[6];vally_u32 next_hop=((dns_server&net_config.netmask)==(net_config.address&net_config.netmask))?dns_server:net_config.gateway;
     if(!next_hop||!resolve_gateway_mac(next_hop,dest_mac))return 0;
-    vally_u8 query[512];fill(query,0,sizeof(query));put16(query,0x5641);put16(query+2,0x0100);put16(query+4,1);
+    vally_u8 query[512];fill(query,0,sizeof(query));
+    vally_u16 transaction=(vally_u16)(timer_milliseconds()^net_config.address^dns_server);
+    for(vally_u32 i=0;hostname[i];++i)transaction=(vally_u16)(transaction*33U^(vally_u8)hostname[i]);
+    if(!transaction)transaction=1;
+    put16(query,transaction);put16(query+2,0x0100);put16(query+4,1);
     vally_u32 q=12,pos=0;
     while(hostname[pos]){vally_u32 end=pos;while(hostname[end]&&hostname[end]!='.')++end;vally_u32 n=end-pos;if(!n||n>63||q+n+6>=sizeof(query))return 0;query[q++]=(vally_u8)n;for(vally_u32 i=0;i<n;++i){char ch=hostname[pos+i];query[q++]=(vally_u8)(ch>='A'&&ch<='Z'?ch+32:ch);}pos=end;if(hostname[pos]=='.')++pos;else if(hostname[pos])return 0;}
     query[q++]=0;put16(query+q,1);put16(query+q+2,1);q+=4;
@@ -294,7 +298,12 @@ static int dns_resolve_server(const char *hostname,vally_u32 *address,vally_u32 
         const vally_u8 *rip=packet+14;vally_u32 ihl=(rip[0]&15U)*4U;if((rip[0]>>4)!=4||rip[9]!=17||len<14+ihl+8+12)continue;
         const vally_u8 *ru= rip+ihl;vally_u32 udp_length=read16(ru+4);
         if(read16(ru)!=53||read16(ru+2)!=49152||udp_length<20||14+ihl+udp_length>len)continue;
-        const vally_u8 *dns=ru+8;vally_u32 dn=udp_length-8;if(read16(dns)!=0x5641||(read16(dns+2)&0x800f)!=0x8000||read16(dns+6)==0)continue;
+        const vally_u8 *dns=ru+8;vally_u32 dn=udp_length-8;
+        if(read16(dns)!=transaction||(read16(dns+2)&0x800f)!=0x8000||
+           read16(dns+4)!=1||read16(dns+6)==0||dn<q)continue;
+        vally_u32 question_matches=1;
+        for(vally_u32 i=12;i<q;++i)if(dns[i]!=query[i]){question_matches=0;break;}
+        if(!question_matches)continue;
         vally_u32 off=12;if(!skip_dns_name(dns,dn,&off)||off+4>dn)continue;off+=4;
         vally_u16 answers=read16(dns+6);
         for(vally_u32 a=0;a<answers&&off+12<=dn;++a){
