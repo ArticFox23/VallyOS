@@ -1,5 +1,6 @@
 #include "tls.h"
 #include "network.h"
+#include "fs.h"
 #include "interrupts.h"
 #include <bearssl.h>
 
@@ -16,6 +17,37 @@ static br_sslio_context tls_io;
 static unsigned char tls_buffer[BR_SSL_BUFSIZE_BIDI];
 static char tls_request[TLS_REQUEST_CAP];
 static int tls_busy;
+static vally_u32 tls_log_text(char *out,vally_u32 pos,vally_u32 cap,const char *text){
+    while(text&&*text&&pos+1<cap)out[pos++]=*text++;
+    out[pos]=0;return pos;
+}
+static vally_u32 tls_log_number(char *out,vally_u32 pos,vally_u32 cap,vally_u64 value){
+    char digits[20];vally_u32 n=0;
+    do{digits[n++]=(char)('0'+value%10U);value/=10U;}while(value&&n<sizeof(digits));
+    while(n&&pos+1<cap)out[pos++]=digits[--n];out[pos]=0;return pos;
+}
+static vally_u32 tls_log_ip(char *out,vally_u32 pos,vally_u32 cap,vally_u32 ip){
+    for(vally_u32 i=0;i<4;++i){if(i&&pos+1<cap)out[pos++]='.';pos=tls_log_number(out,pos,cap,(ip>>(24-i*8))&255U);}
+    return pos;
+}
+static void tls_log_event(const char *stage,const char *host,vally_u32 ip,
+                          vally_u32 code,vally_u32 bytes,int error,int state){
+    char line[240]={0};vally_u32 p=0;
+    p=tls_log_text(line,p,sizeof(line),"TLS_EVENT uptime_ms=");
+    p=tls_log_number(line,p,sizeof(line),timer_milliseconds());
+    p=tls_log_text(line,p,sizeof(line)," stage=");p=tls_log_text(line,p,sizeof(line),stage);
+    p=tls_log_text(line,p,sizeof(line)," host=");
+    for(vally_u32 i=0;host&&host[i]&&i<80&&p+1<sizeof(line);++i){
+        unsigned char ch=(unsigned char)host[i];line[p++]=(ch>=33&&ch<=126)?(char)ch:'_';
+    }
+    line[p]=0;p=tls_log_text(line,p,sizeof(line)," ip=");p=tls_log_ip(line,p,sizeof(line),ip);
+    p=tls_log_text(line,p,sizeof(line)," code=");p=tls_log_number(line,p,sizeof(line),code);
+    p=tls_log_text(line,p,sizeof(line)," bytes=");p=tls_log_number(line,p,sizeof(line),bytes);
+    p=tls_log_text(line,p,sizeof(line)," ssl_error=");p=tls_log_number(line,p,sizeof(line),(vally_u32)error);
+    p=tls_log_text(line,p,sizeof(line)," ssl_state=");p=tls_log_number(line,p,sizeof(line),(vally_u32)state);
+    if(p+1<sizeof(line))line[p++]='\n';
+    (void)fs_append("","SYSTEM.LOG",line,p);
+}
 static void tls_clear_state(void){
     for(vally_u32 i=0;i<sizeof(tls_request);++i)tls_request[i]=0;
     for(vally_u32 i=0;i<sizeof(tls_buffer);++i)tls_buffer[i]=0;
@@ -105,11 +137,21 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     if(!address||!tls_safe_text(hostname,0)||!tls_safe_text(path,1)||
        (token&&!tls_safe_text(token,0))||(!body&&body_length)||!response||capacity<1||!length||tls_busy)return 0;
     tls_busy=1;tls_clear_state();
-    if(!network_tcp_connect(address,443,8000)){tls_clear_state();tls_busy=0;return 0;}
+    if(!network_tcp_connect(address,443,8000)){
+        tls_log_event("TCP_CONNECT_FAIL",hostname,address,0,0,0,0);
+        tls_clear_state();tls_busy=0;return 0;
+    }
     br_ssl_client_init_full(&tls_client,&tls_x509,vally_ca_anchors,vally_ca_anchor_count);
-    if(!tls_set_time()){network_tcp_close();tls_clear_state();tls_busy=0;return 0;}
+    if(!tls_set_time()){
+        network_tcp_close();tls_log_event("RTC_TIME_INVALID",hostname,address,0,0,0,0);
+        tls_clear_state();tls_busy=0;return 0;
+    }
     br_ssl_engine_set_buffer(&tls_client.eng,tls_buffer,sizeof(tls_buffer),1);
-    if(!br_ssl_client_reset(&tls_client,hostname,0)){network_tcp_close();tls_clear_state();tls_busy=0;return 0;}
+    if(!br_ssl_client_reset(&tls_client,hostname,0)){
+        network_tcp_close();tls_log_event("TLS_HANDSHAKE_INIT_FAIL",hostname,address,0,0,
+            br_ssl_engine_last_error(&tls_client.eng),br_ssl_engine_current_state(&tls_client.eng));
+        tls_clear_state();tls_busy=0;return 0;
+    }
     br_sslio_init(&tls_io,&tls_client.eng,tls_read,0,tls_write,0);
     vally_u32 used=0;
     int request_ok=tls_append(&used,method,sizeof(tls_request))&&tls_append(&used," ",sizeof(tls_request))&&
@@ -123,7 +165,10 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     if(request_ok)request_ok=tls_append(&used,"\r\n",sizeof(tls_request));
     if(!request_ok||br_sslio_write_all(&tls_io,tls_request,used)<0||
        (body_length&&br_sslio_write_all(&tls_io,(const unsigned char *)body,body_length)<0)||br_sslio_flush(&tls_io)<0){
-        network_tcp_close();tls_clear_state();tls_busy=0;return 0;
+        int error=br_ssl_engine_last_error(&tls_client.eng);
+        int state=br_ssl_engine_current_state(&tls_client.eng);
+        network_tcp_close();tls_log_event("HTTPS_WRITE_FAIL",hostname,address,0,0,error,state);
+        tls_clear_state();tls_busy=0;return 0;
     }
     unsigned char *out=(unsigned char *)response;vally_u32 total=0;int read_result=0;
     while(total<capacity){
@@ -132,7 +177,10 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
         total+=(vally_u32)read_result;
     }
     int error=br_ssl_engine_last_error(&tls_client.eng),state=br_ssl_engine_current_state(&tls_client.eng);
-    network_tcp_close();tls_clear_state();tls_busy=0;
+    network_tcp_close();
+    tls_log_event(total?(error==0?"HTTPS_COMPLETE":"HTTPS_PARTIAL"):"HTTPS_READ_FAIL",
+                  hostname,address,(vally_u32)read_result,total,error,state);
+    tls_clear_state();tls_busy=0;
     if(!total||(error!=0&&error!=BR_ERR_IO))return 0;
     *length=total;return state==BR_SSL_CLOSED&&error==0?1:2;
 }
