@@ -118,10 +118,9 @@ int tls_https_get(vally_u32 address,const char *hostname,const char *path,
         total+=(vally_u32)read_result;
     }
     int error=br_ssl_engine_last_error(&tls_client.eng);
+    int state=br_ssl_engine_current_state(&tls_client.eng);
     network_tcp_close();tls_busy=0;
-    if(!total||error==BR_ERR_X509_TRUNCATED||error==BR_ERR_X509_EXPIRED||
-       error==BR_ERR_X509_NOT_CA||error==BR_ERR_X509_BAD_SERVER_NAME||
-       error==BR_ERR_X509_BAD_SIGNATURE||error==BR_ERR_X509_INVALID_VALUE)return 0;
+    if(!total||(error!=0&&error!=BR_ERR_IO))return 0;
     *length=total;
-    return 1;
+    return state==BR_SSL_CLOSED&&error==0?1:2;
 }
