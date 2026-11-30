@@ -88,13 +88,13 @@ $(BUILD_DIR)/network.obj: $(KERNEL_DIR)/network.c $(KERNEL_DIR)/network.h $(KERN
 
 $(BUILD_DIR)/bearssl/%.obj: $(BEARSSL_DIR)/src/%.c $(KERNEL_DIR)/freestanding/string.h
 	$(MKDIR) $(dir $@)
-	$(CC) $(CFLAGS) -I$(KERNEL_DIR)/freestanding -I$(BEARSSL_DIR)/inc -I$(BEARSSL_DIR)/src $< -o $@
+	$(CC) $(CFLAGS) -DBR_MSC=0 -I$(KERNEL_DIR)/freestanding -I$(BEARSSL_DIR)/inc -I$(BEARSSL_DIR)/src $< -o $@
 
 $(BUILD_DIR)/ca_roots.obj: $(KERNEL_DIR)/ca_roots.c $(KERNEL_DIR)/freestanding/string.h $(BEARSSL_DIR)/inc/bearssl.h | $(BUILD_DIR)
-	$(CC) $(CFLAGS) -I$(KERNEL_DIR)/freestanding -I$(BEARSSL_DIR)/inc $< -o $@
+	$(CC) $(CFLAGS) -DBR_MSC=0 -I$(KERNEL_DIR)/freestanding -I$(BEARSSL_DIR)/inc $< -o $@
 
 $(BUILD_DIR)/tls.obj: $(KERNEL_DIR)/tls.c $(KERNEL_DIR)/tls.h $(KERNEL_DIR)/network.h $(KERNEL_DIR)/freestanding/string.h $(BEARSSL_DIR)/inc/bearssl.h | $(BUILD_DIR)
-	$(CC) $(CFLAGS) -I$(KERNEL_DIR) -I$(KERNEL_DIR)/freestanding -I$(BEARSSL_DIR)/inc $< -o $@
+	$(CC) $(CFLAGS) -DBR_MSC=0 -I$(KERNEL_DIR) -I$(KERNEL_DIR)/freestanding -I$(BEARSSL_DIR)/inc $< -o $@
 
 
 $(BUILD_DIR)/web.obj: $(KERNEL_DIR)/web.c $(KERNEL_DIR)/web.h $(KERNEL_DIR)/tls.h $(KERNEL_DIR)/network.h | $(BUILD_DIR)
