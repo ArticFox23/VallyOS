@@ -1498,6 +1498,7 @@ static void append_pending_crash(void){
     pos=append_value(line,pos,timer_milliseconds());line[pos++]='\n';
     if(fs_append("","SYSTEM.LOG",line,pos))(void)efi_clear_crash_record();
 }
+static vally_u32 log_append_pair(char *out,vally_u32 pos,vally_u32 value);
 static void append_session_start(const vally_boot_info *boot){
     char line[192]="SESSION_START time=";vally_u32 pos=19;vally_system_time now={0};
     if(efi_get_time(&now)&&now.year>=2020){
