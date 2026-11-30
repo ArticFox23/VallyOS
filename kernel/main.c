@@ -334,46 +334,84 @@ static void copy_text(char *out,const char *in,vally_u32 cap){
     while(in[i]&&i+1<cap){out[i]=in[i];++i;}
     out[i]=0;
 }
-static void execute_prompt_command(const char *command,const char *username,char *output,vally_u32 cap){
+static const char *prompt_argument(const char *command,const char *verb){
+    vally_u32 i=0;
+    while(verb[i]){
+        char a=command[i],b=verb[i];
+        if(a>='a'&&a<='z')a=(char)(a-'a'+'A');
+        if(a!=b)return 0;
+        ++i;
+    }
+    return command[i]==' '?command+i+1:command[i]?0:command+i;
+}
+static void execute_prompt_command(const char *command,const char *username,char *directory,char *output,vally_u32 cap){
     output[0]=0;
-    if(command_equal(command,"HELP"))copy_text(output,"HELP WHOAMI RAM FILES VERIFY DOWNLOAD NET DISK UPTIME TIME CLEAR VER REBOOT OFF",cap);
+    const char *arg;
+    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET TIME REBOOT SHUTDOWN",cap);
     else if(command_equal(command,"WHOAMI"))copy_text(output,username,cap);
     else if(command_equal(command,"RAM")){
         vally_u32 n=0;copy_text(output,"FREE RAM MB: ",cap);
         while(output[n])++n;append_value(output,n,memory_available_pages()/256);
-    }else if(command_equal(command,"FILES")){
-        vally_fs_entry entries[8];vally_u32 n=fs_list("DOCUMENTS",entries,8),p=0;
-        copy_text(output,"RAM FILES: ",cap);while(output[p])++p;append_value(output,p,n);
+    }else if(command_equal(command,"DIR")||command_equal(command,"FILES")){
+        static vally_fs_entry entries[16];vally_u32 count=fs_list(directory,entries,16),p=0;
+        copy_text(output,"FILES: ",cap);while(output[p])++p;
+        for(vally_u32 i=0;i<count&&p+2<cap;++i){
+            if(i)output[p++]=' ';
+            for(vally_u32 j=0;entries[i].name[j]&&p+1<cap;++j)output[p++]=entries[i].name[j];
+            if(entries[i].is_directory&&p+1<cap)output[p++]='/';
+        }
+        output[p]=0;
+    }else if((arg=prompt_argument(command,"CD"))!=0){
+        if(!arg[0])copy_text(output,directory[0]?directory:"ROOT",cap);
+        else if(command_equal(arg,".."))directory[0]=0;
+        else{
+            static vally_fs_entry entries[16];vally_u32 count=fs_list(directory,entries,16),found=0;
+            for(vally_u32 i=0;i<count;++i)if(entries[i].is_directory&&command_equal(entries[i].name,arg)){
+                copy_text(directory,entries[i].name,VALLY_FS_NAME_CAPACITY);found=1;break;
+            }
+            copy_text(output,found?"DIRECTORY CHANGED":"PATH NOT FOUND",cap);
+        }
+    }else if((arg=prompt_argument(command,"TYPE"))!=0){
+        static char data[64];vally_u32 size=fs_read(directory,arg,data,cap-1);
+        data[size]=0;copy_text(output,size?data:"EMPTY OR FILE NOT FOUND",cap);
+    }else if((arg=prompt_argument(command,"ECHO"))!=0)copy_text(output,arg,cap);
+    else if((arg=prompt_argument(command,"WRITE"))!=0){
+        char name[VALLY_FS_NAME_CAPACITY];vally_u32 i=0;
+        while(arg[i]&&arg[i]!=' '&&i+1<sizeof(name)){name[i]=arg[i];++i;}name[i]=0;
+        const char *data=arg[i]==' '?arg+i+1:"";
+        vally_u32 size=0;while(data[size]&&size<cap-1)++size;
+        copy_text(output,fs_write(directory,name,data,size)==size?"FILE SAVED":"WRITE FAILED",cap);
+    }else if((arg=prompt_argument(command,"DEL"))!=0)
+        copy_text(output,fs_delete(directory,arg)?"FILE DELETED":"DELETE FAILED",cap);
+    else if((arg=prompt_argument(command,"COPY"))!=0||(arg=prompt_argument(command,"MOVE"))!=0){
+        int move=prompt_argument(command,"MOVE")!=0;char source[VALLY_FS_NAME_CAPACITY];vally_u32 i=0;
+        while(arg[i]&&arg[i]!=' '&&i+1<sizeof(source)){source[i]=arg[i];++i;}source[i]=0;
+        const char *destination=arg[i]==' '?arg+i+1:"";
+        int ok=move?fs_move(directory,source,destination):fs_copy(directory,source,directory,destination);
+        copy_text(output,ok?(move?"FILE MOVED":"FILE COPIED"):"FILE OPERATION FAILED",cap);
     }else if(command_equal(command,"VERIFY")){
-        vally_fs_entry entries[16];static char data[4096];vally_u32 count=fs_list("DOCUMENTS",entries,16);
+        static vally_fs_entry entries[16];static char data[4096];vally_u32 count=fs_list(directory,entries,16);
         vally_u64 hash=14695981039346656037ULL;vally_u32 checked=0;
-        for(vally_u32 i=0;i<count&&i<8;++i){
+        for(vally_u32 i=0;i<count;++i){
             if(entries[i].is_directory)continue;
-            vally_u32 size=fs_read("DOCUMENTS",entries[i].name,data,sizeof(data));
+            vally_u32 size=fs_read(directory,entries[i].name,data,sizeof(data));
             if(size!=entries[i].size){copy_text(output,"FILE VERIFY FAILED",cap);return;}
             for(vally_u32 j=0;entries[i].name[j];++j){hash^=(vally_u8)entries[i].name[j];hash*=1099511628211ULL;}
             hash^=0xffU;hash*=1099511628211ULL;
             for(vally_u32 j=0;j<size;++j){hash^=(vally_u8)data[j];hash*=1099511628211ULL;}
             ++checked;
         }
-        vally_u32 p=0;copy_text(output,"FILES CHECKSUM (NOT CRYPTO): ",cap);while(output[p])++p;
+        vally_u32 p=0;copy_text(output,"CHECKSUM NOT CRYPTO: ",cap);while(output[p])++p;
         append_value(output,p,hash);while(output[p])++p;output[p++]=' ';append_value(output,p,checked);
-        while(output[p])++p;if(p+6<cap){output[p++]=' ';output[p++]='F';output[p++]='I';output[p++]='L';output[p++]='E';output[p]=0;}
-    }else if(command_equal(command,"DOWNLOAD"))copy_text(output,"DOWNLOAD UNAVAILABLE - TCP/IP NOT IMPLEMENTED",cap);
-    else if(command_equal(command,"NET"))copy_text(output,pcnet_available?"ETHERNET FRAME TX/RX READY; NO TCP/IP":"PCNET ADAPTER UNAVAILABLE",cap);
-    else if(command_equal(command,"DISK"))
-        copy_text(output,fs_is_disk_backed()?"VALLYOS VDI FILE SYSTEM READY":
-                  ide_available?"IDE FOUND, VOLUME UNSUPPORTED":"IDE DISK NOT FOUND",cap);
-    else if(command_equal(command,"UPTIME")){
-        vally_u32 p=0;copy_text(output,"UPTIME SEC: ",cap);while(output[p])++p;
-        append_value(output,p,timer_milliseconds()/1000);
-    }else if(command_equal(command,"TIME")){
+    }else if(command_equal(command,"NET"))copy_text(output,pcnet_available?"ETHERNET TX/RX; NO TCP/IP":"PCNET UNAVAILABLE",cap);
+    else if(command_equal(command,"TIME")){
         vally_system_time t={0};
         if(efi_get_time(&t)){output[0]=(char)('0'+t.hour/10);output[1]=(char)('0'+t.hour%10);output[2]=':';output[3]=(char)('0'+t.minute/10);output[4]=(char)('0'+t.minute%10);output[5]=0;}
         else copy_text(output,"TIME UNAVAILABLE",cap);
-    }else if(command_equal(command,"CLEAR"))output[0]=0;
+    }else if(command_equal(command,"CLEAR")||command_equal(command,"CLS"))output[0]=0;
     else if(command_equal(command,"VER"))copy_text(output,"VALLYOS KERNEL FOUNDATION",cap);
-    else if(command_equal(command,"OFF"))copy_text(output,"USE F2 POWER OPTIONS",cap);
+    else if(command_equal(command,"REBOOT"))copy_text(output,"USE REBOOT KEY COMMAND",cap);
+    else if(command_equal(command,"SHUTDOWN")||command_equal(command,"OFF"))copy_text(output,"USE SHUTDOWN KEY COMMAND",cap);
     else if(command[0])copy_text(output,"UNKNOWN COMMAND - TYPE HELP",cap);
 }
 static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics_theme *theme,
@@ -466,7 +504,7 @@ static void draw_calculator(const vally_boot_info *boot,const vally_graphics_the
     const vally_framebuffer_info *fb=&boot->framebuffer;
     static const char *ops_en[]={"ADD","SUBTRACT","MULTIPLY","DIVIDE"};
     static const char *ops_it[]={"SOMMA","SOTTRAI","MOLTIPLICA","DIVIDI"};
-    static const char *buttons[]={"7","8","9","+","4","5","6","-","1","2","3","*","C","0","=","/"};
+    static const char *buttons[]={"7","8","9","ADD","4","5","6","SUB","1","2","3","MUL","C","0","=","DIV"};
     vally_u32 cell_w=(fb->width-32)/4;if(cell_w>56)cell_w=56;
     vally_u32 cell_h=fb->height<150?14:fb->height<190?18:24;
     vally_u32 x0=(fb->width-cell_w*4)/2,grid_y=54;
@@ -1177,7 +1215,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u32 calendar_editing=0,calendar_status=0,calendar_event_length=0;
     char calendar_event_text[VALLY_CALENDAR_TITLE_CAPACITY]={0};
     calendar_event_count=efi_load_calendar_events(calendar_events,VALLY_CALENDAR_EVENT_CAPACITY);
-    vally_u64 calendar_minute=~0ULL;
+    
     char calc_left[10]={0},calc_right[10]={0},calc_result[32]={0};
     vally_u32 calc_operand=0,calc_operation=0;
 #define DRAW_WINDOW_AT(target_page,target_x,target_y,target_w,target_h) do { \
@@ -1433,17 +1471,6 @@ void kernel_main(const vally_boot_info *boot_info) {
             }else if(is_window_app(page)&&!(mouse_state.buttons&1))window_drag_mode=0;
             previous_mouse_buttons=mouse_state.buttons;
         }
-        if (page == 15) {
-            vally_u64 minute=timer_milliseconds()/60000;
-            if(minute!=calendar_minute){
-                calendar_minute=minute;calendar_valid=efi_get_time(&calendar_time);
-                erase_mouse_cursor(boot_info);
-                draw_calendar(&app_window_view,&kernel_themes[theme_index],calendar_year,calendar_month,calendar_day,calendar_events,calendar_event_count,calendar_event_text,calendar_editing,calendar_status);
-                draw_window_chrome(boot_info,&kernel_themes[theme_index],page);
-                draw_taskbar(boot_info,&kernel_themes[theme_index],page);
-                draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
-            }
-        }
         if (page == 10) {
             vally_u64 seconds = timer_milliseconds() / 1000;
             if (seconds != clock_second && !clock_dirty) {
@@ -1687,8 +1714,8 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if(key==VALLY_KEY_BACKSPACE&&prompt_length)prompt_line[--prompt_length]=0;
             else if(key==VALLY_KEY_ENTER){
                 if(command_equal(prompt_line,"REBOOT")){efi_reset_system(0);for(;;)__asm__ volatile("cli; hlt");}
-                else if(command_equal(prompt_line,"OFF")){efi_reset_system(2);for(;;)__asm__ volatile("cli; hlt");}
-                else execute_prompt_command(prompt_line,saved_user.username,prompt_output,sizeof(prompt_output));
+                else if(command_equal(prompt_line,"OFF")||command_equal(prompt_line,"SHUTDOWN")){efi_reset_system(2);for(;;)__asm__ volatile("cli; hlt");}
+                else execute_prompt_command(prompt_line,saved_user.username,fs_current_directory,prompt_output,sizeof(prompt_output));
                 prompt_length=0;prompt_line[0]=0;
             }else if(character&&prompt_length<sizeof(prompt_line)-1){
                 prompt_line[prompt_length++]=character;prompt_line[prompt_length]=0;
@@ -1741,6 +1768,9 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if(key==VALLY_KEY_TAB){calc_operand=1-calc_operand;calc_result[0]=0;}
             else if(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN){
                 calc_operation=(calc_operation+(key==VALLY_KEY_UP?3:1))%4;calc_result[0]=0;
+            }else if(character=='c'||character=='C'){calc_left[0]=calc_right[0]=calc_result[0]=0;calc_operand=0;calc_operation=0;}
+            else if((character=='+'||character=='-'||character=='*'||character=='/')&&!calc_operand){
+                calc_operation=character=='+'?0:character=='-'?1:character=='*'?2:3;calc_operand=1;calc_result[0]=0;
             }else if(key==VALLY_KEY_BACKSPACE&&length){value[--length]=0;calc_result[0]=0;}
             else if(character>='0'&&character<='9'&&length<9){
                 value[length++]=character;value[length]=0;calc_result[0]=0;
@@ -1812,7 +1842,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                        app_index == 6 ? 14 : app_index == 7 ? 15 : 16;
                  open_window_geometry(page,boot_info);
                 if (page == 7) { task_second = ~0ULL; cpu_sample_ticks = timer_ticks(); cpu_sample_idle_ticks = timer_idle_ticks(); }
-                if(page==15){calendar_valid=efi_get_time(&calendar_time);if(calendar_valid){calendar_year=calendar_time.year;calendar_month=calendar_time.month;calendar_day=calendar_time.day;}calendar_minute=~0ULL;}
+                if(page==15){calendar_valid=efi_get_time(&calendar_time);if(calendar_valid){calendar_year=calendar_time.year;calendar_month=calendar_time.month;calendar_day=calendar_time.day;}}
                 if(is_window_app(page)){
                     for(vally_u32 i=0;i<minimized_count;++i)if(minimized_pages[i]==page){
                         app_window_x=minimized_x[i];app_window_y=minimized_y[i];
