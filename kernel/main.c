@@ -27,6 +27,7 @@ static char fs_context_name[VALLY_FS_NAME_CAPACITY];
 static vally_u32 startup_timer_hz = VALLY_TIMER_HZ;
 static vally_u32 cursor_saved[8][8];
 static char opened_content[64];
+static vally_u32 saved_window_valid[17],saved_window_x[17],saved_window_y[17],saved_window_width[17],saved_window_height[17];
 static vally_u32 opened_length;
 static vally_mouse_state mouse_state;
 static vally_boot_info app_window_view;
@@ -506,6 +507,38 @@ static void draw_media_player(const vally_boot_info *boot,const vally_graphics_t
 }
 static int is_window_app(vally_u32 page){
     return page==1||page==2||page==5||page==6||page==7||page==9||page==10||page==12||page==13||page==14||page==15||page==16;
+}
+static void remember_window_geometry(vally_u32 page){
+    if(page>=17)return;
+    saved_window_valid[page]=1;saved_window_x[page]=app_window_x;saved_window_y[page]=app_window_y;
+    saved_window_width[page]=app_window_width;saved_window_height[page]=app_window_height;
+}
+static void open_window_geometry(vally_u32 page,const vally_boot_info *boot){
+    if(!is_window_app(page))return;
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    vally_u32 width=480,height=320;
+    if(saved_window_valid[page]){
+        app_window_x=saved_window_x[page];app_window_y=saved_window_y[page];
+        app_window_width=saved_window_width[page];app_window_height=saved_window_height[page];
+    }else{
+        switch(page){
+            case 2:width=500;height=330;break;
+            case 6:width=430;height=260;break;
+            case 7:width=560;height=360;break;
+            case 9:width=560;height=400;break;
+            case 10:width=430;height=280;break;
+            case 12:width=430;height=250;break;
+            case 13:width=620;height=400;break;
+            case 15:width=450;height=340;break;
+            case 16:width=360;height=300;break;
+        }
+        app_window_width=width<fb->width?width:fb->width;
+        app_window_height=height<fb->height-22?height:fb->height-22;
+        app_window_x=(fb->width-app_window_width)/2;
+        app_window_y=(fb->height-22-app_window_height)/2;
+    }
+    if(app_window_x+app_window_width>fb->width)app_window_x=fb->width-app_window_width;
+    if(app_window_y+app_window_height>fb->height-22)app_window_y=fb->height-22-app_window_height;
 }
 static void activate_minimized_window(vally_u32 index,vally_u32 *page){
     if(index>=minimized_count)return;
@@ -1193,6 +1226,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
                    setup_confirmation, setup_field, setup_status, first_screen_ticks);
     for (;;) {
+        vally_u32 page_before_input=page;
         interrupts_set_idle(0);
         char character = 0;
         int mouse_updated = mouse_enabled && mouse_poll(&mouse_state, boot_info->framebuffer.width,
@@ -1287,7 +1321,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     vally_u32 minx=app_window_x+app_window_width-63;
                     vally_u32 mx=app_window_x+app_window_width-43,cx=app_window_x+app_window_width-23;
                     if(mouse_state.y>=app_window_y&&mouse_state.y<app_window_y+25&&mouse_state.x>=minx&&mouse_state.x<minx+18){
-                        minimize_window(page,app_window_x,app_window_y,app_window_width,app_window_height);
+                        remember_window_geometry(page);minimize_window(page,app_window_x,app_window_y,app_window_width,app_window_height);
                         if(secondary_page){
                             page=secondary_page;app_window_x=secondary_x;app_window_y=secondary_y;
                             app_window_width=secondary_width;app_window_height=secondary_height;secondary_page=0;
@@ -1296,6 +1330,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                         if(page==0)draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu);
                         else RENDER_ACTIVE_WINDOW();
                     }else if(mouse_state.y>=app_window_y&&mouse_state.y<app_window_y+25&&mouse_state.x>=cx&&mouse_state.x<cx+18){
+                         remember_window_geometry(page);
                         if(secondary_page){
                             page=secondary_page;app_window_x=secondary_x;app_window_y=secondary_y;app_window_width=secondary_width;app_window_height=secondary_height;secondary_page=0;app_window_maximized=0;
                             RENDER_ACTIVE_WINDOW();
@@ -1775,6 +1810,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                        app_index == 2 ? 6 : app_index == 3 ? 2 :
                        app_index == 4 ? 12 : app_index == 5 ? 13 :
                        app_index == 6 ? 14 : app_index == 7 ? 15 : 16;
+                 open_window_geometry(page,boot_info);
                 if (page == 7) { task_second = ~0ULL; cpu_sample_ticks = timer_ticks(); cpu_sample_idle_ticks = timer_idle_ticks(); }
                 if(page==15){calendar_valid=efi_get_time(&calendar_time);if(calendar_valid){calendar_year=calendar_time.year;calendar_month=calendar_time.month;calendar_day=calendar_time.day;}calendar_minute=~0ULL;}
                 if(is_window_app(page)){
@@ -1878,6 +1914,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if (key == VALLY_KEY_ENTER) {
                 page = selected_menu == 0 ? 2 : selected_menu == 1 ? 9 :
                        selected_menu == 2 ? 6 : 7;
+                open_window_geometry(page,boot_info);
                 if (page == 6) settings_return_page = 0;
                 if (page == 7) { task_second = ~0ULL; cpu_sample_ticks = timer_ticks(); cpu_sample_idle_ticks = timer_idle_ticks(); }
                 save_status = 0;
@@ -1910,6 +1947,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             continue;
         }
 
+        if(is_window_app(page_before_input)&&page_before_input!=page)remember_window_geometry(page_before_input);
         if(page==0&&secondary_page){
             page=secondary_page;app_window_x=secondary_x;app_window_y=secondary_y;
             app_window_width=secondary_width;app_window_height=secondary_height;secondary_page=0;app_window_maximized=0;
