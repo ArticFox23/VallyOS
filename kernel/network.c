@@ -138,7 +138,7 @@ int network_ping(vally_u32 target,vally_u32 *elapsed_ms){
 static struct {
     vally_u32 ip,seq,peer_seq,acked,active,closed,rx_len;
     vally_u16 local_port,peer_port;
-    vally_u8 mac[6],rx[2048];
+    vally_u8 mac[6],rx[8192];
 } tcp;
 static vally_u16 tcp_sum(vally_u32 src,vally_u32 dst,const vally_u8 *p,vally_u32 n){
     vally_u32 s=(src>>16)+(src&65535U)+(dst>>16)+(dst&65535U)+6U+n;
@@ -152,7 +152,8 @@ static int tcp_send_seg(vally_u8 flags,const void *data,vally_u32 len,int syn){
     copy(packet,tcp.mac,6);copy(packet+6,(const vally_u8 *)pcnet_mac_address(),6);put16(packet+12,ETH_IPV4);
     vally_u8 *ip=packet+14;ipv4_header(ip,net_config.address,tcp.ip,(vally_u16)total,6);
     vally_u8 *p=ip+20;fill(p,0,total);put16(p,tcp.local_port);put16(p+2,tcp.peer_port);
-    put32(p+4,tcp.seq);put32(p+8,tcp.peer_seq);p[12]=(vally_u8)((h/4)<<4);p[13]=flags;put16(p+14,4096);
+    put32(p+4,tcp.seq);put32(p+8,tcp.peer_seq);p[12]=(vally_u8)((h/4)<<4);p[13]=flags;
+    vally_u32 window=sizeof(tcp.rx)-tcp.rx_len;if(window>65535U)window=65535U;put16(p+14,(vally_u16)window);
     if(syn){p[20]=2;p[21]=4;put16(p+22,1460);}
     if(len){const vally_u8 *src=(const vally_u8 *)data;for(vally_u32 i=0;i<len;++i)p[h+i]=src[i];}
     put16(p+16,tcp_sum(net_config.address,tcp.ip,p,total));
@@ -273,16 +274,16 @@ int network_udp_receive(vally_u16 port,vally_u32 *source,vally_u16 *source_port,
     }
     return 0;
 }
-int network_dns_resolve(const char *hostname,vally_u32 *address){
-    if(!dhcp_ready||!hostname||!hostname[0]||!address||!net_config.dns)return 0;
-    vally_u8 dest_mac[6];vally_u32 next_hop=((net_config.dns&net_config.netmask)==(net_config.address&net_config.netmask))?net_config.dns:net_config.gateway;
+static int dns_resolve_server(const char *hostname,vally_u32 *address,vally_u32 dns_server){
+    if(!dhcp_ready||!hostname||!hostname[0]||!address||!dns_server)return 0;
+    vally_u8 dest_mac[6];vally_u32 next_hop=((dns_server&net_config.netmask)==(net_config.address&net_config.netmask))?dns_server:net_config.gateway;
     if(!next_hop||!resolve_gateway_mac(next_hop,dest_mac))return 0;
     vally_u8 query[512];fill(query,0,sizeof(query));put16(query,0x5641);put16(query+2,0x0100);put16(query+4,1);
     vally_u32 q=12,pos=0;
     while(hostname[pos]){vally_u32 end=pos;while(hostname[end]&&hostname[end]!='.')++end;vally_u32 n=end-pos;if(!n||n>63||q+n+6>=sizeof(query))return 0;query[q++]=(vally_u8)n;for(vally_u32 i=0;i<n;++i){char ch=hostname[pos+i];query[q++]=(vally_u8)(ch>='A'&&ch<='Z'?ch+32:ch);}pos=end;if(hostname[pos]=='.')++pos;else if(hostname[pos])return 0;}
     query[q++]=0;put16(query+q,1);put16(query+q+2,1);q+=4;
     fill(packet,0,14);copy(packet,dest_mac,6);copy(packet+6,(const vally_u8 *)pcnet_mac_address(),6);put16(packet+12,ETH_IPV4);
-    vally_u8 *ip=packet+14;ipv4_header(ip,net_config.address,net_config.dns,(vally_u16)(8+q),17);
+    vally_u8 *ip=packet+14;ipv4_header(ip,net_config.address,dns_server,(vally_u16)(8+q),17);
     vally_u8 *udp=ip+20;put16(udp,49152);put16(udp+2,53);put16(udp+4,(vally_u16)(8+q));put16(udp+6,0);copy(udp+8,query,q);
     if(!pcnet_send(packet,14+20+8+q))return 0;
     vally_u64 until=timer_milliseconds()+1500;
@@ -302,5 +303,15 @@ int network_dns_resolve(const char *hostname,vally_u32 *address){
             off+=rdlen;
         }
     }
+    return 0;
+}
+
+int network_dns_resolve(const char *hostname,vally_u32 *address){
+    if(!dhcp_ready||!hostname||!hostname[0]||!address||!net_config.dns)return 0;
+    if(dns_resolve_server(hostname,address,net_config.dns))return 1;
+    /* QEMU/VirtualBox NAT exposes its DNS proxy at 10.0.2.3. */
+    if(net_config.address==0x0a00020fU&&net_config.gateway==0x0a000202U&&
+       net_config.dns!=0x0a000203U)
+        return dns_resolve_server(hostname,address,0x0a000203U);
     return 0;
 }
