@@ -1731,11 +1731,11 @@ void kernel_main(const vally_boot_info *boot_info) {
                     }else if(page==23&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+app_window_height){
                         vally_u32 local_y=mouse_state.y-(app_window_y+25);browser_editing=local_y>=30&&local_y<50;
                         if(!browser_editing&&local_y>=74){
-                            const char *text=web_page_text();vally_u32 target_line=browser_scroll+(local_y-74)/10;
+                            const char *text=web_page_text();vally_u32 text_length=web_page_text_length();vally_u32 target_line=browser_scroll+(local_y-74)/10;
                             vally_u32 cols=app_window_view.framebuffer.width>24?(app_window_view.framebuffer.width-24)/6:1;if(cols>120)cols=120;
                             vally_u32 pos=0,line=0;
-                            while(text[pos]&&line<target_line){vally_u32 n=0;while(text[pos]&&text[pos]!='\n'&&n<cols){++pos;++n;}if(text[pos]=='\n')++pos;++line;}
-                            vally_u32 n=0;while(text[pos]&&text[pos]!='\n'&&n<cols){if(text[pos]=='['&&text[pos+1]>='1'&&text[pos+1]<='9'&&text[pos+2]==']'){
+                            while(pos<text_length&&line<target_line){vally_u32 n=0;while(pos<text_length&&text[pos]!='\n'&&n<cols){++pos;++n;}if(pos<text_length&&text[pos]=='\n')++pos;++line;}
+                            vally_u32 n=0;while(pos<text_length&&text[pos]!='\n'&&n<cols){if(pos+2<text_length&&text[pos]=='['&&text[pos+1]>='1'&&text[pos+1]<='9'&&text[pos+2]==']'){
                                 const char *target=web_link_url((vally_u32)(text[pos+1]-'1'));
                                 if(target){copy_text(browser_address,target,sizeof(browser_address));interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);int loaded=web_navigate(browser_address);interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);if(loaded)copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_scroll=0;}
                                 break;
