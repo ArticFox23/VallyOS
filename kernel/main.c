@@ -303,7 +303,8 @@ static void draw_network_page(const vally_boot_info *boot,const vally_graphics_t
                                        ui_text("PCNET ETHERNET NOT DETECTED","SCHEDA ETHERNET PCNET NON RILEVATA"),
                        pcnet_available?theme->accent:theme->error);
     draw_centered_text(boot,fb->height/2-10,
-                       ui_text("DEVICE RESET, NETWORK STACK NOT READY","DISPOSITIVO RESETTATO, STACK RETE NON PRONTO"),theme->foreground);
+                       pcnet_available?ui_text("RESET DONE; PACKET DRIVER NOT READY","RESET FATTO; DRIVER PACCHETTI NON PRONTO"):
+                                       ui_text("NO PCNET I/O DEVICE","NESSUN DISPOSITIVO PCNET I/O"),theme->foreground);
     draw_centered_text(boot,fb->height/2+6,
                        ui_text("NO DHCP, DNS OR INTERNET CONNECTION","DHCP, DNS E INTERNET NON DISPONIBILI"),theme->foreground);
     draw_centered_text(boot,fb->height/2+22,
