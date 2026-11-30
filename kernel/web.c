@@ -112,7 +112,7 @@ static int read_response(const char *host,const char *path,vally_u32 *status,
     return 1;
 }
 static int resolve_link(const char *base,const char *href,char *out,vally_u32 cap){
-    if(starts_ci(href,"https://")){copy_string(out,href,cap);return text_length(out)<cap-1;}
+    if(starts_ci(href,"https://")){if(text_length(href)>=cap)return 0;copy_string(out,href,cap);return 1;}
     if(starts_ci(href,"http://")||!href[0]||href[0]=='#'||href[0]=='\')return 0;
     char host[WEB_HOST_CAP],path[WEB_PATH_CAP];if(!url_parse(base,host,sizeof(host),path,sizeof(path)))return 0;
     vally_u32 n=0;static const char prefix[]="https://";
@@ -154,10 +154,10 @@ static void html_to_text(const unsigned char *html,vally_u32 length,const char *
         if(in_tag){
             if(c=='>'){
                 tag[tn]=0;
-                if(tn>=3&&tag[0]=='!'&&tag[1]=='-'&&tag[2]=='-')comment=1;
+                if(tn>=3&&tag[0]=='!'&&tag[1]=='-'&&tag[2]=='-')comment=0;
                 else if(comment){if(tn>=2&&tag[tn-1]=='-'&&tag[tn-2]=='-')comment=0;}
-                else if(tag_is(tag,"script")&&!tag[0]=='/')hidden=1;
-                else if(tag_is(tag,"style")&&!tag[0]=='/')hidden=2;
+                else if(tag_is(tag,"script")&&tag[0]!='/')hidden=1;
+                else if(tag_is(tag,"style")&&tag[0]!='/')hidden=2;
                 else if((hidden==1&&tag_is(tag,"/script"))||(hidden==2&&tag_is(tag,"/style")))hidden=0;
                 else if(!hidden&&tag_is(tag,"a")&&tag[0]!='/'){char href[WEB_URL_CAP];if(get_href(tag,href,sizeof(href))){add_link(href,base);anchor=1;}}
                 else if(!hidden&&tag_is(tag,"a")&&tag[0]=='/'&&anchor){vally_u32 num=link_count;append_char(page_text,&out,sizeof(page_text),' ');append_char(page_text,&out,sizeof(page_text),'[');if(num>=10)append_char(page_text,&out,sizeof(page_text),(char)('0'+num/10));append_char(page_text,&out,sizeof(page_text),(char)('0'+num%10));append_char(page_text,&out,sizeof(page_text),']');anchor=0;}
