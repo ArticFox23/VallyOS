@@ -27,6 +27,7 @@ BOOT_OUTPUT = $(EFI_DIR)/BOOTX64.EFI
 KERNEL_OUTPUT = $(KERNEL_EFI_DIR)/KERNEL.EFI
 BEARSSL_DIR = third_party/bearssl
 BEARSSL_COMMIT = 3c040368f6791553610e362401db1efff4b4c5b8
+BEARSSL_CFLAGS = $(BEARSSL_CFLAGS) -DBR_USE_WIN32_TIME=0 -DBR_USE_WIN32_RAND=0 -DBR_USE_UNIX_TIME=0 -DBR_USE_URANDOM=0 -DBR_USE_GETENTROPY=0
 ifeq ($(wildcard $(BEARSSL_DIR)/inc/bearssl.h),)
 BEARSSL_SOURCES =
 BEARSSL_OBJECTS =
@@ -88,13 +89,13 @@ $(BUILD_DIR)/network.obj: $(KERNEL_DIR)/network.c $(KERNEL_DIR)/network.h $(KERN
 
 $(BUILD_DIR)/bearssl/%.obj: $(BEARSSL_DIR)/src/%.c $(KERNEL_DIR)/freestanding/string.h
 	$(MKDIR) $(dir $@)
-	$(CC) $(CFLAGS) -DBR_MSC=0 -I$(KERNEL_DIR)/freestanding -I$(BEARSSL_DIR)/inc -I$(BEARSSL_DIR)/src $< -o $@
+	$(CC) $(CFLAGS) $(BEARSSL_CFLAGS) -I$(KERNEL_DIR)/freestanding -I$(BEARSSL_DIR)/inc -I$(BEARSSL_DIR)/src $< -o $@
 
 $(BUILD_DIR)/ca_roots.obj: $(KERNEL_DIR)/ca_roots.c $(KERNEL_DIR)/freestanding/string.h $(BEARSSL_DIR)/inc/bearssl.h | $(BUILD_DIR)
-	$(CC) $(CFLAGS) -DBR_MSC=0 -I$(KERNEL_DIR)/freestanding -I$(BEARSSL_DIR)/inc $< -o $@
+	$(CC) $(CFLAGS) $(BEARSSL_CFLAGS) -I$(KERNEL_DIR)/freestanding -I$(BEARSSL_DIR)/inc $< -o $@
 
 $(BUILD_DIR)/tls.obj: $(KERNEL_DIR)/tls.c $(KERNEL_DIR)/tls.h $(KERNEL_DIR)/network.h $(KERNEL_DIR)/freestanding/string.h $(BEARSSL_DIR)/inc/bearssl.h | $(BUILD_DIR)
-	$(CC) $(CFLAGS) -DBR_MSC=0 -I$(KERNEL_DIR) -I$(KERNEL_DIR)/freestanding -I$(BEARSSL_DIR)/inc $< -o $@
+	$(CC) $(CFLAGS) $(BEARSSL_CFLAGS) -I$(KERNEL_DIR) -I$(KERNEL_DIR)/freestanding -I$(BEARSSL_DIR)/inc $< -o $@
 
 
 $(BUILD_DIR)/web.obj: $(KERNEL_DIR)/web.c $(KERNEL_DIR)/web.h $(KERNEL_DIR)/tls.h $(KERNEL_DIR)/network.h | $(BUILD_DIR)
