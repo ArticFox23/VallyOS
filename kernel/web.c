@@ -80,11 +80,11 @@ static int decode_chunked(const unsigned char *src,vally_u32 n,vally_u32 *outlen
     return 0;
 }
 static int read_response(const char *host,const char *path,vally_u32 *status,
-                         unsigned char **payload,vally_u32 *payload_len,int *clean){
+                         unsigned char **payload,vally_u32 *payload_len,int *clean,vally_u32 *header_length){
     vally_u32 ip=0;if(!parse_ipv4(host,&ip)&&!network_dns_resolve(host,&ip))return 0;
     vally_u32 length=0;int result=tls_https_get(ip,host,path,response,sizeof(response),&length);
     if(!result||!find_header_end(response,length,payload_len))return 0;
-    vally_u32 header_end=*payload_len;*status=0;vally_u32 content_length=0;int have_length=0,chunked=0;
+    vally_u32 header_end=*payload_len;if(header_length)*header_length=header_end;*status=0;vally_u32 content_length=0;int have_length=0,chunked=0;
     if(length<12||response[0]!='H'||response[1]!='T'||response[2]!='T'||response[3]!='P')return 0;
     vally_u32 p=9;while(p<length&&response[p]>='0'&&response[p]<='9'){*status=*status*10U+(response[p++]-'0');}
     vally_u32 line=0;while(line+1<header_end&&!(response[line]=='\r'&&response[line+1]=='\n'))++line;
@@ -188,11 +188,11 @@ static int fetch_url(const char *url,char *final_url){
     for(vally_u32 redirects=0;redirects<=4;++redirects){
         char host[WEB_HOST_CAP],path[WEB_PATH_CAP];if(!url_parse(working,host,sizeof(host),path,sizeof(path)))return 0;
         vally_u32 response_len=0,status=0,payload_len=0;unsigned char *payload=0;int clean=0;
-        if(!read_response(host,path,&status,&payload,&payload_len,&clean))return 0;
+        if(!read_response(host,path,&status,&payload,&payload_len,&clean,&response_len))return 0;
         if(status>=300&&status<400){
             char location[WEB_URL_CAP]={0};vally_u32 pos=0;
-            while(pos+1<payload_len&&!(response[pos]=='\r'&&response[pos+1]=='\n'))++pos;pos+=2;
-            vally_u32 header_end=0;find_header_end(response,payload_len,&header_end);
+            while(pos+1<response_len&&!(response[pos]=='\r'&&response[pos+1]=='\n'))++pos;pos+=2;
+            vally_u32 header_end=response_len;
             while(pos+1<header_end){
                 vally_u32 end=pos;while(end+1<header_end&&!(response[end]=='\r'&&response[end+1]=='\n'))++end;
                 if(end-pos>=9&&starts_ci((char *)response+pos,"Location:")){
