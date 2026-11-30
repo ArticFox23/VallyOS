@@ -85,7 +85,8 @@ static int resolve_gateway_mac(vally_u32 target,vally_u8 *out){
     fill(packet,0xff,6);copy(packet+6,mac,6);put16(packet+12,ETH_ARP);
     vally_u8 *a=packet+14;fill(a,0,28);put16(a,1);put16(a+2,ETH_IPV4);a[4]=6;a[5]=4;put16(a+6,1);
     copy(a+8,mac,6);put32(a+14,net_config.address);put32(a+24,target);
-    if(!pcnet_send(packet,42))return 0;
+    fill(packet+42,0,18);
+    if(!pcnet_send(packet,60))return 0;
     vally_u64 until=timer_milliseconds()+700;
     while(timer_milliseconds()<until){
         vally_u32 len=0;if(pcnet_receive(packet,sizeof(packet),&len)>0&&len>=42&&read16(packet+12)==ETH_ARP){
@@ -113,8 +114,9 @@ int network_ping(vally_u32 target,vally_u32 *elapsed_ms){
     static const char payload[]="VALLY-PING";
     for(vally_u32 i=0;i<sizeof(payload)-1;++i)icmp[8+i]=(vally_u8)payload[i];
     put16(icmp+2,checksum(icmp,24));
+    packet[58]=packet[59]=0;
     vally_u64 started=timer_milliseconds();
-    if(!pcnet_send(packet,14+20+24))return 0;
+    if(!pcnet_send(packet,60))return 0;
     vally_u64 deadline=started+1500;
     while(timer_milliseconds()<deadline){
         vally_u32 length=0;if(pcnet_receive(packet,sizeof(packet),&length)<=0||length<14+20+8||read16(packet+12)!=ETH_IPV4)continue;
