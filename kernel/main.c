@@ -393,10 +393,24 @@ static vally_u32 append_prompt_text(char *out,vally_u32 pos,vally_u32 cap,const 
     out[pos]=0;return pos;
 }
 
+static int parse_unsigned_token(const char **cursor,vally_u32 *value){
+    const char *p=*cursor;vally_u32 n=0,digits=0;
+    while(*p>='0'&&*p<='9'){if(++digits>5)return 0;n=n*10+(vally_u32)(*p-'0');++p;}
+    if(!digits||(*p&&*p!=' '))return 0;
+    while(*p==' ')++p;*cursor=p;*value=n;return 1;
+}
+static int parse_ipv4_token(const char **cursor,vally_u32 *address){
+    const char *p=*cursor;char token[16];vally_u32 n=0;
+    while(*p&&*p!=' '&&n+1<sizeof(token))token[n++]=*p++;
+    if(*p&&*p!=' ')return 0;token[n]=0;
+    if(!parse_ipv4_text(token,address))return 0;
+    while(*p==' ')++p;*cursor=p;return 1;
+}
+
 static void execute_prompt_command(const char *command,const char *username,char *directory,char *output,vally_u32 cap){
     output[0]=0;
     const char *arg;
-    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS PING TIME REBOOT SHUTDOWN",cap);
+    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS PING UDPSEND UDPRECV TIME REBOOT SHUTDOWN",cap);
     else if(command_equal(command,"WHOAMI"))copy_text(output,username,cap);
     else if(command_equal(command,"RAM")){
         vally_u32 n=0;copy_text(output,"FREE RAM MB: ",cap);
@@ -465,7 +479,35 @@ static void execute_prompt_command(const char *command,const char *username,char
                 if(pos+1<cap){pos=append_value(output,pos,rtt);output[pos]=0;}
             }else copy_text(output,"PING: REQUEST TIMED OUT OR NO ROUTE",cap);
         }
-    }else if(command_equal(command,"NET"))copy_text(output,network_configured?"DHCP IPV4 UDP DNS READY; TCP NOT IMPLEMENTED":pcnet_available?"PCNET READY; DHCP UNAVAILABLE":"PCNET UNAVAILABLE",cap);
+        else if((arg=prompt_argument(command,"UDPSEND"))!=0){
+        const char *cursor=arg;vally_u32 destination=0,port=0;
+        if(!parse_ipv4_token(&cursor,&destination)||!parse_unsigned_token(&cursor,&port)||port>65535||!cursor[0])
+            copy_text(output,"USAGE: UDPSEND IP PORT MESSAGE",cap);
+        else{
+            interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
+            int sent=network_udp_send(destination,49152,(vally_u16)port,cursor,(vally_u32)strlen(cursor));
+            interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
+            copy_text(output,sent?"UDP DATAGRAM SENT":"UDP SEND FAILED",cap);
+        }
+    }else if((arg=prompt_argument(command,"UDPRECV"))!=0){
+        const char *cursor=arg;vally_u32 port=0,source=0,length=0;vally_u16 source_port=0;
+        static char payload[192];payload[0]=0;
+        if(!parse_unsigned_token(&cursor,&port)||port>65535||port==0)copy_text(output,"USAGE: UDPRECV PORT",cap);
+        else{
+            interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
+            int received=network_udp_receive((vally_u16)port,&source,&source_port,payload,sizeof(payload)-1,&length,15000);
+            interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
+            if(received>0){
+                payload[length]=0;char ip[16];format_ipv4(source,ip);vally_u32 out=append_prompt_text(output,0,cap,"UDP FROM ");
+                out=append_prompt_text(output,out,cap,ip);out=append_prompt_text(output,out,cap,":");
+                if(out+1<cap)out=append_value(output,out,source_port);
+                out=append_prompt_text(output,out,cap," ");
+                for(vally_u32 i=0;i<length&&out+1<cap;++i){char ch=payload[i];output[out++]=(ch>=32&&ch<127)?ch:'.';}
+                output[out]=0;
+            }else copy_text(output,received==0?"UDP RECEIVE TIMEOUT":"UDP RECEIVE FAILED",cap);
+        }
+    }
+}else if(command_equal(command,"NET"))copy_text(output,network_configured?"DHCP IPV4 UDP DNS READY; TCP NOT IMPLEMENTED":pcnet_available?"PCNET READY; DHCP UNAVAILABLE":"PCNET UNAVAILABLE",cap);
     else if((arg=prompt_argument(command,"DNS"))!=0){
         vally_u32 address=0;
         interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
