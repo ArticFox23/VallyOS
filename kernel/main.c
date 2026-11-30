@@ -1202,7 +1202,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             vally_u32 bar_y=boot_info->framebuffer.height-22;
             if(mouse_right_pressed&&page==9&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
                mouse_state.y>=app_window_y+82&&mouse_state.y<app_window_y+118){
-                vally_fs_entry listed[8];vally_u32 count=fs_list(fs_current_directory,listed,8);
+                static vally_fs_entry listed[8];vally_u32 count=fs_list(fs_current_directory,listed,8);
                 vally_u32 row=(mouse_state.y-(app_window_y+82))/12;
                 vally_u32 first=fs_selected>2?fs_selected-2:0,index=first+row;
                 if(index<count&&!listed[index].is_directory){
@@ -1828,7 +1828,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if (!note_editing&&key==VALLY_KEY_BACKSPACE&&fs_current_directory[0]){
                 fs_current_directory[0]=0;fs_selected=0;opened_length=0;documents_status=0;
             } else if (!note_editing&&(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN)){
-                vally_fs_entry listed[8];vally_u32 count=fs_list(fs_current_directory,listed,8);
+                static vally_fs_entry listed[8];vally_u32 count=fs_list(fs_current_directory,listed,8);
                 if(count)fs_selected=(fs_selected+(key==VALLY_KEY_UP?count-1:1))%count;
                 opened_length=0;documents_status=0;
             } else if (!note_editing && character == 'n') {
@@ -1843,7 +1843,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 if(documents_status==1)fs_selected=0;
                 note_editing=0;
             } else if (!note_editing && key==VALLY_KEY_ENTER) {
-                vally_fs_entry listed[8];vally_u32 count=fs_list(fs_current_directory,listed,8);
+                static vally_fs_entry listed[8];vally_u32 count=fs_list(fs_current_directory,listed,8);
                 if(count){
                     if(fs_selected>=count)fs_selected=0;
                     if(listed[fs_selected].is_directory){
