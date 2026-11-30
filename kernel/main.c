@@ -337,6 +337,13 @@ static void copy_text(char *out,const char *in,vally_u32 cap){
     while(in[i]&&i+1<cap){out[i]=in[i];++i;}
     out[i]=0;
 }
+static int save_notepad_file(void){
+    if(!notepad_name[0]){
+        copy_text(notepad_name,"UNTITLED.TXT",sizeof(notepad_name));
+        copy_text(notepad_directory,"DOCUMENTS",sizeof(notepad_directory));
+    }
+    return fs_write(notepad_directory,notepad_name,notepad_content,notepad_length)==notepad_length;
+}
 static const char *prompt_argument(const char *command,const char *verb){
     vally_u32 i=0;
     while(verb[i]){
@@ -833,9 +840,10 @@ static void draw_notepad(const vally_boot_info *boot,const vally_graphics_theme 
         framebuffer_draw_text(boot,10,22+line_no*9,1,line,theme->foreground);
         ++line_no;
     }
-    draw_centered_text(boot,fb->height-13,status==2?ui_text("SAVE FAILED","SALVATAGGIO FALLITO"):
-                       ui_text("AUTOSAVED  F2 SAVE  ESC CLOSE","SALVATO  F2 SALVA  ESC CHIUDI"),
-                       status==2?theme->error:theme->foreground);
+    const char *status_text=status==2?ui_text("SAVE FAILED","SALVATAGGIO FALLITO"):
+                             status==1?ui_text("SAVED  F2 SAVE  ESC CLOSE","SALVATO  F2 SALVA  ESC CHIUDI"):
+                                       ui_text("UNSAVED  F2 SAVE  ESC CLOSE","NON SALVATO  F2 SALVA  ESC CHIUDI");
+    draw_centered_text(boot,fb->height-13,status_text,status==2?theme->error:status?theme->foreground:theme->sunlight);
 }
 
 static void draw_file_context(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected){
@@ -1395,6 +1403,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                         else RENDER_ACTIVE_WINDOW();
                     }else if(mouse_state.y>=app_window_y&&mouse_state.y<app_window_y+25&&mouse_state.x>=cx&&mouse_state.x<cx+18){
                          remember_window_geometry(page);
+                         if(page==17&&notepad_status==0)notepad_status=save_notepad_file()?1:2;
                         if(secondary_page){
                             page=secondary_page;app_window_x=secondary_x;app_window_y=secondary_y;app_window_width=secondary_width;app_window_height=secondary_height;secondary_page=0;app_window_maximized=0;
                             RENDER_ACTIVE_WINDOW();
@@ -1729,6 +1738,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     page=user_exists?3:4;login_options_active=0;login_length=0;
                     for(vally_u32 i=0;i<sizeof(login_password);++i)login_password[i]=0;
                 }else{
+                    if(notepad_status==0)notepad_status=save_notepad_file()?1:2;
                     static const char log_restart[]="POWER: restart requested\n";
                     static const char log_shutdown[]="POWER: shutdown requested\n";
                     fs_append("","SYSTEM.LOG",power_selected==1?log_restart:log_shutdown,
@@ -1751,8 +1761,8 @@ void kernel_main(const vally_boot_info *boot_info) {
             if(key==VALLY_KEY_ESCAPE)page=0;
             else if(key==VALLY_KEY_BACKSPACE&&prompt_length)prompt_line[--prompt_length]=0;
             else if(key==VALLY_KEY_ENTER){
-                if(command_equal(prompt_line,"REBOOT")){efi_reset_system(0);for(;;)__asm__ volatile("cli; hlt");}
-                else if(command_equal(prompt_line,"OFF")||command_equal(prompt_line,"SHUTDOWN")){efi_reset_system(2);for(;;)__asm__ volatile("cli; hlt");}
+                if(command_equal(prompt_line,"REBOOT")){if(notepad_status==0)notepad_status=save_notepad_file()?1:2;efi_reset_system(0);for(;;)__asm__ volatile("cli; hlt");}
+                else if(command_equal(prompt_line,"OFF")||command_equal(prompt_line,"SHUTDOWN")){if(notepad_status==0)notepad_status=save_notepad_file()?1:2;efi_reset_system(2);for(;;)__asm__ volatile("cli; hlt");}
                 else execute_prompt_command(prompt_line,saved_user.username,fs_current_directory,prompt_output,sizeof(prompt_output));
                 prompt_length=0;prompt_line[0]=0;
             }else if(character&&prompt_length<sizeof(prompt_line)-1){
@@ -1824,19 +1834,12 @@ void kernel_main(const vally_boot_info *boot_info) {
                 if(!calc_result[0])append_value(calc_result,0,answer);
             }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         } else if (page == 17) {
-            if(key==VALLY_KEY_ESCAPE)page=0;
-            else if(key==VALLY_KEY_OPTIONS){
-                if(!notepad_name[0]){copy_text(notepad_name,"UNTITLED.TXT",sizeof(notepad_name));copy_text(notepad_directory,"DOCUMENTS",sizeof(notepad_directory));}
-                notepad_status=fs_write(notepad_directory,notepad_name,notepad_content,notepad_length)==notepad_length?1:2;
-            }else if(key==VALLY_KEY_BACKSPACE&&notepad_length)notepad_content[--notepad_length]=0;
-            else if(key==VALLY_KEY_ENTER&&notepad_length<sizeof(notepad_content)-1)notepad_content[notepad_length++]='\n';
-            else if(character&&notepad_length<sizeof(notepad_content)-1)notepad_content[notepad_length++]=character;
+            if(key==VALLY_KEY_ESCAPE){if(notepad_status==0)notepad_status=save_notepad_file()?1:2;page=0;}
+            else if(key==VALLY_KEY_OPTIONS)notepad_status=save_notepad_file()?1:2;
+            else if(key==VALLY_KEY_BACKSPACE&&notepad_length){notepad_content[--notepad_length]=0;notepad_status=0;}
+            else if(key==VALLY_KEY_ENTER&&notepad_length<sizeof(notepad_content)-1){notepad_content[notepad_length++]='\n';notepad_content[notepad_length]=0;notepad_status=0;}
+            else if(character&&notepad_length<sizeof(notepad_content)-1){notepad_content[notepad_length++]=character;notepad_content[notepad_length]=0;notepad_status=0;}
             else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
-            if(key==VALLY_KEY_BACKSPACE||key==VALLY_KEY_ENTER||character){
-                notepad_content[notepad_length]=0;
-                if(!notepad_name[0]){copy_text(notepad_name,"UNTITLED.TXT",sizeof(notepad_name));copy_text(notepad_directory,"DOCUMENTS",sizeof(notepad_directory));}
-                notepad_status=fs_write(notepad_directory,notepad_name,notepad_content,notepad_length)==notepad_length?1:2;
-            }
         } else if (page == 6) {
             if (key == VALLY_KEY_ESCAPE) { page = settings_return_page; save_status = 0; }
             else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN) {
