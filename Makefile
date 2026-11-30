@@ -40,9 +40,8 @@ ifeq ($(MAKECMDGOALS),clean)
 all: $(BOOT_OUTPUT) $(KERNEL_OUTPUT)
 else ifeq ($(wildcard $(BEARSSL_DIR)/inc/bearssl.h),)
 all:
-	@command -v curl >/dev/null 2>&1 || { echo "curl is required to download the pinned BearSSL source"; exit 1; }
 	@$(MKDIR) $(BEARSSL_DIR) $(BUILD_DIR)
-	@curl --fail --location --retry 3 --output $(BUILD_DIR)/bearssl.tar.gz https://codeload.github.com/PetitLinux/BearSSL/tar.gz/$(BEARSSL_COMMIT)
+	@if command -v curl >/dev/null 2>&1; then curl --fail --location --retry 3 --output $(BUILD_DIR)/bearssl.tar.gz https://codeload.github.com/PetitLinux/BearSSL/tar.gz/$(BEARSSL_COMMIT); elif command -v wget >/dev/null 2>&1; then wget --tries=3 --output-document=$(BUILD_DIR)/bearssl.tar.gz https://codeload.github.com/PetitLinux/BearSSL/tar.gz/$(BEARSSL_COMMIT); else echo "curl or wget is required to download BearSSL"; exit 1; fi
 	@tar -xzf $(BUILD_DIR)/bearssl.tar.gz --strip-components=1 -C $(BEARSSL_DIR)
 	@rm -f $(BUILD_DIR)/bearssl.tar.gz
 	@$(MAKE) all
