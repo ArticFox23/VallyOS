@@ -4,6 +4,8 @@
 #include "network.h"
 #include "interrupts.h"
 
+extern int efi_get_time(vally_system_time *time);
+
 #define LOG_PART_CAP 4096U
 #define LOG_SNAPSHOT_CAP (LOG_PART_CAP*2U+32U)
 #define LOG_JSON_CAP 11264U
