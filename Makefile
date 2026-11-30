@@ -25,6 +25,12 @@ BOOT_OBJECTS = $(BUILD_DIR)/boot.obj $(BUILD_DIR)/console.obj $(BUILD_DIR)/loade
 KERNEL_OBJECTS = $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/interrupts.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/memory_utils.obj $(BUILD_DIR)/ide_disk.obj $(BUILD_DIR)/pcnet.obj $(BUILD_DIR)/network.obj $(BUILD_DIR)/framebuffer.obj $(BUILD_DIR)/keyboard.obj $(BUILD_DIR)/mouse.obj $(BUILD_DIR)/fs.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/gop.obj
 BOOT_OUTPUT = $(EFI_DIR)/BOOTX64.EFI
 KERNEL_OUTPUT = $(KERNEL_EFI_DIR)/KERNEL.EFI
+BEARSSL_DIR = third_party/bearssl
+ifeq ($(wildcard $(BEARSSL_DIR)/inc/bearssl.h),)
+$(shell git submodule update --init --quiet $(BEARSSL_DIR))
+endif
+BEARSSL_SOURCES = $(shell find $(BEARSSL_DIR)/src -type f -name '*.c' ! -name 'sysrng.c')
+BEARSSL_OBJECTS = $(patsubst $(BEARSSL_DIR)/src/%.c,$(BUILD_DIR)/bearssl/%.obj,$(BEARSSL_SOURCES))
 
 .PHONY: all clean
 all: $(BOOT_OUTPUT) $(KERNEL_OUTPUT)
@@ -64,6 +70,17 @@ $(BUILD_DIR)/pcnet.obj: $(KERNEL_DIR)/pcnet.c $(KERNEL_DIR)/pcnet.h $(KERNEL_DIR
 
 $(BUILD_DIR)/network.obj: $(KERNEL_DIR)/network.c $(KERNEL_DIR)/network.h $(KERNEL_DIR)/pcnet.h $(KERNEL_DIR)/interrupts.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
+
+
+$(BUILD_DIR)/bearssl/%.obj: $(BEARSSL_DIR)/src/%.c
+	$(MKDIR) $(dir $@)
+	$(CC) $(CFLAGS) -I$(BEARSSL_DIR)/inc -I$(BEARSSL_DIR)/src $< -o $@
+
+$(BUILD_DIR)/ca_roots.obj: $(KERNEL_DIR)/ca_roots.c $(BEARSSL_DIR)/inc/bearssl.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(BEARSSL_DIR)/inc $< -o $@
+
+$(BUILD_DIR)/tls.obj: $(KERNEL_DIR)/tls.c $(KERNEL_DIR)/tls.h $(KERNEL_DIR)/network.h $(BEARSSL_DIR)/inc/bearssl.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(KERNEL_DIR) -I$(BEARSSL_DIR)/inc $< -o $@
 
 $(BUILD_DIR)/framebuffer.obj: $(KERNEL_DIR)/framebuffer.c $(KERNEL_DIR)/framebuffer.h $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -mgeneral-regs-only -I$(KERNEL_DIR) $< -o $@
