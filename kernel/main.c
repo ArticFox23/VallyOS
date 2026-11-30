@@ -1654,7 +1654,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     if(wide&&mouse_state.x>=menu_x+8&&mouse_state.x<menu_x+panel_w-8&&mouse_state.y>=menu_y+18&&mouse_state.y<menu_y+35){
                         power_return_page=0;power_selected=0;page=11;
                         draw_power_options(boot_info,&kernel_themes[theme_index],power_selected);
-                    }else if(mouse_state.x>=menu_x&&mouse_state.x<menu_x+panel_w&&mouse_state.y>=row_top&&mouse_state.y<row_top+(wide?10:6)*14){
+                    }else if(mouse_state.x>=menu_x&&mouse_state.x<menu_x+panel_w&&mouse_state.y>=row_top&&mouse_state.y<row_top+(wide?11:6)*14){
                         start_selected=(mouse_state.y-row_top)/14;
                         if(wide||!start_menu_page||start_selected<4)key=VALLY_KEY_ENTER;
                     }else if(mouse_state.x<menu_x||mouse_state.x>=menu_x+panel_w||mouse_state.y<menu_y||mouse_state.y>=bar_y){
@@ -2248,7 +2248,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                        app_index == 4 ? 12 : app_index == 5 ? 13 :
                        app_index == 6 ? 14 : app_index == 7 ? 15 : app_index == 8 ? 16 : app_index == 9 ? 23 : 16;
                  open_window_geometry(page,boot_info);
-                if(page==23){browser_editing=1;browser_scroll=0;if(!browser_address[0])copy_text(browser_address,"https://example.com/",sizeof(browser_address));}
+                if(page==23){browser_editing=1;browser_scroll=0;if(!browser_address[0])copy_text(browser_address,"https://",sizeof(browser_address));}
                 if (page == 7) { task_second = ~0ULL; cpu_sample_ticks = timer_ticks(); cpu_sample_idle_ticks = timer_idle_ticks(); }
                 if(page==15){calendar_valid=efi_get_time(&calendar_time);if(calendar_valid){calendar_year=calendar_time.year;calendar_month=calendar_time.month;calendar_day=calendar_time.day;}}
                 if(is_window_app(page)){
