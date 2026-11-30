@@ -9,6 +9,7 @@
 #include "pcnet.h"
 #include "network.h"
 #include "web.h"
+#include "github_logs.h"
 
 #define GOP_PIXEL_RGB 0
 #define GOP_PIXEL_BGR 1
@@ -24,6 +25,7 @@ typedef struct {
 
 static vally_u32 ui_language, mouse_enabled, cursor_drawn, cursor_saved_x, cursor_saved_y;
 static vally_u32 login_options_active, task_tab, ide_available, pcnet_available, network_configured, power_status;
+static vally_u64 github_log_due_ms;
 static vally_u32 quick_original_theme;
 static vally_u32 fs_context,fs_context_selected;
 static char fs_context_name[VALLY_FS_NAME_CAPACITY];
@@ -412,7 +414,7 @@ static vally_u32 prompt_strlen(const char *text){vally_u32 n=0;while(text[n])++n
 static void execute_prompt_command(const char *command,const char *username,char *directory,char *output,vally_u32 cap){
     output[0]=0;
     const char *arg;
-    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS UDPSEND UDPRECV TCPSEND TIME REBOOT SHUTDOWN",cap);
+    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS UDPSEND UDPRECV TCPSEND LOGTOKEN LOGUPLOAD TIME REBOOT SHUTDOWN",cap);
     else if(command_equal(command,"WHOAMI"))copy_text(output,username,cap);
     else if(command_equal(command,"RAM")){
         vally_u32 n=0;copy_text(output,"FREE RAM MB: ",cap);
@@ -468,6 +470,13 @@ static void execute_prompt_command(const char *command,const char *username,char
         }
         vally_u32 p=0;copy_text(output,"CHECKSUM NOT CRYPTO: ",cap);while(output[p])++p;
         append_value(output,p,hash);while(output[p])++p;output[p++]=' ';append_value(output,p,checked);
+    }else if((arg=prompt_argument(command,"LOGTOKEN"))!=0){
+        if(!github_logs_set_token(arg))copy_text(output,"TOKEN INVALID; USE LOGTOKEN OFF TO CLEAR",cap);
+        else if(!github_logs_configured()){github_log_due_ms=0;copy_text(output,"GITHUB LOG UPLOAD DISABLED",cap);}
+        else{github_log_due_ms=timer_milliseconds();copy_text(output,"TOKEN SET IN RAM; LOG UPLOAD STARTING",cap);}
+    }else if(command_equal(command,"LOGUPLOAD")){
+        if(!github_logs_configured())copy_text(output,"SET A TOKEN FIRST WITH LOGTOKEN",cap);
+        else{github_log_due_ms=timer_milliseconds();copy_text(output,"LOG UPLOAD QUEUED",cap);}
     }else if((arg=prompt_argument(command,"PING"))!=0){
         vally_u32 target=0,rtt=0;
         if(!parse_ipv4_text(arg,&target))copy_text(output,"PING: USE PING A.B.C.D",cap);
@@ -551,14 +560,24 @@ static void execute_prompt_command(const char *command,const char *username,char
     else if(command_equal(command,"SHUTDOWN")||command_equal(command,"OFF"))copy_text(output,"USE SHUTDOWN KEY COMMAND",cap);
     else if(command[0])copy_text(output,"UNKNOWN COMMAND - TYPE HELP",cap);
 }
+static void draw_prompt_input_text(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 x,vally_u32 y,const char *input){
+    const char *secret=prompt_argument(input,"LOGTOKEN");
+    if(!secret){framebuffer_draw_text(boot,x,y,1,input,theme->foreground);return;}
+    framebuffer_draw_text(boot,x,y,1,"LOGTOKEN ",theme->foreground);
+    vally_u32 count=prompt_strlen(secret),limit=boot->framebuffer.width>x+54?(boot->framebuffer.width-x-54)/6:0;
+    if(count>limit)count=limit;
+    char masked[160];if(count>=sizeof(masked))count=sizeof(masked)-1;
+    for(vally_u32 i=0;i<count;++i)masked[i]='*';masked[count]=0;
+    framebuffer_draw_text(boot,x+54,y,1,masked,theme->foreground);
+}
 static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics_theme *theme,
                                 const char *input,const char *output){
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,boot->framebuffer.width,26,theme->accent);
-    framebuffer_draw_text(boot,10,38,1,"HELP DNS UDPSEND UDPRECV TCPSEND NET",theme->foreground);
+    framebuffer_draw_text(boot,10,38,1,"HELP DNS UDP TCP LOGTOKEN LOGUPLOAD",theme->foreground);
     framebuffer_draw_text(boot,10,62,1,output,theme->sunlight);
     framebuffer_draw_text(boot,10,84,1,"VALLYOS>",theme->accent);
-    framebuffer_draw_text(boot,68,84,1,input,theme->foreground);
+    draw_prompt_input_text(boot,theme,68,84,input);
     draw_centered_text(boot,boot->framebuffer.height-13,"ENTER RUN BACKSPACE EDIT ESC CLOSE",theme->foreground);
 }
 
@@ -586,7 +605,7 @@ static void draw_browser(const vally_boot_info *boot,const vally_graphics_theme 
 static void draw_prompt_input(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *input){
     vally_u32 width=boot->framebuffer.width>70?boot->framebuffer.width-70:1;
     framebuffer_fill_rect(boot,64,82,width,10,theme->background);
-    framebuffer_draw_text(boot,68,84,1,input,theme->foreground);
+    draw_prompt_input_text(boot,theme,68,84,input);
 }
 static void draw_calendar_editor_line(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *event_text){
     const vally_framebuffer_info *fb=&boot->framebuffer;
@@ -1455,7 +1474,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
     network_configured=(vally_u32)(pcnet_available&&network_dhcp_configure(2500));
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
-    static const char log_net[]="NETWORK: DHCP IPv4, UDP, DNS and TCP client ready; TLS/HTTPS unavailable\n";
+    static const char log_net[]="NETWORK: DHCP IPv4, UDP, DNS, TCP, TLS/HTTPS browser ready\n";
     static const char log_no_net[]="NETWORK: PCnet or DHCP unavailable\n";
     fs_append("","SYSTEM.LOG",network_configured?log_net:log_no_net,network_configured?sizeof(log_net)-1:sizeof(log_no_net)-1);
     static const char log_fs[]="FILESYSTEM: VallyOS volume mounted\n";
@@ -1507,7 +1526,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     restore_window_width=app_window_width;restore_window_height=app_window_height;
     vally_u32 window_drag_mode=0,window_drag_offset_x=0,window_drag_offset_y=0;
     vally_u32 page_before_start=0;
-    char prompt_line[64]={0},prompt_output[64]={0};
+    char prompt_line[160]={0},prompt_output[96]={0};
     static char browser_address[256]={0};
     vally_u32 browser_editing=1,browser_scroll=0;
     vally_u32 prompt_length=0;
@@ -1583,6 +1602,15 @@ void kernel_main(const vally_boot_info *boot_info) {
             vally_u32 load=elapsed?(vally_u32)(100-(idle_elapsed>elapsed?100:idle_elapsed*100/elapsed)):0;
             append_performance_log(load,diagnostic_now);
             diagnostics_ms=diagnostic_now;diagnostics_ticks=ticks;diagnostics_idle=idle;
+        }
+        if(github_logs_configured()&&diagnostic_now>=github_log_due_ms){
+            interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
+            int uploaded=network_configured&&github_logs_upload();
+            interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
+            github_log_due_ms=diagnostic_now+900000U;
+            static const char upload_ok[]="GITHUB: system logs uploaded\n";
+            static const char upload_fail[]="GITHUB: automatic upload failed\n";
+            (void)fs_append("","SYSTEM.LOG",uploaded?upload_ok:upload_fail,uploaded?sizeof(upload_ok)-1:sizeof(upload_fail)-1);
         }
         char character = 0;
         int mouse_updated = mouse_enabled && mouse_poll(&mouse_state, boot_info->framebuffer.width,
