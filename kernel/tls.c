@@ -1,0 +1,127 @@
+#include "tls.h"
+#include "network.h"
+#include "interrupts.h"
+#include <bearssl.h>
+
+#define TLS_REQUEST_CAP 768
+#define TLS_IO_TIMEOUT 10000U
+
+extern const br_x509_trust_anchor vally_ca_anchors[];
+extern const unsigned int vally_ca_anchor_count;
+extern int efi_get_time(vally_system_time *time);
+
+static br_ssl_client_context tls_client;
+static br_x509_minimal_context tls_x509;
+static br_sslio_context tls_io;
+static unsigned char tls_buffer[BR_SSL_BUFSIZE_BIDI];
+static char tls_request[TLS_REQUEST_CAP];
+static int tls_busy;
+
+static int tls_rdrand32(vally_u32 *value){
+    unsigned char ready=0;
+    __asm__ volatile(".byte 0x0f,0xc7,0xf0; setc %1"
+                     : "=a"(*value),"=qm"(ready)::"cc");
+    return ready!=0;
+}
+static int tls_rdrand_available(void){
+    vally_u32 a=1,b,c,d;
+    __asm__ volatile("cpuid":"+a"(a),"=b"(b),"=c"(c),"=d"(d));
+    return (c&(1U<<30))!=0;
+}
+static int tls_rdrand_seed(const br_prng_class **ctx){
+    unsigned char seed[32];
+    if(!ctx||!*ctx||!tls_rdrand_available())return 0;
+    for(vally_u32 i=0;i<8;++i){
+        vally_u32 word=0;int ok=0;
+        for(vally_u32 tries=0;tries<10&&!ok;++tries)
+            ok=tls_rdrand32(&word)&&word!=0&&word!=0xffffffffU;
+        if(!ok)return 0;
+        seed[i*4]=(unsigned char)word;seed[i*4+1]=(unsigned char)(word>>8);
+        seed[i*4+2]=(unsigned char)(word>>16);seed[i*4+3]=(unsigned char)(word>>24);
+    }
+    (*ctx)->update(ctx,seed,sizeof(seed));
+    for(vally_u32 i=0;i<sizeof(seed);++i)seed[i]=0;
+    return 1;
+}
+br_prng_seeder br_prng_seeder_system(const char **name){
+    if(name)*name=tls_rdrand_available()?"RDRAND":"none";
+    return tls_rdrand_available()?tls_rdrand_seed:0;
+}
+static int tls_read(void *context,unsigned char *data,size_t capacity){
+    (void)context;vally_u32 received=0;
+    int result=network_tcp_receive(data,(vally_u32)capacity,&received,TLS_IO_TIMEOUT);
+    return result>0?(int)received:-1;
+}
+static int tls_write(void *context,const unsigned char *data,size_t length){
+    (void)context;return network_tcp_send(data,(vally_u32)length);
+}
+static int tls_append(vally_u32 *used,const char *text,vally_u32 cap){
+    for(vally_u32 i=0;text[i];++i){if(*used+1>=cap)return 0;tls_request[(*used)++]=text[i];}
+    return 1;
+}
+static vally_u32 tls_unix_days(vally_u32 y,vally_u32 m,vally_u32 d){
+    int year=(int)y,month=(int)m;
+    year-=month<=2;
+    int era=(year>=0?year:year-399)/400;
+    unsigned yoe=(unsigned)(year-era*400);
+    unsigned doy=(153U*(unsigned)(month+(month>2?-3:9))+2U)/5U+d-1U;
+    unsigned doe=yoe*365U+yoe/4U-yoe/100U+doy;
+    return (vally_u32)(era*146097+(int)doe-719468);
+}
+static int tls_set_time(void){
+    vally_system_time time={0};
+    if(!efi_get_time(&time)||time.year<2020||time.month<1||time.month>12||
+       time.day<1||time.day>31||time.hour>23||time.minute>59||time.second>60)return 0;
+    br_x509_minimal_set_time(&tls_x509,tls_unix_days(time.year,time.month,time.day),
+        (vally_u32)time.hour*3600U+(vally_u32)time.minute*60U+time.second);
+    return 1;
+}
+static int tls_safe_text(const char *text,int path){
+    if(!text||!text[0])return 0;
+    for(vally_u32 i=0;text[i];++i){
+        unsigned char ch=(unsigned char)text[i];
+        if(ch<33||ch>126||ch=='\\'||(path&&(ch=='\r'||ch=='\n')))return 0;
+        if(!path&&(ch=='/'||ch=='?'||ch=='#'||ch=='@'))return 0;
+    }
+    return 1;
+}
+int tls_https_get(vally_u32 address,const char *hostname,const char *path,
+                  void *response,vally_u32 capacity,vally_u32 *length){
+    if(length)*length=0;
+    if(!address||!tls_safe_text(hostname,0)||!tls_safe_text(path,1)||
+       !response||capacity<1||!length||tls_busy)return 0;
+    tls_busy=1;
+    if(!network_tcp_connect(address,443,8000)){tls_busy=0;return 0;}
+    br_ssl_client_init_full(&tls_client,&tls_x509,vally_ca_anchors,vally_ca_anchor_count);
+    if(!tls_set_time()){
+        network_tcp_close();tls_busy=0;return 0;
+    }
+    br_ssl_engine_set_buffer(&tls_client.eng,tls_buffer,sizeof(tls_buffer),1);
+    if(!br_ssl_client_reset(&tls_client,hostname,0)){
+        network_tcp_close();tls_busy=0;return 0;
+    }
+    br_sslio_init(&tls_io,&tls_client.eng,tls_read,0,tls_write,0);
+    vally_u32 used=0;
+    int request_ok=tls_append(&used,"GET ",sizeof(tls_request))&&
+        tls_append(&used,path,sizeof(tls_request))&&
+        tls_append(&used," HTTP/1.0\r\nHost: ",sizeof(tls_request))&&
+        tls_append(&used,hostname,sizeof(tls_request))&&
+        tls_append(&used,"\r\nUser-Agent: VallyOS/1.0\r\nAccept: text/html,text/plain\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",sizeof(tls_request));
+    if(!request_ok||br_sslio_write_all(&tls_io,tls_request,used)<0||br_sslio_flush(&tls_io)<0){
+        network_tcp_close();tls_busy=0;return 0;
+    }
+    unsigned char *out=(unsigned char *)response;
+    vally_u32 total=0;int read_result=0;
+    while(total<capacity){
+        read_result=br_sslio_read(&tls_io,out+total,capacity-total);
+        if(read_result<0)break;
+        total+=(vally_u32)read_result;
+    }
+    int error=br_ssl_engine_last_error(&tls_client.eng);
+    network_tcp_close();tls_busy=0;
+    if(!total||error==BR_ERR_X509_TRUNCATED||error==BR_ERR_X509_EXPIRED||
+       error==BR_ERR_X509_NOT_CA||error==BR_ERR_X509_BAD_SERVER_NAME||
+       error==BR_ERR_X509_BAD_SIGNATURE||error==BR_ERR_X509_INVALID_VALUE)return 0;
+    *length=total;
+    return 1;
+}
