@@ -14,6 +14,7 @@ CFLAGS = --target=x86_64-pc-win32-coff \
          -fshort-wchar \
          -fno-stack-protector \
          -mno-red-zone \
+         -mno-stack-arg-probe \
          -Wall \
          -Wextra \
          -c
