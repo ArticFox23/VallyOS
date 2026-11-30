@@ -1043,6 +1043,7 @@ static void draw_field_contents(const vally_boot_info *boot, const vally_graphic
     }
 }
 
+static void draw_field(const vally_boot_info *,const vally_graphics_theme *,vally_u32,const char *,const char *,vally_u32,int,int);
 static void draw_user_selection(const vally_boot_info *b,const vally_graphics_theme *t,const vally_user_record *u,vally_u32 n,vally_u32 sel){
  const vally_framebuffer_info *f=&b->framebuffer;framebuffer_clear(b,t->background);framebuffer_fill_rect(b,0,0,f->width,26,t->accent);draw_centered_text(b,9,ui_text("CHOOSE A USER","SCEGLI UTENTE"),t->background);
  vally_u32 rows=n+1,top=(f->height-rows*20)/2;if(top<34)top=34;for(vally_u32 i=0;i<rows;++i){vally_u32 y=top+i*20;if(i==sel)framebuffer_fill_rect(b,(f->width-260)/2,y,260,17,t->accent);draw_centered_text(b,y+5,i<n?u[i].username:ui_text("ADD USER","AGGIUNGI UTENTE"),i==sel?t->background:t->foreground);}
@@ -1597,6 +1598,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             if(page==19)draw_user_selection(boot_info,&kernel_themes[theme_index],users,user_count,selected_user);
             else if(page==3)draw_login(boot_info,&kernel_themes[theme_index],saved_user.username,login_length,login_status,first_screen_ticks);
             else if(page==4)draw_setup(boot_info,&kernel_themes[theme_index],setup_username,setup_password,setup_confirmation,setup_field,setup_status,first_screen_ticks);
+            else if(page==11)draw_power_options(boot_info,&kernel_themes[theme_index],power_selected);
             continue;
         } else if (page == 3) {
             if (key == VALLY_KEY_QUICK_OPTIONS) {
