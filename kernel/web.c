@@ -184,7 +184,16 @@ static void html_to_text(const unsigned char *html,vally_u32 length,const char *
     if(!out)copy_string(page_text,"(pagina senza testo)",sizeof(page_text));
 }
 static int fetch_url(const char *url,char *final_url){
-    char working[WEB_URL_CAP];copy_string(working,url,sizeof(working));
+    char working[WEB_URL_CAP];
+    if(!url||!url[0])return 0;
+    if(starts_ci(url,"https://"))copy_string(working,url,sizeof(working));
+    else{
+        const char *host=starts_ci(url,"http://")?url+7:url;
+        vally_u32 n=text_length(host);
+        if(n+8>=sizeof(working))return 0;
+        copy_string(working,"https://",sizeof(working));
+        copy_string(working+8,host,sizeof(working)-8);
+    }
     for(vally_u32 redirects=0;redirects<=4;++redirects){
         char host[WEB_HOST_CAP],path[WEB_PATH_CAP];if(!url_parse(working,host,sizeof(host),path,sizeof(path)))return 0;
         vally_u32 response_len=0,status=0,payload_len=0;unsigned char *payload=0;int clean=0;
