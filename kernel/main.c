@@ -844,7 +844,7 @@ static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_t
     framebuffer_draw_text(boot,8,9,1,ui_text("PERFORMANCE","PRESTAZIONI"),tab?theme->foreground:theme->background);
     framebuffer_draw_text(boot,fb->width-64,9,1,ui_text("PROCESSES","PROCESSI"),tab?theme->background:theme->foreground);
     if(tab){
-        draw_centered_text(boot,35,ui_text("OPEN APP WINDOWS","FINESTRE APP APERTE"),theme->accent);
+        draw_centered_text(boot,35,ui_text("OPEN WINDOWS - NO PROCESS SCHEDULER","FINESTRE APERTE - NO SCHEDULER"),theme->accent);
         vally_u32 y=49;
         framebuffer_draw_text(boot,8,y,1,"VALLYOS KERNEL",theme->foreground);
         framebuffer_draw_text(boot,fb->width-70,y,1,"RUNNING",theme->accent);y+=12;
@@ -887,8 +887,8 @@ static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_t
     while(*label)line[n++]=*label++;n=append_value(line,n,fb->width);line[n++]='X';
     n=append_value(line,n,fb->height);line[n]=0;draw_centered_text(boot,top+step*7,line,theme->foreground);
     draw_centered_text(boot,top+step*8,ui_text("GPU LOAD: N/A","CARICO GPU: N/D"),theme->foreground);
-    draw_centered_text(boot,top+step*9,ui_text("DISK IDE: DRIVER NOT READY","DISCO IDE: DRIVER ASSENTE"),theme->error);
-    draw_centered_text(boot,top+step*10,ui_text("ETHERNET PCNET: NOT READY","ETHERNET PCNET: ASSENTE"),theme->error);
+    draw_centered_text(boot,top+step*9,fs_is_disk_backed()?ui_text("VALLYFS PERSISTENT ON IDE","VALLYFS PERSISTENTE SU IDE"):(ide_available?ui_text("IDE FOUND, VOLUME UNSUPPORTED","IDE RILEVATO, VOLUME NON SUPPORTATO"):ui_text("IDE DISK NOT FOUND","DISCO IDE NON RILEVATO")),fs_is_disk_backed()?theme->accent:theme->error);
+    draw_centered_text(boot,top+step*10,pcnet_available?ui_text("PCNET RESET; IP STACK NOT READY","PCNET RESET; STACK IP NON PRONTO"):ui_text("PCNET ADAPTER NOT FOUND","SCHEDA PCNET NON RILEVATA"),pcnet_available?theme->accent:theme->error);
     draw_centered_text(boot,top+step*11,ui_text("WIFI: NOT AVAILABLE","WIFI: NON DISPONIBILE"),theme->error);
     draw_centered_text(boot,fb->height-13,ui_text("ESC BACK","ESC INDIETRO"),theme->foreground);
 }
@@ -1615,8 +1615,17 @@ void kernel_main(const vally_boot_info *boot_info) {
                 else if(power_selected==1){
                     page=user_exists?3:4;login_options_active=0;login_length=0;
                     for(vally_u32 i=0;i<sizeof(login_password);++i)login_password[i]=0;
-                }else if(power_selected==2)power_status=efi_suspend_system()?1:2;
-                else {efi_reset_system(power_selected==3?0:2);for(;;)__asm__ volatile("cli; hlt");}
+                }else if(power_selected==2){
+                    static const char log_sleep[]="POWER: suspend requested\\n";
+                    fs_append("","SYSTEM.LOG",log_sleep,sizeof(log_sleep)-1);
+                    power_status=efi_suspend_system()?1:2;
+                }else {
+                    static const char log_restart[]="POWER: restart requested\\n";
+                    static const char log_shutdown[]="POWER: shutdown requested\\n";
+                    fs_append("","SYSTEM.LOG",power_selected==3?log_restart:log_shutdown,
+                              power_selected==3?sizeof(log_restart)-1:sizeof(log_shutdown)-1);
+                    efi_reset_system(power_selected==3?0:2);for(;;)__asm__ volatile("cli; hlt");
+                }
             } else {KERNEL_IDLE_HALT();continue;}
         } else if(page==18){
             if(key==VALLY_KEY_ESCAPE)page=quick_return_page;
@@ -1809,6 +1818,10 @@ void kernel_main(const vally_boot_info *boot_info) {
                 else if(fs_context_selected==2)
                     documents_status=fs_move(fs_current_directory,fs_context_name,"DOCUMENTS")?1:2;
                 else documents_status=fs_delete(fs_current_directory,fs_context_name)?1:2;
+                static const char log_file_ok[]="FILES: context action succeeded\\n";
+                static const char log_file_fail[]="FILES: context action failed\\n";
+                fs_append("","SYSTEM.LOG",documents_status==1?log_file_ok:log_file_fail,
+                          documents_status==1?sizeof(log_file_ok)-1:sizeof(log_file_fail)-1);
                 fs_context=0;fs_selected=0;
             } else if (key == VALLY_KEY_ESCAPE) page = 0;
             else if (!note_editing&&key==VALLY_KEY_BACKSPACE&&fs_current_directory[0]){
