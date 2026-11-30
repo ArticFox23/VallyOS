@@ -230,7 +230,9 @@ int network_tcp_receive(void *buffer,vally_u32 capacity,vally_u32 *length,vally_
     vally_u32 n=tcp.rx_len<capacity?tcp.rx_len:capacity;vally_u8 *dst=(vally_u8 *)buffer;
     for(vally_u32 i=0;i<n;++i)dst[i]=tcp.rx[i];
     for(vally_u32 i=n;i<tcp.rx_len;++i)tcp.rx[i-n]=tcp.rx[i];
-    tcp.rx_len-=n;*length=n;return n?1:0;
+    tcp.rx_len-=n;*length=n;
+    if(n)(void)tcp_send_seg(TCP_ACK,0,0,0); /* Reopen the advertised receive window after draining data. */
+    return n?1:0;
 }
 void network_tcp_close(void){
     if(!tcp.active)return;
