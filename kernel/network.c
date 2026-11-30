@@ -1,0 +1,129 @@
+#include "network.h"
+#include "pcnet.h"
+#include "interrupts.h"
+
+#define ETH_IPV4 0x0800
+#define ETH_ARP 0x0806
+#define DHCP_XID 0x56414c59U
+#define NET_FRAME_CAP 1600
+#define DHCP_PAYLOAD 300
+
+static vally_ipv4_config net_config;
+static vally_u8 gateway_mac[6];
+static vally_u32 dhcp_ready, gateway_mac_ready;
+static vally_u8 packet[NET_FRAME_CAP];
+
+static vally_u16 read16(const vally_u8 *p){return (vally_u16)(((vally_u16)p[0]<<8)|p[1]);}
+static vally_u32 read32(const vally_u8 *p){return ((vally_u32)p[0]<<24)|((vally_u32)p[1]<<16)|((vally_u32)p[2]<<8)|p[3];}
+static void put16(vally_u8 *p,vally_u16 v){p[0]=(vally_u8)(v>>8);p[1]=(vally_u8)v;}
+static void put32(vally_u8 *p,vally_u32 v){p[0]=(vally_u8)(v>>24);p[1]=(vally_u8)(v>>16);p[2]=(vally_u8)(v>>8);p[3]=(vally_u8)v;}
+static void fill(vally_u8 *p,vally_u8 v,vally_u32 n){for(vally_u32 i=0;i<n;++i)p[i]=v;}
+static void copy(vally_u8 *d,const vally_u8 *s,vally_u32 n){for(vally_u32 i=0;i<n;++i)d[i]=s[i];}
+static vally_u16 checksum(const vally_u8 *p,vally_u32 n){
+    vally_u32 sum=0;
+    for(vally_u32 i=0;i+1<n;i+=2)sum+=((vally_u32)p[i]<<8)|p[i+1];
+    if(n&1)sum+=(vally_u32)p[n-1]<<8;
+    while(sum>>16)sum=(sum&0xffffU)+(sum>>16);
+    return (vally_u16)~sum;
+}
+static vally_u32 ipv4_header(vally_u8 *ip,vally_u32 source,vally_u32 dest,vally_u16 payload,vally_u8 protocol){
+    fill(ip,0,20);ip[0]=0x45;put16(ip+2,(vally_u16)(20+payload));ip[8]=64;ip[9]=protocol;
+    put32(ip+12,source);put32(ip+16,dest);put16(ip+10,checksum(ip,20));return 20;
+}
+static int send_dhcp(vally_u8 type,vally_u32 requested,vally_u32 server){
+    vally_u8 *mac=(vally_u8 *)pcnet_mac_address();
+    fill(packet,0xff,6);copy(packet+6,mac,6);put16(packet+12,ETH_IPV4);
+    vally_u8 *ip=packet+14;ipv4_header(ip,0,0xffffffffU,8+DHCP_PAYLOAD,17);
+    vally_u8 *udp=ip+20;put16(udp,68);put16(udp+2,67);put16(udp+4,8+DHCP_PAYLOAD);put16(udp+6,0);
+    vally_u8 *d=udp+8;fill(d,0,DHCP_PAYLOAD);d[0]=1;d[1]=1;d[2]=6;put32(d+4,DHCP_XID);d[10]=0x80;copy(d+28,mac,6);
+    d[236]=99;d[237]=130;d[238]=83;d[239]=99;
+    vally_u32 n=240;d[n++]=53;d[n++]=1;d[n++]=type;d[n++]=61;d[n++]=7;d[n++]=1;copy(d+n,mac,6);n+=6;
+    if(type==3){d[n++]=50;d[n++]=4;put32(d+n,requested);n+=4;d[n++]=54;d[n++]=4;put32(d+n,server);n+=4;}
+    d[n++]=55;d[n++]=4;d[n++]=1;d[n++]=3;d[n++]=6;d[n++]=15;d[n++]=255;
+    return pcnet_send(packet,14+20+8+DHCP_PAYLOAD);
+}
+static int parse_dhcp(const vally_u8 *f,vally_u32 length,vally_u8 *message,vally_ipv4_config *cfg,vally_u32 *server){
+    if(length<14+20+8+240||read16(f+12)!=ETH_IPV4)return 0;
+    const vally_u8 *ip=f+14;vally_u32 ihl=(ip[0]&15U)*4U;
+    if((ip[0]>>4)!=4||ihl<20||length<14+ihl+8+240||ip[9]!=17)return 0;
+    const vally_u8 *udp=ip+ihl;if(read16(udp)!=67||read16(udp+2)!=68)return 0;
+    const vally_u8 *d=udp+8;if(d[0]!=2||read32(d+4)!=DHCP_XID||d[236]!=99||d[237]!=130||d[238]!=83||d[239]!=99)return 0;
+    *message=0;cfg->address=read32(d+16);*server=read32(d+20);
+    vally_u32 pos=240,limit=read16(udp+4)-8;
+    while(pos<limit){vally_u8 tag=d[pos++];if(tag==255)break;if(tag==0)continue;if(pos>=limit)break;
+        vally_u8 n=d[pos++];if(pos+n>limit)break;
+        if(tag==53&&n==1)*message=d[pos];
+        else if(tag==54&&n==4)*server=read32(d+pos);
+        else if(tag==1&&n==4)cfg->netmask=read32(d+pos);
+        else if(tag==3&&n>=4)cfg->gateway=read32(d+pos);
+        else if(tag==6&&n>=4)cfg->dns=read32(d+pos);
+        pos+=n;
+    }
+    return *message!=0;
+}
+int network_dhcp_configure(vally_u32 timeout_ms){
+    dhcp_ready=0;gateway_mac_ready=0;fill((vally_u8 *)&net_config,0,sizeof(net_config));
+    if(!pcnet_mac_address())return 0;
+    vally_u64 start=timer_milliseconds();vally_u32 offered=0,server=0,requested=0;
+    send_dhcp(1,0,0);
+    while(timer_milliseconds()-start<timeout_ms){
+        vally_u32 length=0;int got=pcnet_receive(packet,sizeof(packet),&length);
+        if(got>0){vally_u8 type=0;vally_ipv4_config candidate={0};vally_u32 candidate_server=0;
+            if(parse_dhcp(packet,length,&type,&candidate,&candidate_server)){
+                if(type==2&&!offered){offered=1;server=candidate_server;requested=candidate.address;send_dhcp(3,requested,server);}
+                else if(type==5&&offered&&candidate.address){net_config=candidate;dhcp_ready=1;return 1;}
+                else if(type==6)return 0;
+            }
+        }
+        __asm__ volatile("pause");
+    }
+    return 0;
+}
+int network_get_ipv4_config(vally_ipv4_config *config){if(!config||!dhcp_ready)return 0;*config=net_config;return 1;}
+static int resolve_gateway_mac(vally_u32 target,vally_u8 *out){
+    vally_u8 *mac=(vally_u8 *)pcnet_mac_address();
+    fill(packet,0xff,6);copy(packet+6,mac,6);put16(packet+12,ETH_ARP);
+    vally_u8 *a=packet+14;fill(a,0,28);put16(a,1);put16(a+2,ETH_IPV4);a[4]=6;a[5]=4;put16(a+6,1);
+    copy(a+8,mac,6);put32(a+14,net_config.address);put32(a+24,target);
+    if(!pcnet_send(packet,42))return 0;
+    vally_u64 until=timer_milliseconds()+700;
+    while(timer_milliseconds()<until){
+        vally_u32 len=0;if(pcnet_receive(packet,sizeof(packet),&len)>0&&len>=42&&read16(packet+12)==ETH_ARP){
+            const vally_u8 *r=packet+14;if(read16(r+6)==2&&read32(r+14)==target){copy(out,r+8,6);return 1;}
+        }
+    }
+    return 0;
+}
+static int skip_dns_name(const vally_u8 *p,vally_u32 len,vally_u32 *offset){
+    vally_u32 i=*offset,steps=0;
+    while(i<len&&steps++<128){vally_u8 n=p[i++];if(!n){*offset=i;return 1;}if((n&0xc0)==0xc0){if(i>=len)return 0;*offset=i+1;return 1;}if(n&0xc0||i+n>len)return 0;i+=n;}
+    return 0;
+}
+int network_dns_resolve(const char *hostname,vally_u32 *address){
+    if(!dhcp_ready||!hostname||!hostname[0]||!address||!net_config.dns)return 0;
+    vally_u8 dest_mac[6];vally_u32 next_hop=((net_config.dns&net_config.netmask)==(net_config.address&net_config.netmask))?net_config.dns:net_config.gateway;
+    if(!next_hop||!resolve_gateway_mac(next_hop,dest_mac))return 0;
+    vally_u8 query[512];fill(query,0,sizeof(query));put16(query,0x5641);put16(query+2,0x0100);put16(query+4,1);
+    vally_u32 q=12,pos=0;
+    while(hostname[pos]){vally_u32 end=pos;while(hostname[end]&&hostname[end]!='.')++end;vally_u32 n=end-pos;if(!n||n>63||q+n+6>=sizeof(query))return 0;query[q++]=(vally_u8)n;for(vally_u32 i=0;i<n;++i){char ch=hostname[pos+i];query[q++]=(vally_u8)(ch>='A'&&ch<='Z'?ch+32:ch);}pos=end;if(hostname[pos]=='.')++pos;else if(hostname[pos])return 0;}
+    query[q++]=0;put16(query+q,1);put16(query+q+2,1);q+=4;
+    fill(packet,0,14);copy(packet,dest_mac,6);copy(packet+6,(const vally_u8 *)pcnet_mac_address(),6);put16(packet+12,ETH_IPV4);
+    vally_u8 *ip=packet+14;ipv4_header(ip,net_config.address,net_config.dns,(vally_u16)(8+q),17);
+    vally_u8 *udp=ip+20;put16(udp,49152);put16(udp+2,53);put16(udp+4,(vally_u16)(8+q));put16(udp+6,0);copy(udp+8,query,q);
+    if(!pcnet_send(packet,14+20+8+q))return 0;
+    vally_u64 until=timer_milliseconds()+1500;
+    while(timer_milliseconds()<until){
+        vally_u32 len=0;if(pcnet_receive(packet,sizeof(packet),&len)<=0||len<42||read16(packet+12)!=ETH_IPV4)continue;
+        const vally_u8 *rip=packet+14;vally_u32 ihl=(rip[0]&15U)*4U;if((rip[0]>>4)!=4||rip[9]!=17||len<14+ihl+8+12)continue;
+        const vally_u8 *ru= rip+ihl;if(read16(ru)!=53||read16(ru+2)!=49152)continue;
+        const vally_u8 *dns=ru+8;vally_u32 dn=read16(ru+4)-8;if(read16(dns)!=0x5641||(read16(dns+2)&0x800f)!=0x8000||read16(dns+6)==0)continue;
+        vally_u32 off=12;if(!skip_dns_name(dns,dn,&off)||off+4>dn)continue;off+=4;
+        vally_u16 answers=read16(dns+6);
+        for(vally_u32 a=0;a<answers&&off+12<=dn;++a){
+            if(!skip_dns_name(dns,dn,&off)||off+10>dn)break;
+            vally_u16 type=read16(dns+off),klass=read16(dns+off+2),rdlen=read16(dns+off+8);off+=10;
+            if(off+rdlen>dn)break;if(type==1&&klass==1&&rdlen==4){*address=read32(dns+off);return 1;}off+=rdlen;
+        }
+    }
+    return 0;
+}
