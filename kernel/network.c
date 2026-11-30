@@ -99,6 +99,34 @@ static int skip_dns_name(const vally_u8 *p,vally_u32 len,vally_u32 *offset){
     while(i<len&&steps++<128){vally_u8 n=p[i++];if(!n){*offset=i;return 1;}if((n&0xc0)==0xc0){if(i>=len)return 0;*offset=i+1;return 1;}if(n&0xc0||i+n>len)return 0;i+=n;}
     return 0;
 }
+int network_ping(vally_u32 target,vally_u32 *elapsed_ms){
+    if(elapsed_ms)*elapsed_ms=0;
+    if(!dhcp_ready||!target||target==0xffffffffU||!elapsed_ms)return 0;
+    if(target==net_config.address)return 1;
+    vally_u32 next_hop=((target&net_config.netmask)==(net_config.address&net_config.netmask))?target:net_config.gateway;
+    vally_u8 destination_mac[6];
+    if(!next_hop||!resolve_gateway_mac(next_hop,destination_mac))return 0;
+    vally_u8 *mac=(vally_u8 *)pcnet_mac_address();
+    copy(packet,destination_mac,6);copy(packet+6,mac,6);put16(packet+12,ETH_IPV4);
+    vally_u8 *ip=packet+14;ipv4_header(ip,net_config.address,target,24,1);
+    vally_u8 *icmp=ip+20;fill(icmp,0,24);icmp[0]=8;put16(icmp+4,0x5641);put16(icmp+6,1);
+    static const char payload[]="VALLY-PING";
+    for(vally_u32 i=0;i<sizeof(payload)-1;++i)icmp[8+i]=(vally_u8)payload[i];
+    put16(icmp+2,checksum(icmp,24));
+    vally_u64 started=timer_milliseconds();
+    if(!pcnet_send(packet,14+20+24))return 0;
+    vally_u64 deadline=started+1500;
+    while(timer_milliseconds()<deadline){
+        vally_u32 length=0;if(pcnet_receive(packet,sizeof(packet),&length)<=0||length<14+20+8||read16(packet+12)!=ETH_IPV4)continue;
+        const vally_u8 *reply_ip=packet+14;vally_u32 ihl=(reply_ip[0]&15U)*4U;
+        if((reply_ip[0]>>4)!=4||reply_ip[9]!=1||ihl<20||length<14+ihl+8||read32(reply_ip+12)!=target)continue;
+        const vally_u8 *reply=reply_ip+ihl;
+        if(reply[0]!=0||reply[1]!=0||read16(reply+4)!=0x5641||read16(reply+6)!=1)continue;
+        *elapsed_ms=(vally_u32)(timer_milliseconds()-started);return 1;
+    }
+    return 0;
+}
+
 int network_dns_resolve(const char *hostname,vally_u32 *address){
     if(!dhcp_ready||!hostname||!hostname[0]||!address||!net_config.dns)return 0;
     vally_u8 dest_mac[6];vally_u32 next_hop=((net_config.dns&net_config.netmask)==(net_config.address&net_config.netmask))?net_config.dns:net_config.gateway;
