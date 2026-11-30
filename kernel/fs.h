@@ -20,6 +20,8 @@ vally_u32 fs_write(const char *directory, const char *name, const char *buffer, 
 int fs_copy(const char *source_directory,const char *source_name,const char *destination_directory,const char *destination_name);
 int fs_move(const char *source_directory,const char *source_name,const char *destination_directory);
 int fs_delete(const char *directory,const char *name);
+int fs_create_directory(const char *parent,const char *name);
+int fs_rename(const char *directory,const char *old_name,const char *new_name);
 vally_u64 fs_bytes_read(void);
 vally_u64 fs_bytes_written(void);
 
