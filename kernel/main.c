@@ -22,6 +22,8 @@ typedef struct {
 
 static vally_u32 ui_language, mouse_enabled, cursor_drawn, cursor_saved_x, cursor_saved_y;
 static vally_u32 login_options_active, task_tab, ide_available, pcnet_available, power_status;
+static vally_u32 fs_context,fs_context_selected;
+static char fs_context_name[VALLY_FS_NAME_CAPACITY];
 static vally_u32 startup_timer_hz = VALLY_TIMER_HZ;
 static vally_u32 cursor_saved[8][8];
 static char opened_content[64];
@@ -731,6 +733,19 @@ static void draw_documents(const vally_boot_info *boot,const vally_graphics_them
     }
 }
 
+static void draw_file_context(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected){
+    static const char *en[]={"OPEN","COPY TO DESKTOP","MOVE TO DOCUMENTS","DELETE"};
+    static const char *it[]={"APRI","COPIA SUL DESKTOP","SPOSTA IN DOCUMENTI","ELIMINA"};
+    framebuffer_fill_rect(boot,14,78,170,61,theme->foreground);
+    framebuffer_fill_rect(boot,15,79,168,59,theme->background);
+    for(vally_u32 i=0;i<4;++i){
+        vally_u32 y=81+i*14;
+        if(i==selected)framebuffer_fill_rect(boot,17,y,164,13,theme->accent);
+        framebuffer_draw_text(boot,21,y+3,1,ui_language?it[i]:en[i],
+                              i==selected?theme->background:theme->foreground);
+    }
+}
+
 static void draw_about(const vally_boot_info *boot, const vally_graphics_theme *theme) {
     framebuffer_clear(boot, theme->background);
     draw_centered_text(boot,boot->framebuffer.height/2-32,ui_text("ABOUT VALLYOS","INFO VALLYOS"),theme->accent);
@@ -1127,7 +1142,8 @@ void kernel_main(const vally_boot_info *boot_info) {
         else if(page==5)draw_about(&app_window_view,&kernel_themes[theme_index]); \
         else if(page==6)draw_settings(&app_window_view,&kernel_themes[theme_index],selected_setting,save_status,region_index,performance_profile); \
         else if(page==7)draw_task_manager(&app_window_view,&kernel_themes[theme_index],cpu_load,task_second,memory_total_pages(),memory_available_pages(),task_tab); \
-        else if(page==9)draw_documents(&app_window_view,&kernel_themes[theme_index],fs_current_directory,note_draft,note_editing,documents_status,fs_selected); \
+        else if(page==9)draw_documents(&app_window_view,&kernel_themes[theme_index],fs_current_directory,note_draft,note_editing,documents_status,fs_selected);
+        if(page==9&&fs_context)draw_file_context(&app_window_view,&kernel_themes[theme_index],fs_context_selected); \
         else if(page==10)draw_clock_settings(&app_window_view,&kernel_themes[theme_index],&clock_time,clock_valid,clock_field,region_index,clock_status); \
         else if(page==12)draw_network_page(&app_window_view,&kernel_themes[theme_index]); \
         else if(page==13)draw_command_prompt(&app_window_view,&kernel_themes[theme_index],prompt_line,prompt_output); \
@@ -1169,6 +1185,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                                                          boot_info->framebuffer.height);
         vally_key key = keyboard_poll(&character);
         int mouse_pressed=mouse_updated&&(mouse_state.buttons&1)&&!(previous_mouse_buttons&1);
+        int mouse_right_pressed=mouse_updated&&(mouse_state.buttons&2)&&!(previous_mouse_buttons&2);
         if((page==0||is_window_app(page))&&!(login_options_active&&page==1)){
             vally_u64 seconds=timer_milliseconds()/1000;
             if(seconds!=desktop_second){
@@ -1182,6 +1199,16 @@ void kernel_main(const vally_boot_info *boot_info) {
             if(page==0||page==3||page==4||page==8||page==11||is_window_app(page))
                 draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
             vally_u32 bar_y=boot_info->framebuffer.height-22;
+            if(mouse_right_pressed&&page==9&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
+               mouse_state.y>=app_window_y+82&&mouse_state.y<app_window_y+118){
+                vally_fs_entry listed[8];vally_u32 count=fs_list(fs_current_directory,listed,8);
+                vally_u32 row=(mouse_state.y-(app_window_y+82))/12;
+                vally_u32 first=fs_selected>2?fs_selected-2:0,index=first+row;
+                if(index<count&&!listed[index].is_directory){
+                    fs_selected=index;copy_text(fs_context_name,listed[index].name,sizeof(fs_context_name));
+                    fs_context=1;fs_context_selected=0;opened_length=0;RENDER_ACTIVE_WINDOW();
+                }
+            }
             if(mouse_pressed){
                 if((page==3||page==4)&&mouse_state.y>=boot_info->framebuffer.height-38){
                     if(mouse_state.x<boot_info->framebuffer.width/2){
@@ -1316,6 +1343,14 @@ void kernel_main(const vally_boot_info *boot_info) {
                              mouse_state.y>=app_window_y+56&&mouse_state.y<app_window_y+136){
                         selected_setting=(mouse_state.y-(app_window_y+56))/16;
                         if(selected_setting<5)key=VALLY_KEY_ENTER;
+                    }else if(page==9&&fs_context&&mouse_state.x>=app_window_x+17&&
+                             mouse_state.x<app_window_x+187&&mouse_state.y>=app_window_y+25+78&&
+                             mouse_state.y<app_window_y+25+139){
+                        fs_context_selected=(mouse_state.y-(app_window_y+25+81))/14;
+                        if(fs_context_selected>3)fs_context_selected=3;
+                        key=VALLY_KEY_ENTER;
+                    }else if(page==9&&fs_context){
+                        fs_context=0;RENDER_ACTIVE_WINDOW();
                     }else if(page==9&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
                              mouse_state.y>=app_window_y+82&&mouse_state.y<app_window_y+118){
                         fs_selected=(fs_selected>2?fs_selected-2:0)+(mouse_state.y-(app_window_y+82))/12;
@@ -1762,7 +1797,20 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if(key==VALLY_KEY_TAB){task_tab=1-task_tab;RENDER_ACTIVE_WINDOW();}
             else {KERNEL_IDLE_HALT();continue;}
         } else if (page == 9) {
-            if (key == VALLY_KEY_ESCAPE) page = 0;
+            if(fs_context&&key==VALLY_KEY_ESCAPE)fs_context=0;
+            else if(fs_context&&(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN))
+                fs_context_selected=(fs_context_selected+(key==VALLY_KEY_UP?3:1))%4;
+            else if(fs_context&&key==VALLY_KEY_ENTER){
+                if(fs_context_selected==0){
+                    opened_length=fs_read(fs_current_directory,fs_context_name,opened_content,sizeof(opened_content)-1);
+                    opened_content[opened_length]=0;documents_status=1;
+                }else if(fs_context_selected==1)
+                    documents_status=fs_copy(fs_current_directory,fs_context_name,"DESKTOP",fs_context_name)?1:2;
+                else if(fs_context_selected==2)
+                    documents_status=fs_move(fs_current_directory,fs_context_name,"DOCUMENTS")?1:2;
+                else documents_status=fs_delete(fs_current_directory,fs_context_name)?1:2;
+                fs_context=0;fs_selected=0;
+            } else if (key == VALLY_KEY_ESCAPE) page = 0;
             else if (!note_editing&&key==VALLY_KEY_BACKSPACE&&fs_current_directory[0]){
                 fs_current_directory[0]=0;fs_selected=0;opened_length=0;documents_status=0;
             } else if (!note_editing&&(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN)){
