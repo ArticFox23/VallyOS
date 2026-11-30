@@ -155,6 +155,10 @@ int fs_init(void) {
         static const char log_header[]="VALLYOS SYSTEM LOG\n";
         if(fs_write("","SYSTEM.LOG",log_header,sizeof(log_header)-1)!=sizeof(log_header)-1)return 0;
     }
+    if(find_node("","PERF.LOG")<0){
+        static const char performance_header[]="VALLYOS PERFORMANCE LOG\n";
+        (void)fs_write("","PERF.LOG",performance_header,sizeof(performance_header)-1);
+    }
     return 1;
 }
 int fs_is_disk_backed(void){return disk_backed!=0;}
