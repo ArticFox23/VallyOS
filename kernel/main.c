@@ -263,7 +263,7 @@ static void draw_mouse_cursor(const vally_boot_info *boot,const vally_graphics_t
 
 static void draw_power_options(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected){
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    const char *items[]={ui_text("LOCK","BLOCCA"),ui_text("RESTART","RIAVVIA"),ui_text("SHUT DOWN","SPEGNI")};
+    const char *items[]={ui_text("LOCK","BLOCCA"),ui_text("RESTART","RIAVVIA"),ui_text("SHUT DOWN","ARRESTA")};
     vally_u32 x=(fb->width-260)/2,y=(fb->height-104)/2;
     erase_mouse_cursor(boot);
     framebuffer_fill_rect(boot,x+3,y+4,260,104,0x00091220);
@@ -373,7 +373,7 @@ static const char *prompt_argument(const char *command,const char *verb){
 static void execute_prompt_command(const char *command,const char *username,char *directory,char *output,vally_u32 cap){
     output[0]=0;
     const char *arg;
-    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET TIME REBOOT SHUTDOWN",cap);
+    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS TIME REBOOT SHUTDOWN",cap);
     else if(command_equal(command,"WHOAMI"))copy_text(output,username,cap);
     else if(command_equal(command,"RAM")){
         vally_u32 n=0;copy_text(output,"FREE RAM MB: ",cap);
@@ -1444,6 +1444,10 @@ void kernel_main(const vally_boot_info *boot_info) {
                     if(mouse_state.x>=(boot_info->framebuffer.width-260)/2&&mouse_state.x<(boot_info->framebuffer.width+260)/2&&mouse_state.y>=start_y&&mouse_state.y<start_y+54){
                         power_selected=(mouse_state.y-start_y)/18;if(power_selected>2)power_selected=2;key=VALLY_KEY_ENTER;
                     }
+                }else if(page==1&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+app_window_height){
+                    if(mouse_state.y>=app_window_y+app_window_height-24)
+                        key=mouse_state.x<app_window_x+app_window_width/2?VALLY_KEY_ENTER:VALLY_KEY_ESCAPE;
+                    else key=mouse_state.x<app_window_x+app_window_width/2?VALLY_KEY_LEFT:VALLY_KEY_RIGHT;
                 }else if(is_window_app(page)&&!(login_options_active&&page==1)){
                     if(secondary_page&&mouse_state.x>=secondary_x&&mouse_state.x<secondary_x+secondary_width&&
                        mouse_state.y>=secondary_y&&mouse_state.y<secondary_y+secondary_height){
@@ -1698,7 +1702,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         if (page == 4) {
             if(key==VALLY_KEY_ESCAPE){page=setup_return_page?setup_return_page:(user_count?19:4);for(vally_u32 i=0;i<sizeof(setup_password);++i){setup_password[i]=0;setup_confirmation[i]=0;}setup_username[0]=0;setup_field=0;setup_status=0;continue;}
             if (key == VALLY_KEY_QUICK_OPTIONS) {
-                quick_return_page=4;quick_selected=0;quick_status=0;page=18;
+                quick_return_page=4;quick_selected=0;quick_status=0;quick_original_theme=theme_index;login_options_active=1;page=18;
                 draw_quick_settings(boot_info,&kernel_themes[theme_index],theme_index,quick_selected,quick_status);continue;
             }
             if (key == VALLY_KEY_OPTIONS) {
