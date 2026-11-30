@@ -29,9 +29,6 @@ static vally_u32 port_read32(vally_u16 port) {
     __asm__ volatile ("inl %1, %0" : "=a"(value) : "Nd"(port));
     return value;
 }
-static void port_write32(vally_u16 port,vally_u32 value) {
-    __asm__ volatile ("outl %0, %1" : : "a"(value), "Nd"(port));
-}
 
 /* This probes PCI function 1022:2000 and resets its I/O registers.
    DMA rings, interrupts and the Ethernet/IP protocols are not initialized. */
@@ -50,7 +47,7 @@ int pcnet_probe_reset(void) {
             vally_u32 base=bar&~3U;
             if(!base||base>0xfffcU)return 0;
             vally_u32 command=pci_read(0,(vally_u8)device,(vally_u8)function,4);
-            pci_write(0,(vally_u8)device,(vally_u8)function,4,command|1U);
+            pci_write(0,(vally_u8)device,(vally_u8)function,4,(command&0xffffU)|1U);
             adapter_port=(vally_u16)base;
             (void)port_read32((vally_u16)(adapter_port+0x14));
             return 1;
