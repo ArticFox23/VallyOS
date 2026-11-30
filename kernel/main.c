@@ -1231,7 +1231,7 @@ static void append_pending_crash(void){
     pos=log_append_hex64(line,pos,crash.cr2);pos=log_append_text(line,pos," subsystem=");
     pos=log_append_text(line,pos,crash_context_text(crash.context));pos=log_append_text(line,pos," uptime_ms=");
     pos=append_value(line,pos,crash.uptime_ms);line[pos++]='\n';
-    if(fs_append("","SYSTEM.LOG",line,pos)==pos)(void)efi_clear_crash_record();
+    if(fs_append("","SYSTEM.LOG",line,pos))(void)efi_clear_crash_record();
 }
 static void append_performance_log(vally_u32 cpu,vally_u64 uptime){
     char line[180]="PERF uptime_s=";vally_u32 pos=14;
@@ -1240,7 +1240,7 @@ static void append_performance_log(vally_u32 cpu,vally_u64 uptime){
     pos=append_value(line,pos,memory_available_pages()/256);pos=log_append_text(line,pos," fs_read=");
     pos=append_value(line,pos,fs_bytes_read());pos=log_append_text(line,pos," fs_written=");
     pos=append_value(line,pos,fs_bytes_written());line[pos++]='\n';
-    (void)fs_append("","SYSTEM.LOG",line,pos);
+    (void)fs_append("","PERF.LOG",line,pos);
 }
 
 
