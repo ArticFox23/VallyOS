@@ -1481,7 +1481,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     }else if(page==7&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+50){
                         task_tab=mouse_state.x>=app_window_x+app_window_width-84;RENDER_ACTIVE_WINDOW();
                     }else if(page==6&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
-                             mouse_state.y>=app_window_y+56&&mouse_state.y<app_window_y+136){
+                             mouse_state.y>=app_window_y+56&&mouse_state.y<app_window_y+152){
                         selected_setting=(mouse_state.y-(app_window_y+56))/16;
                         if(selected_setting<6)key=VALLY_KEY_ENTER;
                     }else if(page==9&&fs_context&&mouse_state.x>=app_window_x+17&&
@@ -1730,7 +1730,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if(character=='a'||character=='A'){if(user_count>=VALLY_USER_LIMIT)user_status=5;else{setup_username[0]=setup_password[0]=setup_confirmation[0]=0;setup_field=0;setup_status=0;setup_return_page=20;page=4;}}
             else if((character=='d'||character=='D')&&user_count){if(user_count<=1||command_equal(users[selected_user].username,saved_user.username))user_status=3;else{vally_user_record removed=users[selected_user];for(vally_u32 i=selected_user;i+1<user_count;++i)users[i]=users[i+1];--user_count;if(efi_save_users(users,user_count)){if(selected_user>=user_count)selected_user=user_count-1;user_status=2;}else{for(vally_u32 i=user_count;i>selected_user;--i)users[i]=users[i-1];users[selected_user]=removed;++user_count;user_status=4;}}}
             else if((character=='p'||character=='P')&&user_count){managed_user=selected_user;new_password[0]=confirm_password[0]=0;password_field=0;user_status=0;page=21;}
-            else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
+            else if(!character&&key==VALLY_KEY_NONE&&!mouse_pressed){KERNEL_IDLE_HALT();continue;}
         }else if(page==21){
             char *value=password_field?confirm_password:new_password;vally_u32 length=0;while(value[length])++length;
             if(key==VALLY_KEY_ESCAPE){page=20;user_status=0;new_password[0]=confirm_password[0]=0;}
