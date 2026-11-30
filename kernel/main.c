@@ -339,7 +339,7 @@ static void execute_prompt_command(const char *command,const char *username,char
         vally_fs_entry entries[8];vally_u32 n=fs_list("DOCUMENTS",entries,8),p=0;
         copy_text(output,"RAM FILES: ",cap);while(output[p])++p;append_value(output,p,n);
     }else if(command_equal(command,"VERIFY")){
-        vally_fs_entry entries[8];static char data[4096];vally_u32 count=fs_list("DOCUMENTS",entries,8);
+        vally_fs_entry entries[16];static char data[4096];vally_u32 count=fs_list("DOCUMENTS",entries,16);
         vally_u64 hash=14695981039346656037ULL;vally_u32 checked=0;
         for(vally_u32 i=0;i<count&&i<8;++i){
             if(entries[i].is_directory)continue;
