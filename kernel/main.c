@@ -434,9 +434,8 @@ static void execute_prompt_command(const char *command,const char *username,char
 }
 static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics_theme *theme,
                                 const char *input,const char *output){
-    framebuffer_clear(boot,0x00101820);
+    framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,boot->framebuffer.width,26,theme->accent);
-    draw_centered_text(boot,9,"VALLYOS PROMPT",theme->background);
     framebuffer_draw_text(boot,10,38,1,"HELP WHOAMI RAM FILES VERIFY DOWNLOAD NET DISK TIME",theme->foreground);
     framebuffer_draw_text(boot,10,62,1,output,theme->sunlight);
     framebuffer_draw_text(boot,10,84,1,"VALLYOS>",theme->accent);
@@ -1049,12 +1048,12 @@ static void draw_user_selection(const vally_boot_info *b,const vally_graphics_th
  draw_centered_text(b,f->height-13,ui_text("UP DOWN SELECT ENTER SIGN IN ESC POWER","SU GIU SCEGLI INVIO ACCEDI ESC ALIMENTAZIONE"),t->foreground);
 }
 static void draw_user_manager(const vally_boot_info *b,const vally_graphics_theme *t,const vally_user_record *u,vally_u32 n,vally_u32 sel,vally_u32 st){
- const vally_framebuffer_info *f=&b->framebuffer;framebuffer_clear(b,t->background);framebuffer_fill_rect(b,0,0,f->width,26,t->accent);draw_centered_text(b,9,ui_text("USER ACCOUNTS","UTENTI"),t->background);draw_centered_text(b,34,ui_text("UP DOWN SELECT A ADD D REMOVE P PASSWORD","SU GIU SCEGLI A AGGIUNGI D RIMUOVI P PASSWORD"),t->accent);
- for(vally_u32 i=0;i<n;++i){vally_u32 y=50+i*18;if(i==sel)framebuffer_fill_rect(b,(f->width-280)/2,y,280,16,t->accent);draw_centered_text(b,y+4,u[i].username,i==sel?t->background:t->foreground);}
- if(st)draw_centered_text(b,55+n*18,st==1?ui_text("USER ADDED","UTENTE AGGIUNTO"):st==2?ui_text("USER REMOVED","UTENTE RIMOSSO"):st==3?ui_text("CANNOT REMOVE ACTIVE OR LAST USER","IMPOSSIBILE RIMUOVERE UTENTE ATTIVO O UNICO"):st==4?ui_text("SAVE FAILED","SALVATAGGIO FALLITO"):st==5?ui_text("MAXIMUM USERS REACHED","NUMERO MASSIMO UTENTI"):st==6?ui_text("SELECT A USER","SELEZIONA UN UTENTE"):ui_text("PASSWORD CHANGED","PASSWORD MODIFICATA"),st==3||st==4?t->error:t->foreground);draw_centered_text(b,f->height-13,ui_text("ESC BACK","ESC INDIETRO"),t->foreground);
+ const vally_framebuffer_info *f=&b->framebuffer;framebuffer_clear(b,t->background);draw_centered_text(b,10,ui_text("UP DOWN SELECT A ADD D REMOVE P PASSWORD","SU GIU SCEGLI A AGGIUNGI D RIMUOVI P PASSWORD"),t->accent);
+ for(vally_u32 i=0;i<n;++i){vally_u32 y=28+i*18;if(i==sel)framebuffer_fill_rect(b,(f->width-280)/2,y,280,16,t->accent);draw_centered_text(b,y+4,u[i].username,i==sel?t->background:t->foreground);}
+ if(st)draw_centered_text(b,33+n*18,st==1?ui_text("USER ADDED","UTENTE AGGIUNTO"):st==2?ui_text("USER REMOVED","UTENTE RIMOSSO"):st==3?ui_text("CANNOT REMOVE ACTIVE OR LAST USER","IMPOSSIBILE RIMUOVERE UTENTE ATTIVO O UNICO"):st==4?ui_text("SAVE FAILED","SALVATAGGIO FALLITO"):st==5?ui_text("MAXIMUM USERS REACHED","NUMERO MASSIMO UTENTI"):st==6?ui_text("SELECT A USER","SELEZIONA UN UTENTE"):ui_text("PASSWORD CHANGED","PASSWORD MODIFICATA"),st==3||st==4?t->error:t->foreground);draw_centered_text(b,f->height-13,ui_text("ESC BACK","ESC INDIETRO"),t->foreground);
 }
 static void draw_password_change(const vally_boot_info *b,const vally_graphics_theme *t,const char *p,const char *c,vally_u32 field,vally_u32 st){
- const vally_framebuffer_info *f=&b->framebuffer;vally_u32 top=(f->height-112)/2,n=0;while(p[n])++n;framebuffer_clear(b,t->background);framebuffer_fill_rect(b,0,0,f->width,26,t->accent);draw_centered_text(b,9,ui_text("CHANGE PASSWORD","CAMBIA PASSWORD"),t->background);draw_field(b,t,top,"NEW PASSWORD",p,n,1,field==0);n=0;while(c[n])++n;draw_field(b,t,top+36,"CONFIRM PASSWORD",c,n,1,field==1);
+ const vally_framebuffer_info *f=&b->framebuffer;vally_u32 top=(f->height-112)/2,n=0;while(p[n])++n;framebuffer_clear(b,t->background);draw_field(b,t,top,"NEW PASSWORD",p,n,1,field==0);n=0;while(c[n])++n;draw_field(b,t,top+36,"CONFIRM PASSWORD",c,n,1,field==1);
  draw_centered_text(b,top+74,st==1?ui_text("PASSWORD MIN 4 CHARS","PASSWORD MINIMO 4 CARATTERI"):st==2?ui_text("PASSWORDS DO NOT MATCH","PASSWORD DIVERSE"):st==3?ui_text("SAVE FAILED","SALVATAGGIO FALLITO"):ui_text("TAB NEXT ENTER SAVE ESC CANCEL","TAB AVANTI INVIO SALVA ESC ANNULLA"),st?t->error:t->foreground);
 }
 static void draw_setup_status(const vally_boot_info *boot, const vally_graphics_theme *theme,
@@ -1909,11 +1908,10 @@ void kernel_main(const vally_boot_info *boot_info) {
                 } else if(selected_setting==4) {
                     performance_profile=(performance_profile+1)%3;timer_set_frequency(performance_profile==0?100:performance_profile==1?50:20);
                     save_status=efi_save_performance(performance_profile)?1:2;cpu_sample_ticks=timer_ticks();cpu_sample_idle_ticks=timer_idle_ticks();task_second=~0ULL;
-                }else if(user_count&&command_equal(saved_user.username,users[0].username)){
-                    selected_user=0;user_status=0;page=20;
-                }else if(selected_setting==6){
-                    info_return_page=6;page=2;
-                }else save_status=3;
+                }else if(selected_setting==5){
+                    if(user_count&&command_equal(saved_user.username,users[0].username)){selected_user=0;user_status=0;page=20;}
+                    else save_status=3;
+                }else{info_return_page=6;page=2;}
             } else {
                 KERNEL_IDLE_HALT();
                 continue;
