@@ -21,7 +21,8 @@ typedef struct {
 } vally_graphics_theme;
 
 static vally_u32 ui_language, mouse_enabled, cursor_drawn, cursor_saved_x, cursor_saved_y;
-static vally_u32 login_options_active, task_tab, ide_available, pcnet_available;
+static vally_u32 login_options_active, task_tab, ide_available, pcnet_available, power_status;
+static vally_u32 quick_original_theme;
 static vally_u32 fs_context,fs_context_selected;
 static char fs_context_name[VALLY_FS_NAME_CAPACITY];
 static vally_u32 startup_timer_hz = VALLY_TIMER_HZ;
@@ -274,7 +275,8 @@ static void draw_power_options(const vally_boot_info *boot,const vally_graphics_
         if(i==selected)framebuffer_fill_rect(boot,x+18,row_y,224,16,theme->accent);
         draw_centered_text(boot,row_y+4,items[i],i==selected?theme->background:theme->foreground);
     }
-    draw_centered_text(boot,y+86,ui_text("ESC CANCEL","ESC ANNULLA"),theme->foreground);
+    draw_centered_text(boot,y+72,power_status?ui_text("POWER REQUEST FAILED - INPUT RESTORED","ARRESTO NON RIUSCITO - INPUT ATTIVO"):ui_text("ESC CANCEL","ESC ANNULLA"),power_status?theme->error:theme->foreground);
+    draw_centered_text(boot,y+91,ui_text("ESC CANCEL","ESC ANNULLA"),theme->foreground);
     cursor_drawn=0;draw_mouse_cursor(boot,theme);
 }
 static void draw_quick_settings(const vally_boot_info *boot,const vally_graphics_theme *theme,
@@ -1373,7 +1375,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                         power_return_page=page;power_selected=0;page=11;
                         draw_power_options(boot_info,&kernel_themes[theme_index],power_selected);
                     }else{
-                        quick_return_page=page;quick_selected=0;quick_status=0;page=18;
+                        quick_return_page=page;quick_selected=0;quick_status=0;quick_original_theme=theme_index;login_options_active=1;page=18;
                         draw_quick_settings(boot_info,&kernel_themes[theme_index],theme_index,quick_selected,quick_status);
                     }
                 }else if(page==0){
@@ -1617,7 +1619,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             continue;
         } else if (page == 3) {
             if (key == VALLY_KEY_QUICK_OPTIONS) {
-                quick_return_page=3;quick_selected=0;quick_status=0;page=18;
+                quick_return_page=3;quick_selected=0;quick_status=0;quick_original_theme=theme_index;login_options_active=1;page=18;
                 draw_quick_settings(boot_info,&kernel_themes[theme_index],theme_index,quick_selected,quick_status);continue;
             }
             if (key == VALLY_KEY_OPTIONS) {
@@ -1804,26 +1806,26 @@ void kernel_main(const vally_boot_info *boot_info) {
                     static const char log_shutdown[]="POWER: shutdown requested\n";
                     fs_append("","SYSTEM.LOG",power_selected==1?log_restart:log_shutdown,
                               power_selected==1?sizeof(log_restart)-1:sizeof(log_shutdown)-1);
-                    efi_reset_system(power_selected==1?0:2);for(;;)__asm__ volatile("cli; hlt");
+                    power_status=0;efi_reset_system(power_selected==1?0:2);power_status=1;page=11;
                 }
             }else {KERNEL_IDLE_HALT();continue;}
         } else if(page==18){
-            if(key==VALLY_KEY_ESCAPE)page=quick_return_page;
+            if(key==VALLY_KEY_ESCAPE){page=quick_return_page;if(login_options_active){theme_index=quick_original_theme;login_options_active=0;}}
             else if(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN)
                 quick_selected=(quick_selected+(key==VALLY_KEY_UP?2:1))%3;
             else if(key==VALLY_KEY_LEFT||key==VALLY_KEY_RIGHT){
                 if(quick_selected==1)theme_index=(theme_index+(key==VALLY_KEY_RIGHT?1:KERNEL_THEME_COUNT-1))%KERNEL_THEME_COUNT;
                 quick_status=0;
             }else if(key==VALLY_KEY_ENTER&&quick_selected==1){
-                quick_status=efi_save_theme(theme_index)?1:0;
-                if(quick_status)saved_theme_index=theme_index;
+                if(login_options_active)quick_status=1;
+                else{quick_status=efi_save_theme(theme_index)?1:0;if(quick_status)saved_theme_index=theme_index;}
             }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         } else if(page==13){
             if(key==VALLY_KEY_ESCAPE)page=0;
             else if(key==VALLY_KEY_BACKSPACE&&prompt_length)prompt_line[--prompt_length]=0;
             else if(key==VALLY_KEY_ENTER){
-                if(command_equal(prompt_line,"REBOOT")){if(notepad_status==0)notepad_status=save_notepad_file()?1:2;efi_reset_system(0);for(;;)__asm__ volatile("cli; hlt");}
-                else if(command_equal(prompt_line,"OFF")||command_equal(prompt_line,"SHUTDOWN")){if(notepad_status==0)notepad_status=save_notepad_file()?1:2;efi_reset_system(2);for(;;)__asm__ volatile("cli; hlt");}
+                if(command_equal(prompt_line,"REBOOT")){if(notepad_status==0)notepad_status=save_notepad_file()?1:2;efi_reset_system(0);copy_text(prompt_output,"RESET REQUEST RETURNED",sizeof(prompt_output));}
+                else if(command_equal(prompt_line,"OFF")||command_equal(prompt_line,"SHUTDOWN")){if(notepad_status==0)notepad_status=save_notepad_file()?1:2;efi_reset_system(2);copy_text(prompt_output,"SHUTDOWN FAILED - INPUT RESTORED",sizeof(prompt_output));}
                 else execute_prompt_command(prompt_line,saved_user.username,fs_current_directory,prompt_output,sizeof(prompt_output));
                 prompt_length=0;prompt_line[0]=0;prompt_output_changed=1;
             }else if(character&&prompt_length<sizeof(prompt_line)-1){
