@@ -828,6 +828,7 @@ static void draw_documents(const vally_boot_info *boot,const vally_graphics_them
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,boot->framebuffer.width,26,theme->accent);
     draw_centered_text(boot,9,directory[0]?directory:ui_text("THIS PC","QUESTO PC"),theme->background);
+    if(directory[0])framebuffer_draw_text(boot,7,9,1,"<",theme->background);
     draw_centered_text(boot,38,fs_is_disk_backed()?ui_text("VALLYOS VDI FILE SYSTEM","FILE SYSTEM VDI VALLYOS"):
                        ide_available?ui_text("DISK HAS PARTITIONS / UNSUPPORTED","DISCO CON PARTIZIONI / NON SUPPORTATO"):
                                      ui_text("IDE DISK NOT FOUND","DISCO IDE NON TROVATO"),
@@ -1196,6 +1197,14 @@ static int check_page_allocator(void) {
 
 #define KERNEL_IDLE_HALT() do { interrupts_set_idle(1); __asm__ volatile ("hlt"); interrupts_set_idle(0); } while (0)
 
+static void documents_go_parent(void){
+    char parent[VALLY_FS_NAME_CAPACITY]={0};
+    if(fs_get_parent_directory(fs_current_directory,parent,sizeof(parent)))
+        copy_text(fs_current_directory,parent,sizeof(fs_current_directory));
+    else fs_current_directory[0]=0;
+    fs_selected=0;opened_length=0;documents_status=0;
+}
+
 void kernel_main(const vally_boot_info *boot_info) {
     if (!boot_info || boot_info->magic != VALLY_BOOT_INFO_MAGIC ||
         boot_info->version != VALLY_BOOT_INFO_VERSION ||
@@ -1494,6 +1503,8 @@ void kernel_main(const vally_boot_info *boot_info) {
                         activate_minimized_window(index,&page);RENDER_ACTIVE_WINDOW();
                     }else if(mouse_state.y>=bar_y&&mouse_state.x>=boot_info->framebuffer.width-68){
                         page_before_start=page;page=8;start_menu_page=0;start_selected=0;draw_start_menu(boot_info,&kernel_themes[theme_index],start_selected,saved_user.username);
+                    }else if(page==9&&fs_current_directory[0]&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+30&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+50){
+                        key=VALLY_KEY_BACKSPACE;
                     }else if(page==15&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+app_window_height){
                         vally_u32 cx=mouse_state.x-(app_window_x+3),cy=mouse_state.y-(app_window_y+25);
                         vally_u32 fw=app_window_view.framebuffer.width,fh=app_window_view.framebuffer.height;
@@ -2051,10 +2062,8 @@ void kernel_main(const vally_boot_info *boot_info) {
                 fs_append("","SYSTEM.LOG",documents_status==1?log_file_ok:log_file_fail,
                           documents_status==1?sizeof(log_file_ok)-1:sizeof(log_file_fail)-1);
                 fs_context=0;fs_selected=0;
-            } else if (key == VALLY_KEY_ESCAPE) page = 0;
-            else if (!note_editing&&key==VALLY_KEY_BACKSPACE&&fs_current_directory[0]){
-                fs_current_directory[0]=0;fs_selected=0;opened_length=0;documents_status=0;
-            } else if (!note_editing&&(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN)){
+            } else if (key == VALLY_KEY_ESCAPE) {if(fs_current_directory[0])documents_go_parent();else page=0;}
+            else if (!note_editing&&key==VALLY_KEY_BACKSPACE&&fs_current_directory[0])documents_go_parent(); else if (!note_editing&&(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN)){
                 static vally_fs_entry listed[16];vally_u32 count=fs_list(fs_current_directory,listed,16);
                 if(count)fs_selected=(fs_selected+(key==VALLY_KEY_UP?count-1:1))%count;
                 opened_length=0;documents_status=0;
