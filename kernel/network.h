@@ -12,4 +12,5 @@ typedef struct {
 int network_dhcp_configure(vally_u32 timeout_ms);
 int network_get_ipv4_config(vally_ipv4_config *config);
 int network_dns_resolve(const char *hostname, vally_u32 *address);
+int network_ping(vally_u32 address, vally_u32 *elapsed_ms);
 #endif
