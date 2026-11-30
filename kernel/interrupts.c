@@ -32,6 +32,7 @@ typedef void (*interrupt_handler)(void);
 
 static idt_entry idt[IDT_ENTRY_COUNT] __attribute__((aligned(16)));
 static const vally_boot_info *active_boot_info;
+static volatile vally_u32 active_crash_context;
 
 static void set_gate(vally_u32 vector, interrupt_handler handler, vally_u16 selector) {
     vally_u64 address = (vally_u64)handler;
@@ -50,19 +51,39 @@ static void draw_hex(vally_u32 value, char *text) {
         text[i] = digits[(value >> ((7 - i) * 4)) & 0xf];
     text[8] = '\0';
 }
+static void draw_hex64(vally_u64 value,char *text){
+    static const char digits[]="0123456789ABCDEF";
+    for(vally_u32 i=0;i<16;++i)text[i]=digits[(value>>((15-i)*4))&15];
+    text[16]=0;
+}
+static const char *crash_context_name(vally_u32 context){
+    static const char *names[]={"KERNEL","MEMORY","STORAGE","NETWORK","UI"};
+    return context<5?names[context]:"UNKNOWN";
+}
 
-static __attribute__((noreturn)) void exception_stop(vally_u32 vector, vally_u64 error_code) {
-    if (active_boot_info) {
-        char vector_text[9], error_text[9];
-        draw_hex(vector, vector_text);
-        draw_hex((vally_u32)error_code, error_text);
-        framebuffer_clear(active_boot_info, 0x00300018);
-        framebuffer_draw_text(active_boot_info, 24, 24, 2, "KERNEL EXCEPTION", 0x00ffffff);
-        framebuffer_draw_text(active_boot_info, 24, 58, 1, "VECTOR", 0x00ffffff);
-        framebuffer_draw_text(active_boot_info, 72, 58, 1, vector_text, 0x00ffffff);
-        framebuffer_draw_text(active_boot_info, 24, 74, 1, "ERROR CODE", 0x00ffffff);
-        framebuffer_draw_text(active_boot_info, 84, 74, 1, error_text, 0x00ffffff);
-        framebuffer_draw_text(active_boot_info, 24, 104, 1, "SYSTEM HALTED", 0x00ffffff);
+static __attribute__((noreturn)) void exception_stop(vally_u32 vector,vally_u64 error_code,
+                                                               const interrupt_frame *frame){
+    vally_u64 cr2=0;
+    if(vector==14)__asm__ volatile("mov %%cr2,%0":"=r"(cr2));
+    vally_crash_record record={VALLY_CRASH_MAGIC,VALLY_CRASH_VERSION,vector,active_crash_context,
+        error_code,frame?frame->instruction_pointer:0,frame?frame->flags:0,cr2,timer_milliseconds()};
+    (void)efi_save_crash_record(&record);
+    if(active_boot_info){
+        char vector_text[9],error_text[9],rip_text[17],cr2_text[17];
+        draw_hex(vector,vector_text);draw_hex((vally_u32)error_code,error_text);
+        draw_hex64(record.instruction_pointer,rip_text);draw_hex64(cr2,cr2_text);
+        framebuffer_clear(active_boot_info,0x00300018);
+        framebuffer_draw_text(active_boot_info,24,24,2,"KERNEL EXCEPTION",0x00ffffff);
+        framebuffer_draw_text(active_boot_info,24,58,1,"VECTOR",0x00ffffff);
+        framebuffer_draw_text(active_boot_info,72,58,1,vector_text,0x00ffffff);
+        framebuffer_draw_text(active_boot_info,24,74,1,"ERROR CODE",0x00ffffff);
+        framebuffer_draw_text(active_boot_info,84,74,1,error_text,0x00ffffff);
+        framebuffer_draw_text(active_boot_info,24,96,1,"SUBSYSTEM",0x00ffffff);
+        framebuffer_draw_text(active_boot_info,84,96,1,crash_context_name(active_crash_context),0x00ffffff);
+        framebuffer_draw_text(active_boot_info,24,112,1,"RIP",0x00ffffff);
+        framebuffer_draw_text(active_boot_info,48,112,1,rip_text,0x00ffffff);
+        if(vector==14){framebuffer_draw_text(active_boot_info,24,128,1,"CR2",0x00ffffff);framebuffer_draw_text(active_boot_info,48,128,1,cr2_text,0x00ffffff);}
+        framebuffer_draw_text(active_boot_info,24,active_boot_info->framebuffer.height-14,1,"SAVED FOR NEXT BOOT - SYSTEM HALTED",0x00ffffff);
     }
     for (;;) __asm__ volatile ("cli; hlt");
 }
@@ -70,12 +91,12 @@ static __attribute__((noreturn)) void exception_stop(vally_u32 vector, vally_u64
 #define DEFINE_EXCEPTION_NO_ERROR(vector) \
     __attribute__((interrupt)) static void exception_##vector(interrupt_frame *frame) { \
         (void)frame; \
-        exception_stop(vector, 0); \
+        exception_stop(vector,0,frame); \
     }
 #define DEFINE_EXCEPTION_ERROR(vector) \
     __attribute__((interrupt)) static void exception_##vector(interrupt_frame *frame, vally_u64 error_code) { \
         (void)frame; \
-        exception_stop(vector, error_code); \
+        exception_stop(vector,error_code,frame); \
     }
 
 DEFINE_EXCEPTION_NO_ERROR(0)
@@ -216,3 +237,5 @@ void interrupts_init(const vally_boot_info *boot_info) {
     port_out(0xa1, 0xff);
     __asm__ volatile ("sti" ::: "memory");
 }
+
+void interrupts_set_crash_context(vally_u32 context){active_crash_context=context;}
