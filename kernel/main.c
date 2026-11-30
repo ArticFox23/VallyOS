@@ -600,7 +600,6 @@ static void draw_logs(const vally_boot_info *boot,const vally_graphics_theme *th
         while(pos<size&&data[pos]!='\n'&&data[pos]!='\r'&&n<columns){++pos;++n;}
         starts[count]=(vally_u16)begin;lengths[count]=(vally_u16)n;++count;
         while(pos<size&&(data[pos]=='\n'||data[pos]=='\r'))++pos;
-        if(!n&&pos<size)++pos;
     }
     framebuffer_clear(boot,theme->background);
     vally_u32 half=fb->width/2;
