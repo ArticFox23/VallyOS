@@ -1489,10 +1489,10 @@ void kernel_main(const vally_boot_info *boot_info) {
                     }else if(page==16&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+app_window_height){
                         vally_u32 cx=mouse_state.x-(app_window_x+3),cy=mouse_state.y-(app_window_y+25);
                         vally_u32 fw=app_window_view.framebuffer.width,fh=app_window_view.framebuffer.height;
-                        vally_u32 cellw=(fw-32)/4;if(cellw>56)cellw=56;
-                        vally_u32 cellh=fh<150?14:fh<190?18:24,x0=(fw-cellw*4)/2;
-                        if(cy>=54&&cy<54+cellh*4&&cx>=x0&&cx<x0+cellw*4){
-                            vally_u32 col=(cx-x0)/cellw,row=(cy-54)/cellh,index=row*4+col;
+                        vally_u32 cellw=(fw-32)/4;if(cellw>64)cellw=64;
+                        vally_u32 cellh=fh<150?14:fh<190?18:25,x0=(fw-cellw*4)/2;
+                        if(cy>=66&&cy<66+cellh*4&&cx>=x0&&cx<x0+cellw*4){
+                            vally_u32 col=(cx-x0)/cellw,row=(cy-66)/cellh,index=row*4+col;
                             static const char keys[]={'7','8','9','+','4','5','6','-','1','2','3','*',0,'0','=','/'};
                             char chosen=keys[index];
                             if(chosen=='+'||chosen=='-'||chosen=='*'||chosen=='/'){
