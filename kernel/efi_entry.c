@@ -208,6 +208,46 @@ int efi_save_user(const vally_user_record *user) {
                                           sizeof(*user), (void *)user) == 0;
 }
 
+#define VALLY_USER_DATABASE_MAGIC 0x56555344U
+typedef struct {
+    vally_u32 magic,version,count;
+    vally_user_record users[VALLY_USER_LIMIT];
+} vally_user_database;
+static efi_char16 users_variable_name[] = L"VallyOSUsers";
+
+static int valid_user_record(const vally_user_record *user){
+    return user->magic==VALLY_USER_MAGIC&&user->version==VALLY_USER_VERSION&&
+           user->username[0]&&user->username[VALLY_USER_NAME_CAPACITY-1]=='\\0';
+}
+vally_u32 efi_load_users(vally_user_record *users,vally_u32 capacity){
+    if(!users||!capacity||!runtime_services||!runtime_services->get_variable)return 0;
+    vally_user_database database={0};
+    usize size=sizeof(database);
+    efi_status status=runtime_services->get_variable(users_variable_name,&user_guid,0,&size,&database);
+    if(status==0&&size==sizeof(database)&&database.magic==VALLY_USER_DATABASE_MAGIC&&
+       database.version==VALLY_USER_VERSION&&database.count&&database.count<=VALLY_USER_LIMIT&&
+       database.count<=capacity){
+        for(vally_u32 i=0;i<database.count;++i){
+            if(!valid_user_record(&database.users[i]))return 0;
+            users[i]=database.users[i];
+        }
+        return database.count;
+    }
+    vally_user_record legacy={0};
+    if(efi_load_user(&legacy)){users[0]=legacy;return 1;}
+    return 0;
+}
+int efi_save_users(const vally_user_record *users,vally_u32 count){
+    if(!users||!count||count>VALLY_USER_LIMIT||!runtime_services||!runtime_services->set_variable)return 0;
+    vally_user_database database={.magic=VALLY_USER_DATABASE_MAGIC,.version=VALLY_USER_VERSION,.count=count};
+    for(vally_u32 i=0;i<count;++i){
+        if(!valid_user_record(&users[i]))return 0;
+        database.users[i]=users[i];
+    }
+    return runtime_services->set_variable(users_variable_name,&user_guid,EFI_VARIABLE_FLAGS,
+                                          sizeof(database),&database)==0;
+}
+
 static void halt_cpu(void) {
     for (;;) __asm__ volatile ("hlt");
 }
