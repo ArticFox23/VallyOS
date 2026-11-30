@@ -123,6 +123,8 @@ static int create_node(const char *parent,const char *name,vally_u32 directory) 
     if(!parent||!name||!name[0]||find_node(parent,name)>=0)return -1;
     if(parent[0]){
         int parent_index=find_node("",parent);
+        if(parent_index<0)for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i)
+            if(nodes[i].used&&nodes[i].directory&&string_equal(nodes[i].name,parent)){parent_index=(int)i;break;}
         if(parent_index<0||!nodes[parent_index].directory)return -1;
     }
     for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i)if(!nodes[i].used){
@@ -268,6 +270,9 @@ int fs_delete(const char *directory,const char *name){
     return 1;
 }
 int fs_create_directory(const char *parent,const char *name){
+    if(!name||!name[0])return 0;
+    for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i)
+        if(nodes[i].used&&nodes[i].directory&&string_equal(nodes[i].name,name))return 0;
     return create_node(parent,name,1)>=0;
 }
 int fs_rename(const char *directory,const char *old_name,const char *new_name){
