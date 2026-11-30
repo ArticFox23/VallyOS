@@ -567,7 +567,7 @@ static void draw_browser(const vally_boot_info *boot,const vally_graphics_theme 
     const char *url=address[0]?address:"https://";
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,6,30,fb->width>12?fb->width-12:fb->width,18,theme->accent);
-    framebuffer_draw_text(boot,12,35,1,url,theme->foreground);
+    framebuffer_draw_text(boot,12,35,1,url,editing?theme->background:theme->foreground);
     framebuffer_draw_text(boot,12,54,1,web_status(),theme->accent);
     const char *text=web_page_text();
     vally_u32 cols=fb->width>24?(fb->width-24)/6:1;if(cols>120)cols=120;
