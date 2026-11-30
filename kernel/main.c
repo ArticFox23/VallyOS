@@ -303,21 +303,29 @@ static void draw_quick_settings(const vally_boot_info *boot,const vally_graphics
 }
 static void draw_network_page(const vally_boot_info *boot,const vally_graphics_theme *theme){
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    cursor_drawn=0;
-    framebuffer_clear(boot,theme->background);
+    char mac_line[24]="MAC ";
+    static const char hex[]="0123456789ABCDEF";
+    const vally_u8 *mac=pcnet_available?pcnet_mac_address():0;
+    vally_u32 n=4;
+    if(mac){
+        for(vally_u32 i=0;i<6;++i){
+            mac_line[n++]=hex[mac[i]>>4];mac_line[n++]=hex[mac[i]&15];
+            if(i<5)mac_line[n++]=':';
+        }
+    }else{mac_line[n++]='N';mac_line[n++]='/';mac_line[n++]='A';}
+    mac_line[n]=0;
+    cursor_drawn=0;framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
     draw_centered_text(boot,9,ui_text("NETWORK","RETE"),theme->background);
-    draw_centered_text(boot,fb->height/2-26,
-                       pcnet_available?ui_text("AMD PCNET ETHERNET DETECTED","SCHEDA ETHERNET AMD PCNET RILEVATA"):
-                                       ui_text("PCNET ETHERNET NOT DETECTED","SCHEDA ETHERNET PCNET NON RILEVATA"),
-                       pcnet_available?theme->accent:theme->error);
-    draw_centered_text(boot,fb->height/2-10,
-                       pcnet_available?ui_text("ETHERNET FRAME TX/RX READY","ETHERNET TX/RX PRONTO"):
-                                       ui_text("NO PCNET I/O DEVICE","NESSUN DISPOSITIVO PCNET I/O"),theme->foreground);
-    draw_centered_text(boot,fb->height/2+6,
-                       ui_text("NO IP, DHCP, DNS OR INTERNET CONNECTION","IP, DHCP, DNS E INTERNET NON DISPONIBILI"),theme->foreground);
-    draw_centered_text(boot,fb->height/2+22,
-                       ui_text("LINK STATUS NOT YET READ","STATO LINK NON ANCORA LETTO"),theme->foreground);
+    vally_u32 y=fb->height/2-48;
+    draw_centered_text(boot,y,pcnet_available?ui_text("AMD PCNET ETHERNET DETECTED","SCHEDA ETHERNET AMD PCNET RILEVATA"):ui_text("PCNET ETHERNET NOT DETECTED","SCHEDA ETHERNET PCNET NON RILEVATA"),pcnet_available?theme->accent:theme->error);
+    draw_centered_text(boot,y+13,mac_line,theme->foreground);
+    draw_centered_text(boot,y+26,pcnet_available?ui_text("ETHERNET FRAME TX/RX READY","ETHERNET TX/RX PRONTO"):ui_text("ETHERNET TX/RX UNAVAILABLE","ETHERNET TX/RX NON DISPONIBILI"),theme->foreground);
+    draw_centered_text(boot,y+39,ui_text("IPV4: NOT CONFIGURED","IPV4: NON CONFIGURATO"),theme->error);
+    draw_centered_text(boot,y+52,ui_text("DHCP: CLIENT NOT IMPLEMENTED","DHCP: CLIENT NON IMPLEMENTATO"),theme->error);
+    draw_centered_text(boot,y+65,ui_text("GATEWAY: NOT AVAILABLE","GATEWAY: NON DISPONIBILE"),theme->foreground);
+    draw_centered_text(boot,y+78,ui_text("DNS: NOT AVAILABLE","DNS: NON DISPONIBILE"),theme->foreground);
+    draw_centered_text(boot,y+91,ui_text("LINK: UNKNOWN; INTERNET: UNAVAILABLE","LINK: SCONOSCIUTO; INTERNET: NON DISPONIBILE"),theme->error);
     draw_centered_text(boot,fb->height-13,ui_text("ESC BACK","ESC INDIETRO"),theme->foreground);
 }
 
@@ -1002,8 +1010,9 @@ static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_t
     n=append_value(line,n,fb->height);line[n]=0;draw_centered_text(boot,top+step*7,line,theme->foreground);
     draw_centered_text(boot,top+step*8,ui_text("GPU LOAD: N/A","CARICO GPU: N/D"),theme->foreground);
     draw_centered_text(boot,top+step*9,fs_is_disk_backed()?ui_text("VALLYFS PERSISTENT ON IDE","VALLYFS PERSISTENTE SU IDE"):(ide_available?ui_text("IDE FOUND, VOLUME UNSUPPORTED","IDE RILEVATO, VOLUME NON SUPPORTATO"):ui_text("IDE DISK NOT FOUND","DISCO IDE NON RILEVATO")),fs_is_disk_backed()?theme->accent:theme->error);
-    draw_centered_text(boot,top+step*10,pcnet_available?ui_text("PCNET RESET; IP STACK NOT READY","PCNET RESET; STACK IP NON PRONTO"):ui_text("PCNET ADAPTER NOT FOUND","SCHEDA PCNET NON RILEVATA"),pcnet_available?theme->accent:theme->error);
+    draw_centered_text(boot,top+step*10,pcnet_available?ui_text("ETHERNET TX/RX READY; NO IP STACK","ETHERNET TX/RX PRONTO; STACK IP ASSENTE"):ui_text("PCNET ADAPTER NOT FOUND","SCHEDA PCNET NON RILEVATA"),pcnet_available?theme->accent:theme->error);
     draw_centered_text(boot,top+step*11,ui_text("WIFI: NOT AVAILABLE","WIFI: NON DISPONIBILE"),theme->error);
+    draw_centered_text(boot,top+step*12,ui_text("SMP / CORE ISOLATION: NOT AVAILABLE","SMP / ISOLAMENTO CORE: NON DISPONIBILE"),theme->error);
     draw_centered_text(boot,fb->height-13,ui_text("ESC BACK","ESC INDIETRO"),theme->foreground);
 }
 static vally_u64 credential_hash(const char *username, const char *password) {
