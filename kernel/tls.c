@@ -3,7 +3,7 @@
 #include "interrupts.h"
 #include <bearssl.h>
 
-#define TLS_REQUEST_CAP 768
+#define TLS_REQUEST_CAP 1024
 #define TLS_IO_TIMEOUT 10000U
 
 extern const br_x509_trust_anchor vally_ca_anchors[];
@@ -85,42 +85,51 @@ static int tls_safe_text(const char *text,int path){
     }
     return 1;
 }
-int tls_https_get(vally_u32 address,const char *hostname,const char *path,
-                  void *response,vally_u32 capacity,vally_u32 *length){
+static int tls_append_number(vally_u32 *used,vally_u32 value,vally_u32 cap){
+    char digits[10];vally_u32 n=0;
+    do{digits[n++]=(char)('0'+value%10U);value/=10U;}while(value&&n<sizeof(digits));
+    while(n)if(*used+1<cap)tls_request[(*used)++]=digits[--n];else return 0;
+    return 1;
+}
+static int tls_https_request(const char *method,vally_u32 address,const char *hostname,const char *path,
+                             const char *token,const void *body,vally_u32 body_length,
+                             void *response,vally_u32 capacity,vally_u32 *length){
     if(length)*length=0;
     if(!address||!tls_safe_text(hostname,0)||!tls_safe_text(path,1)||
-       !response||capacity<1||!length||tls_busy)return 0;
+       (token&&!tls_safe_text(token,0))||(!body&&body_length)||!response||capacity<1||!length||tls_busy)return 0;
     tls_busy=1;
     if(!network_tcp_connect(address,443,8000)){tls_busy=0;return 0;}
     br_ssl_client_init_full(&tls_client,&tls_x509,vally_ca_anchors,vally_ca_anchor_count);
-    if(!tls_set_time()){
-        network_tcp_close();tls_busy=0;return 0;
-    }
+    if(!tls_set_time()){network_tcp_close();tls_busy=0;return 0;}
     br_ssl_engine_set_buffer(&tls_client.eng,tls_buffer,sizeof(tls_buffer),1);
-    if(!br_ssl_client_reset(&tls_client,hostname,0)){
-        network_tcp_close();tls_busy=0;return 0;
-    }
+    if(!br_ssl_client_reset(&tls_client,hostname,0)){network_tcp_close();tls_busy=0;return 0;}
     br_sslio_init(&tls_io,&tls_client.eng,tls_read,0,tls_write,0);
     vally_u32 used=0;
-    int request_ok=tls_append(&used,"GET ",sizeof(tls_request))&&
-        tls_append(&used,path,sizeof(tls_request))&&
-        tls_append(&used," HTTP/1.0\r\nHost: ",sizeof(tls_request))&&
+    int request_ok=tls_append(&used,method,sizeof(tls_request))&&tls_append(&used," ",sizeof(tls_request))&&
+        tls_append(&used,path,sizeof(tls_request))&&tls_append(&used," HTTP/1.1\r\nHost: ",sizeof(tls_request))&&
         tls_append(&used,hostname,sizeof(tls_request))&&
-        tls_append(&used,"\r\nUser-Agent: VallyOS/1.0\r\nAccept: text/html,text/plain\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",sizeof(tls_request));
-    if(!request_ok||br_sslio_write_all(&tls_io,tls_request,used)<0||br_sslio_flush(&tls_io)<0){
+        tls_append(&used,"\r\nUser-Agent: VallyOS/1.0\r\nAccept: application/vnd.github+json\r\nAccept-Encoding: identity\r\nConnection: close\r\n",sizeof(tls_request));
+    if(request_ok&&token)request_ok=tls_append(&used,"Authorization: Bearer ",sizeof(tls_request))&&
+        tls_append(&used,token,sizeof(tls_request))&&tls_append(&used,"\r\n",sizeof(tls_request));
+    if(request_ok&&body_length)request_ok=tls_append(&used,"Content-Type: application/json\r\nContent-Length: ",sizeof(tls_request))&&
+        tls_append_number(&used,body_length,sizeof(tls_request))&&tls_append(&used,"\r\n",sizeof(tls_request));
+    if(request_ok)request_ok=tls_append(&used,"\r\n",sizeof(tls_request));
+    if(!request_ok||br_sslio_write_all(&tls_io,tls_request,used)<0||
+       (body_length&&br_sslio_write_all(&tls_io,(const unsigned char *)body,body_length)<0)||br_sslio_flush(&tls_io)<0){
         network_tcp_close();tls_busy=0;return 0;
     }
-    unsigned char *out=(unsigned char *)response;
-    vally_u32 total=0;int read_result=0;
-    while(total<capacity){
-        read_result=br_sslio_read(&tls_io,out+total,capacity-total);
-        if(read_result<0)break;
-        total+=(vally_u32)read_result;
-    }
-    int error=br_ssl_engine_last_error(&tls_client.eng);
-    int state=br_ssl_engine_current_state(&tls_client.eng);
+    unsigned char *out=(unsigned char *)response;vally_u32 total=0;int read_result=0;
+    while(total<capacity){read_result=br_sslio_read(&tls_io,out+total,capacity-total);if(read_result<0)break;total+=(vally_u32)read_result;}
+    int error=br_ssl_engine_last_error(&tls_client.eng),state=br_ssl_engine_current_state(&tls_client.eng);
     network_tcp_close();tls_busy=0;
     if(!total||(error!=0&&error!=BR_ERR_IO))return 0;
-    *length=total;
-    return state==BR_SSL_CLOSED&&error==0?1:2;
+    *length=total;return state==BR_SSL_CLOSED&&error==0?1:2;
+}
+int tls_https_get(vally_u32 address,const char *hostname,const char *path,void *response,vally_u32 capacity,vally_u32 *length){
+    return tls_https_request("GET",address,hostname,path,0,0,0,response,capacity,length);
+}
+int tls_https_put_json(vally_u32 address,const char *hostname,const char *path,const char *token,
+                       const void *body,vally_u32 body_length,void *response,vally_u32 capacity,vally_u32 *length){
+    if(!token||!token[0])return 0;
+    return tls_https_request("PUT",address,hostname,path,token,body,body_length,response,capacity,length);
 }
