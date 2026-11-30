@@ -30,6 +30,7 @@ typedef struct {
 #define VALLY_USER_NAME_CAPACITY 16
 #define VALLY_USER_MAGIC 0x56555352U
 #define VALLY_USER_VERSION 1
+#define VALLY_USER_LIMIT 8
 
 typedef struct {
     vally_u32 magic;
@@ -76,6 +77,8 @@ void efi_reset_system(vally_u32 reset_type);
 int efi_suspend_system(void);
 int efi_load_user(vally_user_record *user);
 int efi_save_user(const vally_user_record *user);
+vally_u32 efi_load_users(vally_user_record *users,vally_u32 capacity);
+int efi_save_users(const vally_user_record *users,vally_u32 count);
 vally_u32 efi_load_note(char *buffer,vally_u32 capacity);
 int efi_save_note(const char *buffer,vally_u32 length);
 vally_u32 efi_load_calendar_events(vally_calendar_event *events,vally_u32 capacity);
