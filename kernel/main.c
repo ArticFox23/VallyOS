@@ -1488,23 +1488,69 @@ static const char *crash_context_text(vally_u32 context){
 static void append_pending_crash(void){
     vally_crash_record crash={0};
     if(!efi_load_crash_record(&crash))return;
-    char line[220]="CRASH vector=0x";vally_u32 pos=15;
+    char line[256]="CRASH vector=0x";vally_u32 pos=15;
     pos=log_append_hex64(line,pos,crash.vector);pos=log_append_text(line,pos," error=0x");
     pos=log_append_hex64(line,pos,crash.error_code);pos=log_append_text(line,pos," rip=0x");
     pos=log_append_hex64(line,pos,crash.instruction_pointer);pos=log_append_text(line,pos," cr2=0x");
     pos=log_append_hex64(line,pos,crash.cr2);pos=log_append_text(line,pos," subsystem=");
-    pos=log_append_text(line,pos,crash_context_text(crash.context));pos=log_append_text(line,pos," uptime_ms=");
-    pos=append_value(line,pos,crash.uptime_ms);line[pos++]='\n';
+    pos=log_append_text(line,pos,crash_context_text(crash.context));pos=log_append_text(line,pos," crash_uptime_ms=");
+    pos=append_value(line,pos,crash.uptime_ms);pos=log_append_text(line,pos," recovered_uptime_ms=");
+    pos=append_value(line,pos,timer_milliseconds());line[pos++]='\n';
     if(fs_append("","SYSTEM.LOG",line,pos))(void)efi_clear_crash_record();
 }
+static vally_u32 log_append_pair(char *out,vally_u32 pos,vally_u32 value){
+    if(value<10)out[pos++]='0';
+    return append_value(out,pos,value);
+}
+static void append_network_snapshot(const char *event){
+    char line[256]="NET_STATE uptime_ms=";vally_u32 pos=20;
+    vally_ipv4_config cfg={0};int ready=network_get_ipv4_config(&cfg);
+    char ip[16],mask[16],gateway[16],dns[16];
+    format_ipv4(cfg.address,ip);format_ipv4(cfg.netmask,mask);
+    format_ipv4(cfg.gateway,gateway);format_ipv4(cfg.dns,dns);
+    pos=append_value(line,pos,timer_milliseconds());pos=log_append_text(line,pos," event=");
+    pos=log_append_text(line,pos,event);pos=log_append_text(line,pos," pcnet=");
+    pos=append_value(line,pos,pcnet_available);pos=log_append_text(line,pos," dhcp=");
+    pos=append_value(line,pos,(vally_u32)ready);pos=log_append_text(line,pos," ip=");
+    pos=log_append_text(line,pos,ip);pos=log_append_text(line,pos," mask=");
+    pos=log_append_text(line,pos,mask);pos=log_append_text(line,pos," gateway=");
+    pos=log_append_text(line,pos,gateway);pos=log_append_text(line,pos," dns=");
+    pos=log_append_text(line,pos,dns);pos=log_append_text(line,pos," mac=");
+    const vally_u8 *mac=pcnet_available?pcnet_mac_address():0;
+    static const char hex[]="0123456789ABCDEF";
+    if(mac){for(vally_u32 i=0;i<6;++i){if(i)line[pos++]=':';line[pos++]=hex[mac[i]>>4];line[pos++]=hex[mac[i]&15];}}
+    else pos=log_append_text(line,pos,"NA");
+    pos=log_append_text(line,pos," ram_free_pages=");
+    pos=append_value(line,pos,memory_available_pages());pos=log_append_text(line,pos," ram_total_pages=");
+    pos=append_value(line,pos,memory_total_pages());pos=log_append_text(line,pos," disk_fs=");
+    pos=append_value(line,pos,(vally_u32)fs_is_disk_backed());line[pos++]='\n';
+    (void)fs_append("","SYSTEM.LOG",line,pos);
+}
 static void append_performance_log(vally_u32 cpu,vally_u64 uptime){
-    char line[180]="PERF uptime_s=";vally_u32 pos=14;
-    pos=append_value(line,pos,uptime/1000);pos=log_append_text(line,pos," cpu_pct=");
-    pos=append_value(line,pos,cpu);pos=log_append_text(line,pos," ram_free_mb=");
-    pos=append_value(line,pos,memory_available_pages()/256);pos=log_append_text(line,pos," fs_read=");
-    pos=append_value(line,pos,fs_bytes_read());pos=log_append_text(line,pos," fs_written=");
-    pos=append_value(line,pos,fs_bytes_written());line[pos++]='\n';
-    (void)fs_append("","PERF.LOG",line,pos);
+    char line[320]="PERF time=";vally_u32 pos=10;vally_system_time now={0};
+    if(efi_get_time(&now)&&now.year>=2020){
+        pos=append_value(line,pos,now.year);line[pos++]='-';pos=log_append_pair(line,pos,now.month);
+        line[pos++]='-';pos=log_append_pair(line,pos,now.day);line[pos++]='T';
+        pos=log_append_pair(line,pos,now.hour);line[pos++]=':';pos=log_append_pair(line,pos,now.minute);
+        line[pos++]=':';pos=log_append_pair(line,pos,now.second);
+    }else pos=append_value(line,pos,uptime/1000);
+    pos=log_append_text(line,pos," uptime_ms=");pos=append_value(line,pos,uptime);
+    pos=log_append_text(line,pos," cpu_pct=");pos=append_value(line,pos,cpu);
+    pos=log_append_text(line,pos," timer_hz=");pos=append_value(line,pos,timer_frequency());
+    pos=log_append_text(line,pos," ram_free_pages=");pos=append_value(line,pos,memory_available_pages());
+    pos=log_append_text(line,pos," ram_total_pages=");pos=append_value(line,pos,memory_total_pages());
+    pos=log_append_text(line,pos," fs_read=");pos=append_value(line,pos,fs_bytes_read());
+    pos=log_append_text(line,pos," fs_written=");pos=append_value(line,pos,fs_bytes_written());
+    pos=log_append_text(line,pos," disk_fs=");pos=append_value(line,pos,(vally_u32)fs_is_disk_backed());
+    pos=log_append_text(line,pos," pcnet=");pos=append_value(line,pos,pcnet_available);
+    pos=log_append_text(line,pos," dhcp=");pos=append_value(line,pos,network_configured);
+    vally_ipv4_config cfg={0};(void)network_get_ipv4_config(&cfg);
+    char ip[16],gateway[16],dns[16];format_ipv4(cfg.address,ip);
+    format_ipv4(cfg.gateway,gateway);format_ipv4(cfg.dns,dns);
+    pos=log_append_text(line,pos," ip=");pos=log_append_text(line,pos,ip);
+    pos=log_append_text(line,pos," gateway=");pos=log_append_text(line,pos,gateway);
+    pos=log_append_text(line,pos," dns=");pos=log_append_text(line,pos,dns);
+    line[pos++]='\n';(void)fs_append("","PERF.LOG",line,pos);
 }
 
 
@@ -1561,6 +1607,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     static const char log_net[]="NETWORK: DHCP IPv4, UDP, DNS, TCP, TLS/HTTPS browser ready\n";
     static const char log_no_net[]="NETWORK: PCnet or DHCP unavailable\n";
     fs_append("","SYSTEM.LOG",network_configured?log_net:log_no_net,network_configured?sizeof(log_net)-1:sizeof(log_no_net)-1);
+    append_network_snapshot(network_configured?"DHCP_OK":"DHCP_FAIL");
     static const char log_fs[]="FILESYSTEM: VallyOS volume mounted\n";
     static const char log_ram[]="FILESYSTEM: RAM fallback\n";
     fs_append("","SYSTEM.LOG",fs_is_disk_backed()?log_fs:log_ram,fs_is_disk_backed()?sizeof(log_fs)-1:sizeof(log_ram)-1);
