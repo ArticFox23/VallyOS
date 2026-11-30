@@ -303,10 +303,10 @@ static void draw_network_page(const vally_boot_info *boot,const vally_graphics_t
                                        ui_text("PCNET ETHERNET NOT DETECTED","SCHEDA ETHERNET PCNET NON RILEVATA"),
                        pcnet_available?theme->accent:theme->error);
     draw_centered_text(boot,fb->height/2-10,
-                       pcnet_available?ui_text("RESET DONE; PACKET DRIVER NOT READY","RESET FATTO; DRIVER PACCHETTI NON PRONTO"):
+                       pcnet_available?ui_text("ETHERNET FRAME TX/RX READY","ETHERNET TX/RX PRONTO"):
                                        ui_text("NO PCNET I/O DEVICE","NESSUN DISPOSITIVO PCNET I/O"),theme->foreground);
     draw_centered_text(boot,fb->height/2+6,
-                       ui_text("NO DHCP, DNS OR INTERNET CONNECTION","DHCP, DNS E INTERNET NON DISPONIBILI"),theme->foreground);
+                       ui_text("NO IP, DHCP, DNS OR INTERNET CONNECTION","IP, DHCP, DNS E INTERNET NON DISPONIBILI"),theme->foreground);
     draw_centered_text(boot,fb->height/2+22,
                        ui_text("LINK STATUS NOT YET READ","STATO LINK NON ANCORA LETTO"),theme->foreground);
     draw_centered_text(boot,fb->height-13,ui_text("ESC BACK","ESC INDIETRO"),theme->foreground);
@@ -339,19 +339,22 @@ static void execute_prompt_command(const char *command,const char *username,char
         vally_fs_entry entries[8];vally_u32 n=fs_list("DOCUMENTS",entries,8),p=0;
         copy_text(output,"RAM FILES: ",cap);while(output[p])++p;append_value(output,p,n);
     }else if(command_equal(command,"VERIFY")){
-        vally_fs_entry entries[8];char data[256];vally_u32 count=fs_list("DOCUMENTS",entries,8);
+        vally_fs_entry entries[8];static char data[4096];vally_u32 count=fs_list("DOCUMENTS",entries,8);
         vally_u64 hash=14695981039346656037ULL;vally_u32 checked=0;
         for(vally_u32 i=0;i<count&&i<8;++i){
+            if(entries[i].is_directory)continue;
             vally_u32 size=fs_read("DOCUMENTS",entries[i].name,data,sizeof(data));
-            if(!size)continue;
+            if(size!=entries[i].size){copy_text(output,"FILE VERIFY FAILED",cap);return;}
+            for(vally_u32 j=0;entries[i].name[j];++j){hash^=(vally_u8)entries[i].name[j];hash*=1099511628211ULL;}
+            hash^=0xffU;hash*=1099511628211ULL;
             for(vally_u32 j=0;j<size;++j){hash^=(vally_u8)data[j];hash*=1099511628211ULL;}
             ++checked;
         }
-        vally_u32 p=0;copy_text(output,"RAM FILES CHECKSUM (NOT CRYPTO): ",cap);while(output[p])++p;
+        vally_u32 p=0;copy_text(output,"FILES CHECKSUM (NOT CRYPTO): ",cap);while(output[p])++p;
         append_value(output,p,hash);while(output[p])++p;output[p++]=' ';append_value(output,p,checked);
         while(output[p])++p;if(p+6<cap){output[p++]=' ';output[p++]='F';output[p++]='I';output[p++]='L';output[p++]='E';output[p]=0;}
-    }else if(command_equal(command,"DOWNLOAD"))copy_text(output,"DOWNLOAD UNAVAILABLE - PCNET DRIVER NOT READY",cap);
-    else if(command_equal(command,"NET"))copy_text(output,"PCNET DRIVER NOT READY",cap);
+    }else if(command_equal(command,"DOWNLOAD"))copy_text(output,"DOWNLOAD UNAVAILABLE - TCP/IP NOT IMPLEMENTED",cap);
+    else if(command_equal(command,"NET"))copy_text(output,pcnet_available?"ETHERNET FRAME TX/RX READY; NO TCP/IP":"PCNET ADAPTER UNAVAILABLE",cap);
     else if(command_equal(command,"DISK"))
         copy_text(output,fs_is_disk_backed()?"VALLYOS VDI FILE SYSTEM READY":
                   ide_available?"IDE FOUND, VOLUME UNSUPPORTED":"IDE DISK NOT FOUND",cap);
@@ -1063,7 +1066,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING IDE DISK",68);
     ide_available=(vally_u32)ide_disk_init();
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING PCNET",72);
-    pcnet_available=(vally_u32)pcnet_probe_reset();
+    pcnet_available=(vally_u32)pcnet_init();
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING FILE SYSTEM",76);
     fs_init();
     static const char log_boot[]="BOOT: kernel initialized\n";
@@ -1071,7 +1074,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     static const char log_no_disk[]="STORAGE: IDE master unavailable\n";
     fs_append("","SYSTEM.LOG",log_boot,sizeof(log_boot)-1);
     fs_append("","SYSTEM.LOG",ide_available?log_disk:log_no_disk,ide_available?sizeof(log_disk)-1:sizeof(log_no_disk)-1);
-    static const char log_net[]="NETWORK: AMD PCnet detected and reset; TCP/IP unavailable\n";
+    static const char log_net[]="NETWORK: PCnet Ethernet frame TX/RX ready; TCP/IP unavailable\n";
     static const char log_no_net[]="NETWORK: AMD PCnet adapter not detected\n";
     fs_append("","SYSTEM.LOG",pcnet_available?log_net:log_no_net,pcnet_available?sizeof(log_net)-1:sizeof(log_no_net)-1);
     static const char log_fs[]="FILESYSTEM: VallyOS volume mounted\n";
