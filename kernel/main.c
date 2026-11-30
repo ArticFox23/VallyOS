@@ -1143,8 +1143,8 @@ void kernel_main(const vally_boot_info *boot_info) {
         else if(page==5)draw_about(&app_window_view,&kernel_themes[theme_index]); \
         else if(page==6)draw_settings(&app_window_view,&kernel_themes[theme_index],selected_setting,save_status,region_index,performance_profile); \
         else if(page==7)draw_task_manager(&app_window_view,&kernel_themes[theme_index],cpu_load,task_second,memory_total_pages(),memory_available_pages(),task_tab); \
-        else if(page==9)draw_documents(&app_window_view,&kernel_themes[theme_index],fs_current_directory,note_draft,note_editing,documents_status,fs_selected);
-        if(page==9&&fs_context)draw_file_context(&app_window_view,&kernel_themes[theme_index],fs_context_selected); \
+        else if(page==9){draw_documents(&app_window_view,&kernel_themes[theme_index],fs_current_directory,note_draft,note_editing,documents_status,fs_selected); \
+            if(fs_context)draw_file_context(&app_window_view,&kernel_themes[theme_index],fs_context_selected);} \
         else if(page==10)draw_clock_settings(&app_window_view,&kernel_themes[theme_index],&clock_time,clock_valid,clock_field,region_index,clock_status); \
         else if(page==12)draw_network_page(&app_window_view,&kernel_themes[theme_index]); \
         else if(page==13)draw_command_prompt(&app_window_view,&kernel_themes[theme_index],prompt_line,prompt_output); \
