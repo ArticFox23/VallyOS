@@ -67,7 +67,7 @@ static __attribute__((noreturn)) void exception_stop(vally_u32 vector,vally_u64 
     if(vector==14)__asm__ volatile("mov %%cr2,%0":"=r"(cr2));
     vally_crash_record record={VALLY_CRASH_MAGIC,VALLY_CRASH_VERSION,vector,active_crash_context,
         error_code,frame?frame->instruction_pointer:0,frame?frame->flags:0,cr2,timer_milliseconds()};
-    (void)efi_save_crash_record(&record);
+    int crash_saved=efi_save_crash_record(&record);
     if(active_boot_info){
         char vector_text[9],error_text[9],rip_text[17],cr2_text[17];
         draw_hex(vector,vector_text);draw_hex((vally_u32)error_code,error_text);
@@ -83,7 +83,7 @@ static __attribute__((noreturn)) void exception_stop(vally_u32 vector,vally_u64 
         framebuffer_draw_text(active_boot_info,24,112,1,"RIP",0x00ffffff);
         framebuffer_draw_text(active_boot_info,48,112,1,rip_text,0x00ffffff);
         if(vector==14){framebuffer_draw_text(active_boot_info,24,128,1,"CR2",0x00ffffff);framebuffer_draw_text(active_boot_info,48,128,1,cr2_text,0x00ffffff);}
-        framebuffer_draw_text(active_boot_info,24,active_boot_info->framebuffer.height-14,1,"SAVED FOR NEXT BOOT - SYSTEM HALTED",0x00ffffff);
+        framebuffer_draw_text(active_boot_info,24,active_boot_info->framebuffer.height-14,1,crash_saved?"CRASH SAVED FOR NEXT BOOT":"CRASH SAVE FAILED - SYSTEM HALTED",0x00ffffff);
     }
     for (;;) __asm__ volatile ("cli; hlt");
 }
