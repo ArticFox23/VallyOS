@@ -432,7 +432,10 @@ static void execute_prompt_command(const char *command,const char *username,char
     }else if(command_equal(command,"NET"))copy_text(output,network_configured?"DHCP IPV4 UDP DNS READY; TCP NOT IMPLEMENTED":pcnet_available?"PCNET READY; DHCP UNAVAILABLE":"PCNET UNAVAILABLE",cap);
     else if((arg=prompt_argument(command,"DNS"))!=0){
         vally_u32 address=0;
-        if(network_dns_resolve(arg,&address))format_ipv4(address,output);
+        interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
+        int resolved=network_dns_resolve(arg,&address);
+        interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
+        if(resolved)format_ipv4(address,output);
         else copy_text(output,network_configured?"DNS LOOKUP FAILED":"NETWORK NOT CONFIGURED",cap);
     }
     else if(command_equal(command,"TIME")){
@@ -1205,6 +1208,41 @@ static void documents_go_parent(char *current_directory,vally_u32 *selected,
     else current_directory[0]=0;
     *selected=0;*preview_length=0;*status=0;
 }
+static vally_u32 log_append_text(char *out,vally_u32 pos,const char *text){
+    while(*text)out[pos++]=*text++;
+    return pos;
+}
+static vally_u32 log_append_hex64(char *out,vally_u32 pos,vally_u64 value){
+    static const char digits[]="0123456789ABCDEF";
+    for(vally_u32 i=0;i<16;++i)out[pos++]=digits[(value>>((15-i)*4))&15];
+    return pos;
+}
+static const char *crash_context_text(vally_u32 context){
+    static const char *names[]={"KERNEL","MEMORY","STORAGE","NETWORK","UI"};
+    return context<5?names[context]:"UNKNOWN";
+}
+static void append_pending_crash(void){
+    vally_crash_record crash={0};
+    if(!efi_load_crash_record(&crash))return;
+    char line[220]="CRASH vector=0x";vally_u32 pos=15;
+    pos=log_append_hex64(line,pos,crash.vector);pos=log_append_text(line,pos," error=0x");
+    pos=log_append_hex64(line,pos,crash.error_code);pos=log_append_text(line,pos," rip=0x");
+    pos=log_append_hex64(line,pos,crash.instruction_pointer);pos=log_append_text(line,pos," cr2=0x");
+    pos=log_append_hex64(line,pos,crash.cr2);pos=log_append_text(line,pos," subsystem=");
+    pos=log_append_text(line,pos,crash_context_text(crash.context));pos=log_append_text(line,pos," uptime_ms=");
+    pos=append_value(line,pos,crash.uptime_ms);line[pos++]='\n';
+    if(fs_append("","SYSTEM.LOG",line,pos)==pos)(void)efi_clear_crash_record();
+}
+static void append_performance_log(vally_u32 cpu,vally_u64 uptime){
+    char line[180]="PERF uptime_s=";vally_u32 pos=14;
+    pos=append_value(line,pos,uptime/1000);pos=log_append_text(line,pos," cpu_pct=");
+    pos=append_value(line,pos,cpu);pos=log_append_text(line,pos," ram_free_mb=");
+    pos=append_value(line,pos,memory_available_pages()/256);pos=log_append_text(line,pos," fs_read=");
+    pos=append_value(line,pos,fs_bytes_read());pos=log_append_text(line,pos," fs_written=");
+    pos=append_value(line,pos,fs_bytes_written());line[pos++]='\n';
+    (void)fs_append("","SYSTEM.LOG",line,pos);
+}
+
 
 void kernel_main(const vally_boot_info *boot_info) {
     if (!boot_info || boot_info->magic != VALLY_BOOT_INFO_MAGIC ||
@@ -1230,21 +1268,32 @@ void kernel_main(const vally_boot_info *boot_info) {
         interrupts_set_idle(1);__asm__ volatile("hlt");interrupts_set_idle(0);
     }
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING MEMORY",45);
+    interrupts_set_crash_context(VALLY_CRASH_CONTEXT_MEMORY);
     int memory_ready = memory_init(boot_info) && check_page_allocator();
+    interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
     if (!memory_ready) kernel_panic(boot_info);
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING IDE DISK",68);
+    interrupts_set_crash_context(VALLY_CRASH_CONTEXT_STORAGE);
     ide_available=(vally_u32)ide_disk_init();
+    interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING PCNET",72);
+    interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
     pcnet_available=(vally_u32)pcnet_init();
+    interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING FILE SYSTEM",76);
+    interrupts_set_crash_context(VALLY_CRASH_CONTEXT_STORAGE);
     fs_init();
+    interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
+    append_pending_crash();
     static const char log_boot[]="BOOT: kernel initialized\n";
     static const char log_disk[]="STORAGE: IDE master detected\n";
     static const char log_no_disk[]="STORAGE: IDE master unavailable\n";
     fs_append("","SYSTEM.LOG",log_boot,sizeof(log_boot)-1);
     fs_append("","SYSTEM.LOG",ide_available?log_disk:log_no_disk,ide_available?sizeof(log_disk)-1:sizeof(log_no_disk)-1);
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"CONFIGURING DHCP IPV4",74);
+    interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
     network_configured=(vally_u32)(pcnet_available&&network_dhcp_configure(2500));
+    interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
     static const char log_net[]="NETWORK: DHCP IPv4 configured; UDP DNS available; TCP unavailable\n";
     static const char log_no_net[]="NETWORK: PCnet or DHCP unavailable\n";
     fs_append("","SYSTEM.LOG",network_configured?log_net:log_no_net,network_configured?sizeof(log_net)-1:sizeof(log_no_net)-1);
@@ -1360,6 +1409,16 @@ void kernel_main(const vally_boot_info *boot_info) {
         vally_u32 page_before_input=page;
         int prompt_output_changed=0,calendar_input_only=0;
         interrupts_set_idle(0);
+        interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
+        static vally_u64 diagnostics_ms=0,diagnostics_ticks=0,diagnostics_idle=0;
+        vally_u64 diagnostic_now=timer_milliseconds();
+        if(!diagnostics_ms){diagnostics_ms=diagnostic_now;diagnostics_ticks=timer_ticks();diagnostics_idle=timer_idle_ticks();}
+        else if(diagnostic_now-diagnostics_ms>=60000){
+            vally_u64 ticks=timer_ticks(),idle=timer_idle_ticks(),elapsed=ticks-diagnostics_ticks,idle_elapsed=idle-diagnostics_idle;
+            vally_u32 load=elapsed?(vally_u32)(100-(idle_elapsed>elapsed?100:idle_elapsed*100/elapsed)):0;
+            append_performance_log(load,diagnostic_now);
+            diagnostics_ms=diagnostic_now;diagnostics_ticks=ticks;diagnostics_idle=idle;
+        }
         char character = 0;
         int mouse_updated = mouse_enabled && mouse_poll(&mouse_state, boot_info->framebuffer.width,
                                                          boot_info->framebuffer.height);
