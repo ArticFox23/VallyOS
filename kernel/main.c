@@ -1728,6 +1728,20 @@ void kernel_main(const vally_boot_info *boot_info) {
                         activate_minimized_window(index,&page);RENDER_ACTIVE_WINDOW();
                     }else if(mouse_state.y>=bar_y&&mouse_state.x>=boot_info->framebuffer.width-68){
                         page_before_start=page;page=8;start_menu_page=0;start_selected=0;draw_start_menu(boot_info,&kernel_themes[theme_index],start_selected,saved_user.username);
+                    }else if(page==23&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+app_window_height){
+                        vally_u32 local_y=mouse_state.y-(app_window_y+25);browser_editing=local_y>=30&&local_y<50;
+                        if(!browser_editing&&local_y>=74){
+                            const char *text=web_page_text();vally_u32 target_line=browser_scroll+(local_y-74)/10;
+                            vally_u32 cols=app_window_view.framebuffer.width>24?(app_window_view.framebuffer.width-24)/6:1;if(cols>120)cols=120;
+                            vally_u32 pos=0,line=0;
+                            while(text[pos]&&line<target_line){vally_u32 n=0;while(text[pos]&&text[pos]!='\n'&&n<cols){++pos;++n;}if(text[pos]=='\n')++pos;++line;}
+                            vally_u32 n=0;while(text[pos]&&text[pos]!='\n'&&n<cols){if(text[pos]=='['&&text[pos+1]>='1'&&text[pos+1]<='9'&&text[pos+2]==']'){
+                                const char *target=web_link_url((vally_u32)(text[pos+1]-'1'));
+                                if(target){copy_text(browser_address,target,sizeof(browser_address));interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);int loaded=web_navigate(browser_address);interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);if(loaded)copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_scroll=0;}
+                                break;
+                            }++pos;++n;}
+                        }
+                        RENDER_ACTIVE_WINDOW();
                     }else if(page==9&&fs_current_directory[0]&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+30&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+50){
                         key=VALLY_KEY_BACKSPACE;
                     }else if(page==22&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+48){
