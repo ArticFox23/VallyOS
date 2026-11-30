@@ -217,7 +217,7 @@ static efi_char16 users_variable_name[] = L"VallyOSUsers";
 
 static int valid_user_record(const vally_user_record *user){
     return user->magic==VALLY_USER_MAGIC&&user->version==VALLY_USER_VERSION&&
-           user->username[0]&&user->username[VALLY_USER_NAME_CAPACITY-1]=='\\0';
+           user->username[0]&&user->username[VALLY_USER_NAME_CAPACITY-1]=='\0';
 }
 vally_u32 efi_load_users(vally_user_record *users,vally_u32 capacity){
     if(!users||!capacity||!runtime_services||!runtime_services->get_variable)return 0;
