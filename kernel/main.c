@@ -540,8 +540,7 @@ static void execute_prompt_command(const char *command,const char *username,char
                 output[out]=0;
             }else copy_text(output,received==0?"UDP RECEIVE TIMEOUT":"UDP RECEIVE FAILED",cap);
         }
-    }
-}else if(command_equal(command,"NET"))copy_text(output,network_configured?"DHCP IPV4 UDP DNS TCP CLIENT READY; TLS HTTPS NOT IMPLEMENTED":pcnet_available?"PCNET READY; DHCP UNAVAILABLE":"PCNET UNAVAILABLE",cap);
+    }else if(command_equal(command,"NET"))copy_text(output,network_configured?"DHCP IPV4 UDP DNS TCP CLIENT READY; TLS HTTPS NOT IMPLEMENTED":pcnet_available?"PCNET READY; DHCP UNAVAILABLE":"PCNET UNAVAILABLE",cap);
     else if((arg=prompt_argument(command,"DNS"))!=0){
         vally_u32 address=0;
         interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
