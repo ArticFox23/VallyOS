@@ -330,7 +330,7 @@ static void draw_network_page(const vally_boot_info *boot,const vally_graphics_t
         char maskline[48]="MASK ";p=5;for(vally_u32 i=0;mask[i];++i)maskline[p++]=mask[i];maskline[p]=0;draw_centered_text(boot,y+52,maskline,theme->foreground);
         char gwline[48]="GATEWAY ";p=8;for(vally_u32 i=0;gateway[i];++i)gwline[p++]=gateway[i];gwline[p]=0;draw_centered_text(boot,y+65,gwline,theme->foreground);
         char dnsline[48]="DNS ";p=4;for(vally_u32 i=0;dns[i];++i)dnsline[p++]=dns[i];dnsline[p]=0;draw_centered_text(boot,y+78,dnsline,theme->foreground);
-        draw_centered_text(boot,y+91,ui_text("DHCP IPV4 UDP DNS TCP CLIENT READY; TLS HTTPS NOT IMPLEMENTED","DHCP IPV4 UDP DNS CLIENT TCP PRONTO; TLS HTTPS NON IMPLEMENTATI"),theme->accent);
+        draw_centered_text(boot,y+91,ui_text("DHCP IPV4 UDP DNS TCP TLS HTTPS BROWSER READY","DHCP IPV4 UDP DNS TCP TLS HTTPS BROWSER PRONTO"),theme->accent);
     }else{
         draw_centered_text(boot,y+39,ui_text("IPV4: NO DHCP CONFIGURATION","IPV4: DHCP NON CONFIGURATO"),theme->error);
         draw_centered_text(boot,y+52,ui_text("GATEWAY: UNAVAILABLE","GATEWAY: NON DISPONIBILE"),theme->foreground);
@@ -567,7 +567,8 @@ static void draw_prompt_input_text(const vally_boot_info *boot,const vally_graph
     vally_u32 count=prompt_strlen(secret),limit=boot->framebuffer.width>x+54?(boot->framebuffer.width-x-54)/6:0;
     if(count>limit)count=limit;
     char masked[160];if(count>=sizeof(masked))count=sizeof(masked)-1;
-    for(vally_u32 i=0;i<count;++i)masked[i]='*';masked[count]=0;
+    for(vally_u32 i=0;i<count;++i)masked[i]='*';
+    masked[count]=0;
     framebuffer_draw_text(boot,x+54,y,1,masked,theme->foreground);
 }
 static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics_theme *theme,
