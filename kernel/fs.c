@@ -283,6 +283,8 @@ int fs_rename(const char *directory,const char *old_name,const char *new_name){
     if(string_equal(nodes[index].name,safe_name))return 1;
     if(find_node(directory,safe_name)>=0||
        !string_copy(previous_name,nodes[index].name,sizeof(previous_name)))return 0;
+    if(nodes[index].directory)for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i)
+        if((int)i!=index&&nodes[i].used&&nodes[i].directory&&string_equal(nodes[i].name,safe_name))return 0;
     nodes[index].name[0]=0;
     if(!string_copy(nodes[index].name,safe_name,sizeof(nodes[index].name)))return 0;
     if(nodes[index].directory){
