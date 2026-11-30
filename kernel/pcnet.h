@@ -2,8 +2,9 @@
 #define VALLY_PCNET_H
 #include "boot_info.h"
 
-/* Detection and I/O reset only; no packet or IP stack is available yet. */
-int pcnet_probe_reset(void);
-vally_u16 pcnet_io_base(void);
-
+/* Polled PCnet-PCI DMA driver. Ethernet frames only; no IP stack yet. */
+int pcnet_init(void);
+int pcnet_send(const void *frame,vally_u32 length);
+int pcnet_receive(void *frame,vally_u32 capacity,vally_u32 *length);
+const vally_u8 *pcnet_mac_address(void);
 #endif
