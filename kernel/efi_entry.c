@@ -311,3 +311,28 @@ efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
     halt_cpu();
     return 1;
 }
+
+static efi_guid crash_guid = {
+    0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x09}
+};
+static efi_char16 crash_variable_name[] = L"VallyOSLastCrash";
+
+int efi_save_crash_record(const vally_crash_record *record){
+    if(!record||!runtime_services||!runtime_services->set_variable)return 0;
+    vally_crash_record saved=*record;
+    saved.magic=VALLY_CRASH_MAGIC;saved.version=VALLY_CRASH_VERSION;
+    return runtime_services->set_variable(crash_variable_name,&crash_guid,EFI_VARIABLE_FLAGS,
+                                          sizeof(saved),&saved)==0;
+}
+int efi_load_crash_record(vally_crash_record *record){
+    if(!record||!runtime_services||!runtime_services->get_variable)return 0;
+    vally_crash_record saved={0};usize size=sizeof(saved);
+    efi_status status=runtime_services->get_variable(crash_variable_name,&crash_guid,0,&size,&saved);
+    if(status!=0||size!=sizeof(saved)||saved.magic!=VALLY_CRASH_MAGIC||
+       saved.version!=VALLY_CRASH_VERSION)return 0;
+    *record=saved;return 1;
+}
+int efi_clear_crash_record(void){
+    if(!runtime_services||!runtime_services->set_variable)return 0;
+    return runtime_services->set_variable(crash_variable_name,&crash_guid,0,0,0)==0;
+}
