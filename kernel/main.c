@@ -315,7 +315,7 @@ static void draw_network_page(const vally_boot_info *boot,const vally_graphics_t
     mac_line[n]=0;
     cursor_drawn=0;framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
-    draw_centered_text(boot,9,ui_text("NETWORK","RETE"),theme->background);
+
     vally_u32 y=fb->height/2-48;
     draw_centered_text(boot,y,pcnet_available?ui_text("AMD PCNET ETHERNET DETECTED","SCHEDA ETHERNET AMD PCNET RILEVATA"):ui_text("PCNET ETHERNET NOT DETECTED","SCHEDA ETHERNET PCNET NON RILEVATA"),pcnet_available?theme->accent:theme->error);
     draw_centered_text(boot,y+13,mac_line,theme->foreground);
@@ -470,7 +470,7 @@ static void draw_calendar(const vally_boot_info *boot,const vally_graphics_theme
     static const char *weekdays_it[]={"L","M","M","G","V","S","D"};
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
-    draw_centered_text(boot,9,ui_text("CALENDAR","CALENDARIO"),theme->background);
+
     vally_u32 step=fb->height<150?8:fb->height<190?10:13;
     vally_u32 grid_y=fb->height<150?40:fb->height<190?44:56;
     vally_u32 cell_w=(fb->width-24)/7;if(cell_w>40)cell_w=40;
@@ -889,7 +889,7 @@ static void draw_information(const vally_boot_info *boot, const vally_graphics_t
     char line[48];
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,fb->width/4,top+18,fb->width/2,3,theme->accent);
-    draw_centered_text(boot,top,ui_text("SYSTEM INFORMATION","INFORMAZIONI SISTEMA"),theme->foreground);
+    
     draw_centered_text(boot,top+28,"CPU X86 64",theme->foreground);
 
     line[0]=0;n=0;const char *label=ui_text("RAM TOTAL ","RAM TOTALE ");
@@ -1003,9 +1003,7 @@ static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_t
     while(*label)line[n++]=*label++;n=append_value(line,n,fs_bytes_read());line[n++]='/';
     n=append_value(line,n,fs_bytes_written());line[n++]=' ';line[n++]='B';line[n]=0;
     draw_centered_text(boot,top+step*6,line,theme->foreground);
-    line[0]=0;n=0;label=ui_text("GPU GOP ","VIDEO GOP ");
-    while(*label)line[n++]=*label++;n=append_value(line,n,fb->width);line[n++]='X';
-    n=append_value(line,n,fb->height);line[n]=0;draw_centered_text(boot,top+step*7,line,theme->foreground);
+    draw_centered_text(boot,top+step*7,ui_text("GPU DEVICE INFO: NOT AVAILABLE","INFO GPU: NON DISPONIBILI"),theme->error);
     draw_centered_text(boot,top+step*8,ui_text("GPU LOAD: N/A","CARICO GPU: N/D"),theme->foreground);
     draw_centered_text(boot,top+step*9,fs_is_disk_backed()?ui_text("VALLYFS PERSISTENT ON IDE","VALLYFS PERSISTENTE SU IDE"):(ide_available?ui_text("IDE FOUND, VOLUME UNSUPPORTED","IDE RILEVATO, VOLUME NON SUPPORTATO"):ui_text("IDE DISK NOT FOUND","DISCO IDE NON RILEVATO")),fs_is_disk_backed()?theme->accent:theme->error);
     draw_centered_text(boot,top+step*10,pcnet_available?ui_text("ETHERNET TX/RX READY; NO IP STACK","ETHERNET TX/RX PRONTO; STACK IP ASSENTE"):ui_text("PCNET ADAPTER NOT FOUND","SCHEDA PCNET NON RILEVATA"),pcnet_available?theme->accent:theme->error);
@@ -1436,7 +1434,13 @@ void kernel_main(const vally_boot_info *boot_info) {
                         if(secondary_page){
                             page=secondary_page;app_window_x=secondary_x;app_window_y=secondary_y;app_window_width=secondary_width;app_window_height=secondary_height;secondary_page=0;app_window_maximized=0;
                             RENDER_ACTIVE_WINDOW();
-                        }else{page=0;draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu);}
+                        }else{
+                if(page==21)page=20;
+                else if(page==20)page=6;
+                else if(page==2){page=info_return_page;info_return_page=0;}
+                else page=0;
+                if(page==0)draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu);else RENDER_ACTIVE_WINDOW();
+            }
                     }else if(mouse_state.y>=app_window_y&&mouse_state.y<app_window_y+25&&mouse_state.x>=mx&&mouse_state.x<mx+18){
                         if(!app_window_maximized){
                             restore_window_x=app_window_x;restore_window_y=app_window_y;restore_window_width=app_window_width;restore_window_height=app_window_height;
