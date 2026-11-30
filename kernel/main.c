@@ -448,8 +448,7 @@ static void draw_prompt_input(const vally_boot_info *boot,const vally_graphics_t
     framebuffer_fill_rect(boot,64,82,width,10,theme->background);
     framebuffer_draw_text(boot,68,84,1,input,theme->foreground);
 }
-static void draw_calendar_editor_line(const vally_boot_info *boot,const vally_graphics_theme *theme,
-                                      vally_u32 year,vally_u32 month,const char *event_text){
+static void draw_calendar_editor_line(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *event_text){
     const vally_framebuffer_info *fb=&boot->framebuffer;
     vally_u32 step=fb->height<150?8:fb->height<190?10:13;
     vally_u32 grid_y=fb->height<150?40:fb->height<190?44:56;
@@ -2126,7 +2125,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             if(page==13&&page_before_input==13&&!mouse_updated&&!prompt_output_changed)
                 draw_prompt_input(&app_window_view,&kernel_themes[theme_index],prompt_line);
             else if(page==15&&page_before_input==15&&!mouse_updated&&calendar_input_only)
-                draw_calendar_editor_line(&app_window_view,&kernel_themes[theme_index],calendar_year,calendar_month,calendar_event_text);
+                draw_calendar_editor_line(&app_window_view,&kernel_themes[theme_index],calendar_event_text);
             else RENDER_ACTIVE_WINDOW();
         }else if(page==19){
             draw_user_selection(boot_info,&kernel_themes[theme_index],users,user_count,selected_user);
