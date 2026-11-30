@@ -229,6 +229,7 @@ int web_back(void){return history_go(-1);}
 int web_forward(void){return history_go(1);}
 const char *web_current_url(void){return current_url;}
 const char *web_page_text(void){return page_text;}
+vally_u32 web_page_text_length(void){return text_length(page_text);}
 const char *web_status(void){return status_text;}
 vally_u32 web_link_count(void){return link_count;}
 const char *web_link_url(vally_u32 index){return index<link_count?links[index]:0;}
