@@ -1498,6 +1498,22 @@ static void append_pending_crash(void){
     pos=append_value(line,pos,timer_milliseconds());line[pos++]='\n';
     if(fs_append("","SYSTEM.LOG",line,pos))(void)efi_clear_crash_record();
 }
+static void append_session_start(const vally_boot_info *boot){
+    char line[192]="SESSION_START time=";vally_u32 pos=19;vally_system_time now={0};
+    if(efi_get_time(&now)&&now.year>=2020){
+        pos=append_value(line,pos,now.year);line[pos++]='-';pos=log_append_pair(line,pos,now.month);
+        line[pos++]='-';pos=log_append_pair(line,pos,now.day);line[pos++]='T';
+        pos=log_append_pair(line,pos,now.hour);line[pos++]=':';pos=log_append_pair(line,pos,now.minute);
+        line[pos++]=':';pos=log_append_pair(line,pos,now.second);
+    }else pos=append_value(line,pos,timer_milliseconds());
+    pos=log_append_text(line,pos," uptime_ms=");pos=append_value(line,pos,timer_milliseconds());
+    pos=log_append_text(line,pos," timer_hz=");pos=append_value(line,pos,timer_frequency());
+    pos=log_append_text(line,pos," framebuffer=");
+    pos=append_value(line,pos,boot->framebuffer.width);line[pos++]='x';pos=append_value(line,pos,boot->framebuffer.height);
+    pos=log_append_text(line,pos," ram_total_pages=");pos=append_value(line,pos,memory_total_pages());
+    pos=log_append_text(line,pos," ram_free_pages=");pos=append_value(line,pos,memory_available_pages());
+    line[pos++]='\n';(void)fs_append("","SYSTEM.LOG",line,pos);
+}
 static vally_u32 log_append_pair(char *out,vally_u32 pos,vally_u32 value){
     if(value<10)out[pos++]='0';
     return append_value(out,pos,value);
@@ -1595,6 +1611,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     fs_init();
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
     append_pending_crash();
+    append_session_start(boot_info);
     static const char log_boot[]="BOOT: kernel initialized\n";
     static const char log_disk[]="STORAGE: IDE master detected\n";
     static const char log_no_disk[]="STORAGE: IDE master unavailable\n";
