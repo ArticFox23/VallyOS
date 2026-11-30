@@ -21,6 +21,7 @@ int fs_copy(const char *source_directory,const char *source_name,const char *des
 int fs_move(const char *source_directory,const char *source_name,const char *destination_directory);
 int fs_delete(const char *directory,const char *name);
 int fs_create_directory(const char *parent,const char *name);
+int fs_get_parent_directory(const char *directory,char *parent,vally_u32 capacity);
 int fs_rename(const char *directory,const char *old_name,const char *new_name);
 vally_u64 fs_bytes_read(void);
 vally_u64 fs_bytes_written(void);
