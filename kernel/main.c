@@ -23,6 +23,10 @@ typedef struct {
     vally_u32 error;
 } vally_graphics_theme;
 
+#define PROMPT_HISTORY_LIMIT 12
+typedef struct {char command[160];char result[96];} vally_prompt_entry;
+static vally_prompt_entry prompt_history[PROMPT_HISTORY_LIMIT];
+static vally_u32 prompt_history_count,prompt_history_next,prompt_history_cursor=~0U;
 static vally_u32 ui_language, mouse_enabled, cursor_drawn, cursor_saved_x, cursor_saved_y;
 static vally_u32 login_options_active, task_tab, ide_available, pcnet_available, network_configured, power_status;
 static vally_u64 github_log_due_ms;
@@ -450,6 +454,28 @@ static int parse_ipv4_token(const char **cursor,vally_u32 *address){
 }
 
 static vally_u32 prompt_strlen(const char *text){vally_u32 n=0;while(text[n])++n;return n;}
+static void prompt_history_record(const char *command,const char *result){
+    if(!command||!command[0]){prompt_history_cursor=~0U;return;}
+    copy_text(prompt_history[prompt_history_next].command,command,sizeof(prompt_history[0].command));
+    copy_text(prompt_history[prompt_history_next].result,result,sizeof(prompt_history[0].result));
+    prompt_history_next=(prompt_history_next+1)%PROMPT_HISTORY_LIMIT;
+    if(prompt_history_count<PROMPT_HISTORY_LIMIT)++prompt_history_count;
+    prompt_history_cursor=~0U;
+}
+static void prompt_history_recall(int direction,char *line,vally_u32 *length,vally_u32 capacity){
+    if(!prompt_history_count||!line||!length)return;
+    if(direction<0){
+        if(prompt_history_cursor==~0U)prompt_history_cursor=prompt_history_count-1;
+        else if(prompt_history_cursor) --prompt_history_cursor;
+    }else{
+        if(prompt_history_cursor==~0U)return;
+        if(prompt_history_cursor+1<prompt_history_count)++prompt_history_cursor;
+        else{prompt_history_cursor=~0U;line[0]=0;*length=0;return;}
+    }
+    vally_u32 first=(prompt_history_next+PROMPT_HISTORY_LIMIT-prompt_history_count)%PROMPT_HISTORY_LIMIT;
+    vally_u32 index=(first+prompt_history_cursor)%PROMPT_HISTORY_LIMIT;
+    copy_text(line,prompt_history[index].command,capacity);*length=prompt_strlen(line);
+}
 static void execute_prompt_command(const char *command,const char *username,char *directory,char *output,vally_u32 cap){
     output[0]=0;
     const char *arg;
@@ -616,13 +642,26 @@ static void draw_prompt_input_text(const vally_boot_info *boot,const vally_graph
 }
 static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics_theme *theme,
                                 const char *input,const char *output){
+    (void)output;
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,boot->framebuffer.width,26,theme->accent);
     framebuffer_draw_text(boot,10,38,1,"HELP DNS UDP TCP LOGTOKEN LOGUPLOAD",theme->foreground);
-    framebuffer_draw_text(boot,10,62,1,output,theme->sunlight);
-    framebuffer_draw_text(boot,10,84,1,"VALLYOS>",theme->accent);
-    draw_prompt_input_text(boot,theme,68,84,input);
-    draw_centered_text(boot,boot->framebuffer.height-13,"ENTER RUN BACKSPACE EDIT ESC CLOSE",theme->foreground);
+    vally_u32 input_y=boot->framebuffer.height>42?boot->framebuffer.height-30:12;
+    vally_u32 rows=input_y>58?(input_y-58)/22:1;
+    vally_u32 count=prompt_history_count<rows?prompt_history_count:rows;
+    vally_u32 first=(prompt_history_next+PROMPT_HISTORY_LIMIT-count)%PROMPT_HISTORY_LIMIT;
+    static char row[192];
+    for(vally_u32 i=0;i<count;++i){
+        vally_prompt_entry *entry=&prompt_history[(first+i)%PROMPT_HISTORY_LIMIT];
+        vally_u32 y=58+i*22,n=0;
+        copy_text(row,"VALLYOS> ",sizeof(row));while(row[n])++n;
+        for(vally_u32 j=0;entry->command[j]&&n+1<sizeof(row);++j)row[n++]=entry->command[j];
+        row[n]=0;framebuffer_draw_text(boot,10,y,1,row,theme->accent);
+        if(entry->result[0])framebuffer_draw_text(boot,10,y+10,1,entry->result,theme->sunlight);
+    }
+    framebuffer_draw_text(boot,10,input_y,1,"VALLYOS>",theme->accent);
+    draw_prompt_input_text(boot,theme,68,input_y,input);
+    draw_centered_text(boot,boot->framebuffer.height-13,"UP DOWN HISTORY  ENTER RUN  BACKSPACE EDIT  ESC CLOSE",theme->foreground);
 }
 
 static void draw_browser(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *address,vally_u32 editing,vally_u32 scroll){
@@ -648,8 +687,9 @@ static void draw_browser(const vally_boot_info *boot,const vally_graphics_theme 
 
 static void draw_prompt_input(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *input){
     vally_u32 width=boot->framebuffer.width>70?boot->framebuffer.width-70:1;
-    framebuffer_fill_rect(boot,64,82,width,10,theme->background);
-    draw_prompt_input_text(boot,theme,68,84,input);
+    vally_u32 y=boot->framebuffer.height>42?boot->framebuffer.height-30:12;
+    framebuffer_fill_rect(boot,64,y-2,width,10,theme->background);
+    draw_prompt_input_text(boot,theme,68,y,input);
 }
 static void draw_calendar_editor_line(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *event_text){
     const vally_framebuffer_info *fb=&boot->framebuffer;
@@ -2203,7 +2243,12 @@ void kernel_main(const vally_boot_info *boot_info) {
                 if(command_equal(prompt_line,"REBOOT")){if(notepad_status==0)notepad_status=save_notepad_file()?1:2;efi_reset_system(0);copy_text(prompt_output,"RESET REQUEST RETURNED",sizeof(prompt_output));}
                 else if(command_equal(prompt_line,"OFF")||command_equal(prompt_line,"SHUTDOWN")){if(notepad_status==0)notepad_status=save_notepad_file()?1:2;efi_reset_system(2);copy_text(prompt_output,"SHUTDOWN FAILED - INPUT RESTORED",sizeof(prompt_output));}
                 else execute_prompt_command(prompt_line,saved_user.username,fs_current_directory,prompt_output,sizeof(prompt_output));
+                prompt_history_record(prompt_line,prompt_output);
                 prompt_length=0;prompt_line[0]=0;prompt_output_changed=1;
+            }else if(key==VALLY_KEY_UP){
+                prompt_history_recall(-1,prompt_line,&prompt_length,sizeof(prompt_line));prompt_output_changed=1;
+            }else if(key==VALLY_KEY_DOWN){
+                prompt_history_recall(1,prompt_line,&prompt_length,sizeof(prompt_line));prompt_output_changed=1;
             }else if(character&&prompt_length<sizeof(prompt_line)-1){
                 prompt_line[prompt_length++]=character;prompt_line[prompt_length]=0;
             }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
