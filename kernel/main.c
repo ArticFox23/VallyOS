@@ -540,8 +540,7 @@ static void draw_calculator(const vally_boot_info *boot,const vally_graphics_the
     vally_u32 cell_h=fb->height<150?14:fb->height<190?18:24;
     vally_u32 x0=(fb->width-cell_w*4)/2,grid_y=54;
     framebuffer_clear(boot,theme->background);
-    framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
-    draw_centered_text(boot,9,ui_text("CALCULATOR","CALCOLATRICE"),theme->background);
+    
     char display[64];vally_u32 n=0;
     display[n++]=operand?'>':' ';display[n++]=' ';
     for(vally_u32 i=0;left[i]&&n<24;++i)display[n++]=left[i];
