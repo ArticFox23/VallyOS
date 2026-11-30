@@ -17,6 +17,8 @@ static br_sslio_context tls_io;
 static unsigned char tls_buffer[BR_SSL_BUFSIZE_BIDI];
 static char tls_request[TLS_REQUEST_CAP];
 static int tls_busy;
+static vally_u32 tls_wire_sent,tls_wire_received,tls_read_calls,tls_write_calls;
+static vally_u32 tls_last_read,tls_last_write;
 static vally_u32 tls_log_text(char *out,vally_u32 pos,vally_u32 cap,const char *text){
     while(text&&*text&&pos+1<cap)out[pos++]=*text++;
     out[pos]=0;return pos;
@@ -32,7 +34,7 @@ static vally_u32 tls_log_ip(char *out,vally_u32 pos,vally_u32 cap,vally_u32 ip){
 }
 static void tls_log_event(const char *stage,const char *host,vally_u32 ip,
                           vally_u32 code,vally_u32 bytes,int error,int state){
-    char line[240]={0};vally_u32 p=0;
+    char line[384]={0};vally_u32 p=0;
     p=tls_log_text(line,p,sizeof(line),"TLS_EVENT uptime_ms=");
     p=tls_log_number(line,p,sizeof(line),timer_milliseconds());
     p=tls_log_text(line,p,sizeof(line)," stage=");p=tls_log_text(line,p,sizeof(line),stage);
@@ -45,6 +47,12 @@ static void tls_log_event(const char *stage,const char *host,vally_u32 ip,
     p=tls_log_text(line,p,sizeof(line)," bytes=");p=tls_log_number(line,p,sizeof(line),bytes);
     p=tls_log_text(line,p,sizeof(line)," ssl_error=");p=tls_log_number(line,p,sizeof(line),(vally_u32)error);
     p=tls_log_text(line,p,sizeof(line)," ssl_state=");p=tls_log_number(line,p,sizeof(line),(vally_u32)state);
+    p=tls_log_text(line,p,sizeof(line)," wire_tx=");p=tls_log_number(line,p,sizeof(line),tls_wire_sent);
+    p=tls_log_text(line,p,sizeof(line)," wire_rx=");p=tls_log_number(line,p,sizeof(line),tls_wire_received);
+    p=tls_log_text(line,p,sizeof(line)," read_calls=");p=tls_log_number(line,p,sizeof(line),tls_read_calls);
+    p=tls_log_text(line,p,sizeof(line)," write_calls=");p=tls_log_number(line,p,sizeof(line),tls_write_calls);
+    p=tls_log_text(line,p,sizeof(line)," last_read=");p=tls_log_number(line,p,sizeof(line),tls_last_read);
+    p=tls_log_text(line,p,sizeof(line)," last_write=");p=tls_log_number(line,p,sizeof(line),tls_last_write);
     if(p+1<sizeof(line))line[p++]='\n';
     (void)fs_append("","SYSTEM.LOG",line,p);
 }
@@ -89,10 +97,15 @@ br_prng_seeder br_prng_seeder_system(const char **name){
 static int tls_read(void *context,unsigned char *data,size_t capacity){
     (void)context;vally_u32 received=0;
     int result=network_tcp_receive(data,(vally_u32)capacity,&received,TLS_IO_TIMEOUT);
-    return result>0?(int)received:-1;
+    ++tls_read_calls;tls_last_read=(vally_u32)result;
+    if(result>0){tls_wire_received+=received;return (int)received;}
+    return -1;
 }
 static int tls_write(void *context,const unsigned char *data,size_t length){
-    (void)context;return network_tcp_send(data,(vally_u32)length);
+    (void)context;int result=network_tcp_send(data,(vally_u32)length);
+    ++tls_write_calls;tls_last_write=(vally_u32)result;
+    if(result>0)tls_wire_sent+=(vally_u32)result;
+    return result;
 }
 static int tls_append(vally_u32 *used,const char *text,vally_u32 cap){
     for(vally_u32 i=0;text[i];++i){if(*used+1>=cap)return 0;tls_request[(*used)++]=text[i];}
@@ -136,7 +149,8 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     if(length)*length=0;
     if(!address||!tls_safe_text(hostname,0)||!tls_safe_text(path,1)||
        (token&&!tls_safe_text(token,0))||(!body&&body_length)||!response||capacity<1||!length||tls_busy)return 0;
-    tls_busy=1;tls_clear_state();
+    tls_busy=1;tls_wire_sent=tls_wire_received=tls_read_calls=tls_write_calls=0;
+    tls_last_read=tls_last_write=0;tls_clear_state();
     if(!network_tcp_connect(address,443,8000)){
         tls_log_event("TCP_CONNECT_FAIL",hostname,address,0,0,0,0);
         tls_clear_state();tls_busy=0;return 0;
@@ -178,8 +192,9 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     }
     int error=br_ssl_engine_last_error(&tls_client.eng),state=br_ssl_engine_current_state(&tls_client.eng);
     network_tcp_close();
-    tls_log_event(total?(error==0?"HTTPS_COMPLETE":"HTTPS_PARTIAL"):"HTTPS_READ_FAIL",
-                  hostname,address,(vally_u32)read_result,total,error,state);
+    const char *read_stage=total?(error==0?"HTTPS_COMPLETE":"HTTPS_PARTIAL"):
+        (state==BR_SSL_CLOSED&&error==0?"TLS_CLOSED_EMPTY":"HTTPS_READ_FAIL");
+    tls_log_event(read_stage,hostname,address,(vally_u32)read_result,total,error,state);
     tls_clear_state();tls_busy=0;
     if(!total||(error!=0&&error!=BR_ERR_IO))return 0;
     *length=total;return state==BR_SSL_CLOSED&&error==0?1:2;
