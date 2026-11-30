@@ -1353,7 +1353,17 @@ void kernel_main(const vally_boot_info *boot_info) {
             }
         }
         if(mouse_updated){
-            if(page==0||page==3||page==4||page==8||page==11||page==19||page==20||page==21||is_window_app(page))
+            if(page==0&&mouse_state.y>=57&&mouse_state.y<133){
+                vally_u32 hover=(mouse_state.y-57)/38*2+(mouse_state.x>=boot_info->framebuffer.width/2);
+                if(hover<4&&hover!=selected_menu){erase_mouse_cursor(boot_info);selected_menu=hover;draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu);cursor_drawn=0;}
+            }else if(page==18){
+                vally_u32 row_top=boot_info->framebuffer.height/2-30;
+                if(mouse_state.y>=row_top&&mouse_state.y<row_top+60){
+                    vally_u32 hover=(mouse_state.y-row_top)/20;
+                    if(hover!=quick_selected){erase_mouse_cursor(boot_info);quick_selected=hover;draw_quick_settings(boot_info,&kernel_themes[theme_index],theme_index,quick_selected,quick_status);cursor_drawn=0;}
+                }
+            }
+            if(page==0||page==3||page==4||page==8||page==11||page==18||page==19||page==20||page==21||is_window_app(page))
                 draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
             vally_u32 bar_y=boot_info->framebuffer.height-22;
             if(mouse_right_pressed&&page==9&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
@@ -1411,7 +1421,8 @@ void kernel_main(const vally_boot_info *boot_info) {
                         quick_selected=(mouse_state.y-row_top)/20;
                         if(quick_selected==1){
                             theme_index=(theme_index+(mouse_state.x<boot_info->framebuffer.width/2?KERNEL_THEME_COUNT-1:1))%KERNEL_THEME_COUNT;
-                            quick_status=0;
+                            if(login_options_active)quick_status=1;
+                            else{quick_status=efi_save_theme(theme_index)?1:0;if(quick_status)saved_theme_index=theme_index;}
                         }
                         draw_quick_settings(boot_info,&kernel_themes[theme_index],theme_index,quick_selected,quick_status);
                     }
