@@ -17,6 +17,7 @@ static br_sslio_context tls_io;
 static unsigned char tls_buffer[BR_SSL_BUFSIZE_BIDI];
 static char tls_request[TLS_REQUEST_CAP];
 static int tls_busy;
+static vally_u32 tls_status;
 static vally_u32 tls_wire_sent,tls_wire_received,tls_read_calls,tls_write_calls;
 static vally_u32 tls_last_read,tls_last_write;
 static vally_u32 tls_log_text(char *out,vally_u32 pos,vally_u32 cap,const char *text){
@@ -149,19 +150,23 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     if(length)*length=0;
     if(!address||!tls_safe_text(hostname,0)||!tls_safe_text(path,1)||
        (token&&!tls_safe_text(token,0))||(!body&&body_length)||!response||capacity<1||!length||tls_busy)return 0;
+    tls_status=TLS_STATUS_OK;
     tls_busy=1;tls_wire_sent=tls_wire_received=tls_read_calls=tls_write_calls=0;
     tls_last_read=tls_last_write=0;tls_clear_state();
     if(!network_tcp_connect(address,443,8000)){
+        tls_status=TLS_STATUS_TCP_CONNECT;
         tls_log_event("TCP_CONNECT_FAIL",hostname,address,0,0,0,0);
         tls_clear_state();tls_busy=0;return 0;
     }
     br_ssl_client_init_full(&tls_client,&tls_x509,vally_ca_anchors,vally_ca_anchor_count);
     if(!tls_set_time()){
+        tls_status=TLS_STATUS_RTC;
         network_tcp_close();tls_log_event("RTC_TIME_INVALID",hostname,address,0,0,0,0);
         tls_clear_state();tls_busy=0;return 0;
     }
     br_ssl_engine_set_buffer(&tls_client.eng,tls_buffer,sizeof(tls_buffer),1);
     if(!br_ssl_client_reset(&tls_client,hostname,0)){
+        tls_status=TLS_STATUS_HANDSHAKE;
         network_tcp_close();tls_log_event("TLS_HANDSHAKE_INIT_FAIL",hostname,address,0,0,
             br_ssl_engine_last_error(&tls_client.eng),br_ssl_engine_current_state(&tls_client.eng));
         tls_clear_state();tls_busy=0;return 0;
@@ -179,6 +184,7 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     if(request_ok)request_ok=tls_append(&used,"\r\n",sizeof(tls_request));
     if(!request_ok||br_sslio_write_all(&tls_io,tls_request,used)<0||
        (body_length&&br_sslio_write_all(&tls_io,(const unsigned char *)body,body_length)<0)||br_sslio_flush(&tls_io)<0){
+        tls_status=TLS_STATUS_WRITE;
         int error=br_ssl_engine_last_error(&tls_client.eng);
         int state=br_ssl_engine_current_state(&tls_client.eng);
         network_tcp_close();tls_log_event("HTTPS_WRITE_FAIL",hostname,address,0,0,error,state);
@@ -194,11 +200,14 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     network_tcp_close();
     const char *read_stage=total?(error==0?"HTTPS_COMPLETE":"HTTPS_PARTIAL"):
         (state==BR_SSL_CLOSED&&error==0?"TLS_CLOSED_EMPTY":"HTTPS_READ_FAIL");
+    if(!total)tls_status=(state==BR_SSL_CLOSED&&error==0)?TLS_STATUS_CLOSED_EMPTY:TLS_STATUS_READ;
+    else if(error!=0)tls_status=TLS_STATUS_PARTIAL;
     tls_log_event(read_stage,hostname,address,(vally_u32)read_result,total,error,state);
     tls_clear_state();tls_busy=0;
     if(!total||(error!=0&&error!=BR_ERR_IO))return 0;
     *length=total;return state==BR_SSL_CLOSED&&error==0?1:2;
 }
+vally_u32 tls_last_status(void){return tls_status;}
 int tls_https_get(vally_u32 address,const char *hostname,const char *path,void *response,vally_u32 capacity,vally_u32 *length){
     return tls_https_request("GET",address,hostname,path,0,0,0,response,capacity,length);
 }
