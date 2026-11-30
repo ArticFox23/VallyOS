@@ -1349,7 +1349,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             vally_u32 bar_y=boot_info->framebuffer.height-22;
             if(mouse_right_pressed&&page==9&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
                mouse_state.y>=app_window_y+82&&mouse_state.y<app_window_y+118){
-                static vally_fs_entry listed[8];vally_u32 count=fs_list(fs_current_directory,listed,8);
+                static vally_fs_entry listed[16];vally_u32 count=fs_list(fs_current_directory,listed,16);
                 vally_u32 row=(mouse_state.y-(app_window_y+82))/12;
                 vally_u32 first=fs_selected>2?fs_selected-2:0,index=first+row;
                 if(index<count&&!listed[index].is_directory){
@@ -1497,26 +1497,27 @@ void kernel_main(const vally_boot_info *boot_info) {
                         if(selected_setting<6)key=VALLY_KEY_ENTER;
                     }else if(page==9&&fs_context&&mouse_state.x>=app_window_x+17&&
                              mouse_state.x<app_window_x+187&&mouse_state.y>=app_window_y+25+78&&
-                             mouse_state.y<app_window_y+25+139){
+                             mouse_state.y<app_window_y+25+153){
                         fs_context_selected=(mouse_state.y-(app_window_y+25+81))/14;
-                        if(fs_context_selected>3)fs_context_selected=3;
+                        if(fs_context_selected>4)fs_context_selected=4;
                         key=VALLY_KEY_ENTER;
                     }else if(page==9&&fs_context){
                         fs_context=0;RENDER_ACTIVE_WINDOW();
                     }else if(page==9&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
                              mouse_state.y>=app_window_y+82&&mouse_state.y<app_window_y+118){
-                        static vally_fs_entry listed[8];vally_u32 count=fs_list(fs_current_directory,listed,8);
-                        vally_u32 first=fs_selected>2?fs_selected-2:0;
-                        vally_u32 index=first+(mouse_state.y-(app_window_y+82))/12;
-                        if(index<count&&!listed[index].is_directory){
-                            vally_u64 now=timer_milliseconds();
-                            fs_selected=index;opened_length=0;documents_status=0;
+                        static vally_fs_entry listed[16];vally_u32 count=fs_list(fs_current_directory,listed,16);
+                        vally_u32 first=fs_selected>2?fs_selected-2:0,index=first+(mouse_state.y-(app_window_y+82))/12;
+                        if(index<count){
+                            vally_u64 now=timer_milliseconds();fs_selected=index;opened_length=0;documents_status=0;
                             if(last_file_click_index==index&&now-last_file_click_ms<500){
-                                notepad_length=fs_read(fs_current_directory,listed[index].name,notepad_content,sizeof(notepad_content));
-                                copy_text(notepad_name,listed[index].name,sizeof(notepad_name));
-                                copy_text(notepad_directory,fs_current_directory,sizeof(notepad_directory));
-                                notepad_status=1;page=17;open_window_geometry(page,boot_info);last_file_click_index=~0U;
-                            }else{last_file_click_index=index;last_file_click_ms=now;}
+                                if(listed[index].is_directory){
+                                    copy_text(fs_current_directory,listed[index].name,sizeof(fs_current_directory));fs_selected=0;last_file_click_index=~0U;
+                                }else{
+                                    notepad_length=fs_read(fs_current_directory,listed[index].name,notepad_content,sizeof(notepad_content));
+                                    copy_text(notepad_name,listed[index].name,sizeof(notepad_name));copy_text(notepad_directory,fs_current_directory,sizeof(notepad_directory));
+                                    notepad_status=1;page=17;open_window_geometry(page,boot_info);last_file_click_index=~0U;
+                                }
+                            }else last_file_click_index=index,last_file_click_ms=now;
                         }
                         RENDER_ACTIVE_WINDOW();
                     }else if(page==10&&clock_valid&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
@@ -1985,15 +1986,18 @@ void kernel_main(const vally_boot_info *boot_info) {
         } else if (page == 9) {
             if(fs_context&&key==VALLY_KEY_ESCAPE)fs_context=0;
             else if(fs_context&&(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN))
-                fs_context_selected=(fs_context_selected+(key==VALLY_KEY_UP?3:1))%4;
+                fs_context_selected=(fs_context_selected+(key==VALLY_KEY_UP?4:1))%5;
             else if(fs_context&&key==VALLY_KEY_ENTER){
                 if(fs_context_selected==0){
-                    opened_length=fs_read(fs_current_directory,fs_context_name,opened_content,sizeof(opened_content)-1);
-                    opened_content[opened_length]=0;documents_status=1;
+                    static vally_fs_entry listed[16];vally_u32 count=fs_list(fs_current_directory,listed,16);int is_directory=0;
+                    for(vally_u32 i=0;i<count;++i)if(command_equal(listed[i].name,fs_context_name))is_directory=listed[i].is_directory;
+                    if(is_directory){copy_text(fs_current_directory,fs_context_name,sizeof(fs_current_directory));fs_selected=0;opened_length=0;documents_status=0;}
+                    else{opened_length=fs_read(fs_current_directory,fs_context_name,opened_content,sizeof(opened_content)-1);opened_content[opened_length]=0;documents_status=1;}
                 }else if(fs_context_selected==1)
                     documents_status=fs_copy(fs_current_directory,fs_context_name,"DESKTOP",fs_context_name)?1:2;
                 else if(fs_context_selected==2)
                     documents_status=fs_move(fs_current_directory,fs_context_name,"DOCUMENTS")?1:2;
+                else if(fs_context_selected==3){copy_text(note_draft,fs_context_name,sizeof(note_draft));note_length=0;while(note_draft[note_length])++note_length;note_editing=3;documents_status=0;}
                 else documents_status=fs_delete(fs_current_directory,fs_context_name)?1:2;
                 static const char log_file_ok[]="FILES: context action succeeded\\n";
                 static const char log_file_fail[]="FILES: context action failed\\n";
@@ -2004,7 +2008,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if (!note_editing&&key==VALLY_KEY_BACKSPACE&&fs_current_directory[0]){
                 fs_current_directory[0]=0;fs_selected=0;opened_length=0;documents_status=0;
             } else if (!note_editing&&(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN)){
-                static vally_fs_entry listed[8];vally_u32 count=fs_list(fs_current_directory,listed,8);
+                static vally_fs_entry listed[16];vally_u32 count=fs_list(fs_current_directory,listed,16);
                 if(count)fs_selected=(fs_selected+(key==VALLY_KEY_UP?count-1:1))%count;
                 opened_length=0;documents_status=0;
             } else if (!note_editing && character == 'n') {
@@ -2019,7 +2023,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 if(documents_status==1)fs_selected=0;
                 note_editing=0;
             } else if (!note_editing && key==VALLY_KEY_ENTER) {
-                static vally_fs_entry listed[8];vally_u32 count=fs_list(fs_current_directory,listed,8);
+                static vally_fs_entry listed[16];vally_u32 count=fs_list(fs_current_directory,listed,16);
                 if(count){
                     if(fs_selected>=count)fs_selected=0;
                     if(listed[fs_selected].is_directory){
