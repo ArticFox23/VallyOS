@@ -533,29 +533,25 @@ static void draw_calculator(const vally_boot_info *boot,const vally_graphics_the
                             const char *left,const char *right,vally_u32 operand,
                             vally_u32 operation,const char *result){
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    static const char *ops_en[]={"ADD","SUBTRACT","MULTIPLY","DIVIDE"};
-    static const char *ops_it[]={"SOMMA","SOTTRAI","MOLTIPLICA","DIVIDI"};
-    static const char *buttons[]={"7","8","9","ADD","4","5","6","SUB","1","2","3","MUL","C","0","=","DIV"};
-    vally_u32 cell_w=(fb->width-32)/4;if(cell_w>56)cell_w=56;
-    vally_u32 cell_h=fb->height<150?14:fb->height<190?18:24;
-    vally_u32 x0=(fb->width-cell_w*4)/2,grid_y=54;
+    static const char *buttons[]={"7","8","9","+","4","5","6","-","1","2","3","*","C","0","=","/"};
+    vally_u32 cell_w=(fb->width-32)/4;if(cell_w>64)cell_w=64;
+    vally_u32 cell_h=fb->height<150?14:fb->height<190?18:25;
+    vally_u32 x0=(fb->width-cell_w*4)/2,grid_y=66;
     framebuffer_clear(boot,theme->background);
-    
+    framebuffer_fill_rect(boot,x0,28,cell_w*4,31,theme->foreground);
     char display[64];vally_u32 n=0;
-    display[n++]=operand?'>':' ';display[n++]=' ';
-    for(vally_u32 i=0;left[i]&&n<24;++i)display[n++]=left[i];
-    display[n++]=' ';display[n++]=' ';
-    const char *op=ui_language?ops_it[operation]:ops_en[operation];
-    for(vally_u32 i=0;op[i]&&n<42;++i)display[n++]=op[i];
-    display[n++]=' ';
-    for(vally_u32 i=0;right[i]&&n<56;++i)display[n++]=right[i];
+    for(vally_u32 i=0;left[i]&&n<18;++i)display[n++]=left[i];
+    if(operand&&n<20)display[n++]=' ';
+    if(operand&&n<20)display[n++]=buttons[operation==0?3:operation==1?7:operation==2?11:15][0];
+    if(operand&&n<20)display[n++]=' ';
+    for(vally_u32 i=0;right[i]&&n<28;++i)display[n++]=right[i];
     display[n]=0;
-    draw_centered_text(boot,35,display,theme->accent);
-    if(result[0])draw_centered_text(boot,46,result,theme->foreground);
+    framebuffer_draw_text(boot,x0+5,34,1,display,theme->background);
+    if(result[0])framebuffer_draw_text(boot,x0+cell_w*4-8,45,1,result,theme->background);
     for(vally_u32 i=0;i<16;++i){
         vally_u32 col=i%4,row=i/4,x=x0+col*cell_w,y=grid_y+row*cell_h;
         framebuffer_fill_rect(boot,x+1,y+1,cell_w-3,cell_h-2,theme->foreground);
-        framebuffer_draw_text(boot,x+cell_w/2-3,y+(cell_h>10?3:1),1,buttons[i],theme->background);
+        framebuffer_draw_text(boot,x+cell_w/2-3,y+(cell_h>10?4:1),1,buttons[i],theme->background);
     }
     draw_centered_text(boot,fb->height-13,ui_text("TAB VALUE  CLICK KEYS  ENTER CALCULATE  ESC CLOSE","TAB VALORE  CLICCA TASTI  INVIO CALCOLA  ESC CHIUDI"),theme->foreground);
 }
