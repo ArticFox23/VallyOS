@@ -129,6 +129,43 @@ int network_ping(vally_u32 target,vally_u32 *elapsed_ms){
     return 0;
 }
 
+int network_udp_send(vally_u32 destination,vally_u16 source_port,vally_u16 destination_port,
+                     const void *payload,vally_u32 payload_length){
+    if(!dhcp_ready||!destination||!source_port||!destination_port||payload_length>1472||
+       (!payload&&payload_length))return 0;
+    vally_u32 next_hop=((destination&net_config.netmask)==(net_config.address&net_config.netmask))?destination:net_config.gateway;
+    vally_u8 destination_mac[6];if(!next_hop||!resolve_gateway_mac(next_hop,destination_mac))return 0;
+    copy(packet,destination_mac,6);copy(packet+6,(const vally_u8 *)pcnet_mac_address(),6);put16(packet+12,ETH_IPV4);
+    vally_u8 *ip=packet+14;ipv4_header(ip,net_config.address,destination,(vally_u16)(8+payload_length),17);
+    vally_u8 *udp=ip+20;put16(udp,source_port);put16(udp+2,destination_port);
+    put16(udp+4,(vally_u16)(8+payload_length));put16(udp+6,0);
+    const vally_u8 *src=(const vally_u8 *)payload;
+    for(vally_u32 i=0;i<payload_length;++i)udp[8+i]=src[i];
+    vally_u32 frame_length=14+20+8+payload_length;
+    if(frame_length<60){fill(packet+frame_length,0,60-frame_length);frame_length=60;}
+    return pcnet_send(packet,frame_length);
+}
+int network_udp_receive(vally_u16 port,vally_u32 *source,vally_u16 *source_port,
+                        void *payload,vally_u32 capacity,vally_u32 *length,vally_u32 timeout_ms){
+    if(length)*length=0;
+    if(!dhcp_ready||!port||!source||!source_port||!payload||!capacity||!length)return -1;
+    vally_u64 deadline=timer_milliseconds()+timeout_ms;
+    while(timer_milliseconds()<deadline){
+        vally_u32 frame_length=0;
+        if(pcnet_receive(packet,sizeof(packet),&frame_length)<=0||frame_length<14+20+8||read16(packet+12)!=ETH_IPV4)continue;
+        const vally_u8 *ip=packet+14;vally_u32 ihl=(ip[0]&15U)*4U;
+        if((ip[0]>>4)!=4||ip[9]!=17||ihl<20||frame_length<14+ihl+8)continue;
+        vally_u32 ip_length=read16(ip+2),udp_length;
+        if(ip_length<ihl+8||ip_length>frame_length-14)continue;
+        const vally_u8 *udp=ip+ihl;udp_length=read16(udp+4);
+        if(read16(udp+2)!=port||udp_length<8||udp_length>ip_length-ihl)continue;
+        vally_u32 bytes=udp_length-8;if(bytes>capacity)return -1;
+        const vally_u8 *src=udp+8;vally_u8 *dst=(vally_u8 *)payload;
+        for(vally_u32 i=0;i<bytes;++i)dst[i]=src[i];
+        *source=read32(ip+12);*source_port=read16(udp);*length=bytes;return 1;
+    }
+    return 0;
+}
 int network_dns_resolve(const char *hostname,vally_u32 *address){
     if(!dhcp_ready||!hostname||!hostname[0]||!address||!net_config.dns)return 0;
     vally_u8 dest_mac[6];vally_u32 next_hop=((net_config.dns&net_config.netmask)==(net_config.address&net_config.netmask))?net_config.dns:net_config.gateway;
