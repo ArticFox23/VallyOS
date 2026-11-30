@@ -22,7 +22,7 @@ CFLAGS = --target=x86_64-pc-win32-coff \
 LDFLAGS = -subsystem:efi_application -nodefaultlib
 
 BOOT_OBJECTS = $(BUILD_DIR)/boot.obj $(BUILD_DIR)/console.obj $(BUILD_DIR)/loader.obj
-KERNEL_OBJECTS = $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/interrupts.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/memory_utils.obj $(BUILD_DIR)/ide_disk.obj $(BUILD_DIR)/pcnet.obj $(BUILD_DIR)/network.obj $(BUILD_DIR)/framebuffer.obj $(BUILD_DIR)/keyboard.obj $(BUILD_DIR)/mouse.obj $(BUILD_DIR)/fs.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/gop.obj $(BUILD_DIR)/ca_roots.obj $(BUILD_DIR)/tls.obj $(BEARSSL_OBJECTS)
+KERNEL_OBJECTS = $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/interrupts.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/memory_utils.obj $(BUILD_DIR)/ide_disk.obj $(BUILD_DIR)/pcnet.obj $(BUILD_DIR)/network.obj $(BUILD_DIR)/framebuffer.obj $(BUILD_DIR)/keyboard.obj $(BUILD_DIR)/mouse.obj $(BUILD_DIR)/fs.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/gop.obj $(BUILD_DIR)/ca_roots.obj $(BUILD_DIR)/tls.obj $(BUILD_DIR)/web.obj $(BEARSSL_OBJECTS)
 BOOT_OUTPUT = $(EFI_DIR)/BOOTX64.EFI
 KERNEL_OUTPUT = $(KERNEL_EFI_DIR)/KERNEL.EFI
 BEARSSL_DIR = third_party/bearssl
@@ -81,6 +81,10 @@ $(BUILD_DIR)/ca_roots.obj: $(KERNEL_DIR)/ca_roots.c $(BEARSSL_DIR)/inc/bearssl.h
 
 $(BUILD_DIR)/tls.obj: $(KERNEL_DIR)/tls.c $(KERNEL_DIR)/tls.h $(KERNEL_DIR)/network.h $(BEARSSL_DIR)/inc/bearssl.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) -I$(BEARSSL_DIR)/inc $< -o $@
+
+
+$(BUILD_DIR)/web.obj: $(KERNEL_DIR)/web.c $(KERNEL_DIR)/web.h $(KERNEL_DIR)/tls.h $(KERNEL_DIR)/network.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
 $(BUILD_DIR)/framebuffer.obj: $(KERNEL_DIR)/framebuffer.c $(KERNEL_DIR)/framebuffer.h $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -mgeneral-regs-only -I$(KERNEL_DIR) $< -o $@
