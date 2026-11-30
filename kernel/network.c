@@ -143,7 +143,9 @@ static struct {
 static vally_u16 tcp_sum(vally_u32 src,vally_u32 dst,const vally_u8 *p,vally_u32 n){
     vally_u32 s=(src>>16)+(src&65535U)+(dst>>16)+(dst&65535U)+6U+n;
     for(vally_u32 i=0;i+1<n;i+=2)s+=((vally_u32)p[i]<<8)|p[i+1];
-    if(n&1)s+=(vally_u32)p[n-1]<<8;while(s>>16)s=(s&65535U)+(s>>16);return (vally_u16)~s;
+    if(n&1)s+=(vally_u32)p[n-1]<<8;
+    while(s>>16)s=(s&65535U)+(s>>16);
+    return (vally_u16)~s;
 }
 static int tcp_send_seg(vally_u8 flags,const void *data,vally_u32 len,int syn){
     vally_u32 h=syn?24:20,total=h+len;if(total>1460)return 0;
@@ -214,12 +216,14 @@ int network_tcp_send(const void *data,vally_u32 length){
                 (void)tcp_poll();if((int)(tcp.acked-end)>=0){ok=1;break;}if(tcp.closed)break;
             }
         }
-        if(!ok)return (int)sent;tcp.seq=end;sent+=n;
+        if(!ok)return (int)sent;
+        tcp.seq=end;sent+=n;
     }
     return (int)sent;
 }
 int network_tcp_receive(void *buffer,vally_u32 capacity,vally_u32 *length,vally_u32 timeout_ms){
-    if(length)*length=0;if(!tcp.active||!buffer||!capacity||!length)return -1;
+    if(length)*length=0;
+    if(!tcp.active||!buffer||!capacity||!length)return -1;
     vally_u64 until=timer_milliseconds()+timeout_ms;
     while(!tcp.rx_len&&!tcp.closed&&timer_milliseconds()<until)(void)tcp_poll();
     vally_u32 n=tcp.rx_len<capacity?tcp.rx_len:capacity;vally_u8 *dst=(vally_u8 *)buffer;
@@ -228,7 +232,8 @@ int network_tcp_receive(void *buffer,vally_u32 capacity,vally_u32 *length,vally_
     tcp.rx_len-=n;*length=n;return n?1:0;
 }
 void network_tcp_close(void){
-    if(!tcp.active)return;(void)tcp_send_seg(TCP_FIN|TCP_ACK,0,0,0);++tcp.seq;tcp.active=0;tcp.closed=1;
+    if(!tcp.active)return;
+    (void)tcp_send_seg(TCP_FIN|TCP_ACK,0,0,0);++tcp.seq;tcp.active=0;tcp.closed=1;
 }
 
 int network_udp_send(vally_u32 destination,vally_u16 source_port,vally_u16 destination_port,
@@ -292,7 +297,9 @@ int network_dns_resolve(const char *hostname,vally_u32 *address){
         for(vally_u32 a=0;a<answers&&off+12<=dn;++a){
             if(!skip_dns_name(dns,dn,&off)||off+10>dn)break;
             vally_u16 type=read16(dns+off),klass=read16(dns+off+2),rdlen=read16(dns+off+8);off+=10;
-            if(off+rdlen>dn)break;if(type==1&&klass==1&&rdlen==4){*address=read32(dns+off);return 1;}off+=rdlen;
+            if(off+rdlen>dn)break;
+            if(type==1&&klass==1&&rdlen==4){*address=read32(dns+off);return 1;}
+            off+=rdlen;
         }
     }
     return 0;
