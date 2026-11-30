@@ -640,8 +640,8 @@ static void draw_logs(const vally_boot_info *boot,const vally_graphics_theme *th
     vally_u32 half=fb->width/2;
     framebuffer_fill_rect(boot,0,0,half,20,file_index?theme->background:theme->accent);
     framebuffer_fill_rect(boot,half,0,fb->width-half,20,file_index?theme->accent:theme->background);
-    draw_centered_text(boot,6,"SYSTEM.LOG",file_index?theme->foreground:theme->background);
-    draw_centered_text(boot,6,"PERF.LOG",file_index?theme->background:theme->foreground);
+    framebuffer_draw_text(boot,(half-60)/2,6,1,"SYSTEM.LOG",file_index?theme->foreground:theme->background);
+    framebuffer_draw_text(boot,half+(fb->width-half-48)/2,6,1,"PERF.LOG",file_index?theme->background:theme->foreground);
     vally_u32 rows=fb->height>70?(fb->height-64)/12:1;
     vally_u32 max_offset=count>rows?count-rows:0;
     if(*offset==~0U)*offset=max_offset;
