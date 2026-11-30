@@ -228,3 +228,32 @@ vally_u32 fs_append(const char *directory,const char *name,const char *buffer,va
     for(vally_u32 i=0;i<length;++i)merged[old+i]=buffer[i];
     return fs_write(directory,name,merged,old+length);
 }
+
+static char fs_copy_buffer[FS_DATA_CAPACITY];
+int fs_delete(const char *directory,const char *name){
+    int index=find_node(directory,name);
+    if(index<0||nodes[index].directory)return 0;
+    fs_node saved=nodes[index];
+    nodes[index].used=0;nodes[index].size=0;nodes[index].parent[0]=0;nodes[index].name[0]=0;
+    if(disk_backed&&!save_metadata()){nodes[index]=saved;return 0;}
+    return 1;
+}
+int fs_copy(const char *source_directory,const char *source_name,const char *destination_directory,const char *destination_name){
+    int index=find_node(source_directory,source_name);
+    if(index<0||nodes[index].directory||find_node(destination_directory,destination_name)>=0)return 0;
+    vally_u32 size=fs_read(source_directory,source_name,fs_copy_buffer,sizeof(fs_copy_buffer));
+    if(size!=nodes[index].size)return 0;
+    return fs_write(destination_directory,destination_name,fs_copy_buffer,size)==size;
+}
+int fs_move(const char *source_directory,const char *source_name,const char *destination_directory){
+    int index=find_node(source_directory,source_name);
+    if(index<0||nodes[index].directory||find_node(destination_directory,source_name)>=0)return 0;
+    char old_parent[VALLY_FS_NAME_CAPACITY];
+    if(!string_copy(old_parent,nodes[index].parent,sizeof(old_parent))||
+       !string_copy(nodes[index].parent,destination_directory,sizeof(nodes[index].parent)))return 0;
+    if(disk_backed&&!save_metadata()){
+        string_copy(nodes[index].parent,old_parent,sizeof(nodes[index].parent));
+        return 0;
+    }
+    return 1;
+}
