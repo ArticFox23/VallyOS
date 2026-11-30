@@ -321,6 +321,7 @@ static void draw_network_page(const vally_boot_info *boot,const vally_graphics_t
     draw_centered_text(boot,fb->height-13,ui_text("ESC BACK","ESC INDIETRO"),theme->foreground);
 }
 
+static int text_equal(const char *a,const char *b){while(*a&&*a==*b){++a;++b;}return *a==*b;}
 static int command_equal(const char *a,const char *b){
     vally_u32 i=0;
     while(a[i]&&b[i]){
@@ -1052,7 +1053,9 @@ static void draw_setup_status(const vally_boot_info *boot, const vally_graphics_
     const char *message = status == 1 ? "NAME REQUIRED" :
                           status == 2 ? "PASSWORD MIN 4 CHARS" :
                           status == 3 ? "PASSWORDS DO NOT MATCH" :
-                          status == 4 ? "SAVE FAILED" : "TAB NEXT ENTER SAVE";
+                          status == 4 ? "SAVE FAILED" :
+                          status == 5 ? "USER ALREADY EXISTS" :
+                          status == 6 ? "MAXIMUM USERS REACHED" : "TAB NEXT ENTER SAVE";
     framebuffer_fill_rect(boot, 0, top + 94, boot->framebuffer.width, 10, theme->background);
     draw_centered_text(boot, top + 96, message, status ? theme->error : theme->foreground);
 }
@@ -1718,7 +1721,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             if(key==VALLY_KEY_ESCAPE){page=6;user_status=0;}
             else if(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN){if(user_count)selected_user=(selected_user+(key==VALLY_KEY_UP?user_count-1:1))%user_count;user_status=0;}
             else if(character=='a'||character=='A'){if(user_count>=VALLY_USER_LIMIT)user_status=5;else{setup_username[0]=setup_password[0]=setup_confirmation[0]=0;setup_field=0;setup_status=0;setup_return_page=20;page=4;}}
-            else if((character=='d'||character=='D')&&user_count){if(user_count<=1||command_equal(users[selected_user].username,saved_user.username))user_status=3;else{for(vally_u32 i=selected_user;i+1<user_count;++i)users[i]=users[i+1];--user_count;if(efi_save_users(users,user_count)){if(selected_user>=user_count)selected_user=user_count-1;user_status=2;}else user_status=4;}}
+            else if((character=='d'||character=='D')&&user_count){if(user_count<=1||command_equal(users[selected_user].username,saved_user.username))user_status=3;else{vally_user_record removed=users[selected_user];for(vally_u32 i=selected_user;i+1<user_count;++i)users[i]=users[i+1];--user_count;if(efi_save_users(users,user_count)){if(selected_user>=user_count)selected_user=user_count-1;user_status=2;}else{for(vally_u32 i=user_count;i>selected_user;--i)users[i]=users[i-1];users[selected_user]=removed;++user_count;user_status=4;}}}
             else if((character=='p'||character=='P')&&user_count){managed_user=selected_user;new_password[0]=confirm_password[0]=0;password_field=0;user_status=0;page=21;}
             else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         }else if(page==21){
@@ -1727,7 +1730,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if(key==VALLY_KEY_TAB)password_field=1-password_field;
             else if(key==VALLY_KEY_BACKSPACE&&length)value[--length]=0;
             else if(character&&length<sizeof(new_password)-1){value[length]=character;value[length+1]=0;}
-            else if(key==VALLY_KEY_ENTER){if(!password_field)password_field=1;else{vally_u32 n=0;while(new_password[n])++n;if(n<4)user_status=1;else if(!command_equal(new_password,confirm_password))user_status=2;else{users[managed_user].password_hash=credential_hash(users[managed_user].username,new_password);if(efi_save_users(users,user_count)){if(command_equal(users[managed_user].username,saved_user.username))saved_user=users[managed_user];user_status=7;page=20;}else user_status=3;new_password[0]=confirm_password[0]=0;}}}
+            else if(key==VALLY_KEY_ENTER){if(!password_field)password_field=1;else{vally_u32 n=0;while(new_password[n])++n;if(n<4)user_status=1;else if(!text_equal(new_password,confirm_password))user_status=2;else{vally_u64 old_hash=users[managed_user].password_hash;users[managed_user].password_hash=credential_hash(users[managed_user].username,new_password);if(efi_save_users(users,user_count)){if(command_equal(users[managed_user].username,saved_user.username))saved_user=users[managed_user];user_status=7;page=20;}else{users[managed_user].password_hash=old_hash;user_status=3;}new_password[0]=confirm_password[0]=0;}}}
             else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         }else if (page == 10) {
             if (key == VALLY_KEY_ESCAPE) { page = 6; clock_dirty = 0; }
