@@ -35,6 +35,7 @@ typedef union {
 } fs_metadata;
 
 static fs_node nodes[FS_MAX_ENTRIES];
+static char fs_merge_buffer[FS_DATA_CAPACITY];
 static vally_u64 bytes_read, bytes_written;
 static vally_u32 disk_backed;
 
@@ -227,14 +228,16 @@ vally_u32 fs_append(const char *directory,const char *name,const char *buffer,va
     int index=find_node(directory,name);
     if(index<0)return fs_write(directory,name,buffer,length);
     if(nodes[index].directory)return 0;
-    char merged[FS_DATA_CAPACITY];
+    char *merged=fs_merge_buffer;
     vally_u32 old=nodes[index].size;
     if(old>FS_DATA_CAPACITY-length)old=FS_DATA_CAPACITY-length;
     vally_u32 skip=nodes[index].size-old;
     if(old&&fs_read(directory,name,merged,skip+old)!=skip+old)return 0;
     for(vally_u32 i=0;i<old;++i)merged[i]=merged[skip+i];
     for(vally_u32 i=0;i<length;++i)merged[old+i]=buffer[i];
-    return fs_write(directory,name,merged,old+length);
+    vally_u32 result=fs_write(directory,name,merged,old+length);
+    for(vally_u32 i=0;i<old+length;++i)merged[i]=0;
+    return result;
 }
 
 static char fs_copy_buffer[FS_DATA_CAPACITY];
