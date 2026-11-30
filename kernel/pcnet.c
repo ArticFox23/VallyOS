@@ -125,10 +125,10 @@ static int address32(const void *pointer,vally_u32 *address) {
 int pcnet_init(void) {
     initialized=0;adapter_port=0;receive_index=transmit_index=0;
     if(!find_adapter())return 0;
-    vally_u32 init_address,rx_address,tx_address;
+    vally_u32 init_address,rx_address,tx_address,last_buffer_address;
     if(!address32(&initialization_block,&init_address)||
        !address32(receive_ring,&rx_address)||!address32(transmit_ring,&tx_address)||
-       !address32(&receive_buffers[PCNET_RING_SIZE-1][PCNET_BUFFER_SIZE-1],&init_address))return 0;
+       !address32(&receive_buffers[PCNET_RING_SIZE-1][PCNET_BUFFER_SIZE-1],&last_buffer_address))return 0;
 
     for(vally_u32 i=0;i<6;++i)station_address[i]=in8((vally_u16)(adapter_port+i));
     initialization_block.ring_mode=(PCNET_RING_LOG2<<28)|(PCNET_RING_LOG2<<20);
