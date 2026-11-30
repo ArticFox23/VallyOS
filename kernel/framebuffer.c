@@ -38,7 +38,7 @@ void framebuffer_fill_rect(const vally_boot_info *boot, vally_u32 x, vally_u32 y
 
 void framebuffer_draw_text(const vally_boot_info *boot, vally_u32 x, vally_u32 y,
                             vally_u32 scale, const char *text, vally_u32 color) {
-    static const vally_u8 font[36][7] = {
+    static const vally_u8 font[68][7] = {
         {14,17,17,31,17,17,17},
         {30,17,17,30,17,17,30},
         {14,17,16,16,16,17,14},
@@ -74,7 +74,15 @@ void framebuffer_draw_text(const vally_boot_info *boot, vally_u32 x, vally_u32 y
         {14,16,16,30,17,17,14},
         {31,1,2,4,8,8,8},
         {14,17,17,14,17,17,14},
-        {14,17,17,15,1,1,14}
+        {14,17,17,15,1,1,14},
+        {0,0,0,0,0,12,12},{0,0,0,0,0,12,8},{0,12,12,0,12,12,0},{0,12,12,0,12,8,16},
+        {4,4,4,4,4,0,4},{14,17,1,2,4,0,4},{0,4,4,31,4,4,0},{0,0,0,31,0,0,0},
+        {0,0,31,0,31,0,0},{0,17,10,31,10,17,0},{1,1,2,4,8,16,16},{2,4,8,8,8,4,2},
+        {8,4,2,2,2,4,8},{0,0,0,0,0,0,31},{14,8,8,8,8,8,14},{14,2,2,2,2,2,14},
+        {4,4,2,0,0,0,0},{10,10,5,0,0,0,0},{14,17,23,21,23,16,14},{10,31,10,10,31,10,0},
+        {4,15,20,14,5,30,4},{24,25,2,4,8,19,3},{4,10,17,0,0,0,0},{12,18,20,8,21,18,13},
+        {2,4,4,8,4,4,2},{8,4,4,2,4,4,8},{2,4,8,16,8,4,2},{8,4,2,1,2,4,8},
+        {4,4,4,4,4,4,4},{0,0,9,22,0,0,0},{8,4,0,0,0,0,0},{16,16,8,4,2,1,1}
     };
 
     if (!boot || !text || scale == 0) return;
@@ -83,6 +91,10 @@ void framebuffer_draw_text(const vally_boot_info *boot, vally_u32 x, vally_u32 y
         if(ch>='a'&&ch<='z')ch=(char)(ch-'a'+'A');
         int glyph_index = ch >= 'A' && ch <= 'Z' ? ch - 'A' :
                           ch >= '0' && ch <= '9' ? 26 + ch - '0' : -1;
+        static const char punctuation[]=".,:;!?+-=*/()_[]'\"@#$%^&{}<>|~`\\";
+        if(glyph_index<0)
+            for(vally_u32 symbol=0;punctuation[symbol];++symbol)
+                if(ch==punctuation[symbol]){glyph_index=36+(int)symbol;break;}
         if (glyph_index >= 0) {
             const vally_u8 *glyph = font[glyph_index];
             for (vally_u32 row = 0; row < 7; ++row)
