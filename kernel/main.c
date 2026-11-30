@@ -172,9 +172,9 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
     draw_centered_text(boot,9,ui_text("SETTINGS","IMPOSTAZIONI"),theme->background);
-    static const char *labels_en[]={"APPEARANCE","LANGUAGE","DATE AND TIME","REGION","PERFORMANCE"};
-    static const char *labels_it[]={"ASPETTO","LINGUA","DATA E ORA","REGIONE","PRESTAZIONI"};
-    for(vally_u32 i=0;i<5;++i){
+    static const char *labels_en[]={"APPEARANCE","LANGUAGE","DATE AND TIME","REGION","PERFORMANCE","USER ACCOUNTS"};
+    static const char *labels_it[]={"ASPETTO","LINGUA","DATA E ORA","REGIONE","PRESTAZIONI","UTENTI"};
+    for(vally_u32 i=0;i<6;++i){
         vally_u32 row_y=y+i*16;
         if(i==selected)framebuffer_fill_rect(boot,x,row_y,320,14,theme->accent);
         framebuffer_draw_text(boot,x+6,row_y+4,1,ui_language?labels_it[i]:labels_en[i],
@@ -182,11 +182,11 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
         const char *value=i==0?ui_text("COLOR THEMES","TEMI COLORE"):
                           i==1?(ui_language?"ITALIAN":"ENGLISH"):
                           i==2?ui_text("UEFI CLOCK","OROLOGIO UEFI"):
-                          i==3?region_name(region):performance_name(profile);
+                          i==3?region_name(region):i==4?performance_name(profile):ui_text("MANAGE USERS","GESTISCI UTENTI");
         framebuffer_draw_text(boot,x+192,row_y+4,1,value,
                               i==selected?theme->background:theme->foreground);
     }
-    if(save_status)draw_centered_text(boot,111,
+    if(save_status)draw_centered_text(boot,131,
         save_status==1?ui_text("SETTING SAVED","IMPOSTAZIONE SALVATA"):
                        ui_text("SAVE FAILED","SALVATAGGIO FALLITO"),
         save_status==1?theme->foreground:theme->error);
@@ -1033,6 +1033,20 @@ static void draw_field_contents(const vally_boot_info *boot, const vally_graphic
     }
 }
 
+static void draw_user_selection(const vally_boot_info *b,const vally_graphics_theme *t,const vally_user_record *u,vally_u32 n,vally_u32 sel){
+ const vally_framebuffer_info *f=&b->framebuffer;framebuffer_clear(b,t->background);framebuffer_fill_rect(b,0,0,f->width,26,t->accent);draw_centered_text(b,9,ui_text("CHOOSE A USER","SCEGLI UTENTE"),t->background);
+ vally_u32 rows=n+1,top=(f->height-rows*20)/2;if(top<34)top=34;for(vally_u32 i=0;i<rows;++i){vally_u32 y=top+i*20;if(i==sel)framebuffer_fill_rect(b,(f->width-260)/2,y,260,17,t->accent);draw_centered_text(b,y+5,i<n?u[i].username:ui_text("ADD USER","AGGIUNGI UTENTE"),i==sel?t->background:t->foreground);}
+ draw_centered_text(b,f->height-13,ui_text("UP DOWN SELECT ENTER SIGN IN ESC POWER","SU GIU SCEGLI INVIO ACCEDI ESC ALIMENTAZIONE"),t->foreground);
+}
+static void draw_user_manager(const vally_boot_info *b,const vally_graphics_theme *t,const vally_user_record *u,vally_u32 n,vally_u32 sel,vally_u32 st){
+ const vally_framebuffer_info *f=&b->framebuffer;framebuffer_clear(b,t->background);framebuffer_fill_rect(b,0,0,f->width,26,t->accent);draw_centered_text(b,9,ui_text("USER ACCOUNTS","UTENTI"),t->background);draw_centered_text(b,34,ui_text("UP DOWN SELECT A ADD D REMOVE P PASSWORD","SU GIU SCEGLI A AGGIUNGI D RIMUOVI P PASSWORD"),t->accent);
+ for(vally_u32 i=0;i<n;++i){vally_u32 y=50+i*18;if(i==sel)framebuffer_fill_rect(b,(f->width-280)/2,y,280,16,t->accent);draw_centered_text(b,y+4,u[i].username,i==sel?t->background:t->foreground);}
+ if(st)draw_centered_text(b,55+n*18,st==1?ui_text("USER ADDED","UTENTE AGGIUNTO"):st==2?ui_text("USER REMOVED","UTENTE RIMOSSO"):st==3?ui_text("CANNOT REMOVE ACTIVE OR LAST USER","IMPOSSIBILE RIMUOVERE UTENTE ATTIVO O UNICO"):st==4?ui_text("SAVE FAILED","SALVATAGGIO FALLITO"):st==5?ui_text("MAXIMUM USERS REACHED","NUMERO MASSIMO UTENTI"):st==6?ui_text("SELECT A USER","SELEZIONA UN UTENTE"):ui_text("PASSWORD CHANGED","PASSWORD MODIFICATA"),st==3||st==4?t->error:t->foreground);draw_centered_text(b,f->height-13,ui_text("ESC BACK","ESC INDIETRO"),t->foreground);
+}
+static void draw_password_change(const vally_boot_info *b,const vally_graphics_theme *t,const char *p,const char *c,vally_u32 field,vally_u32 st){
+ const vally_framebuffer_info *f=&b->framebuffer;vally_u32 top=(f->height-112)/2,n=0;while(p[n])++n;framebuffer_clear(b,t->background);framebuffer_fill_rect(b,0,0,f->width,26,t->accent);draw_centered_text(b,9,ui_text("CHANGE PASSWORD","CAMBIA PASSWORD"),t->background);draw_field(b,t,top,"NEW PASSWORD",p,n,1,field==0);n=0;while(c[n])++n;draw_field(b,t,top+36,"CONFIRM PASSWORD",c,n,1,field==1);
+ draw_centered_text(b,top+74,st==1?ui_text("PASSWORD MIN 4 CHARS","PASSWORD MINIMO 4 CARATTERI"):st==2?ui_text("PASSWORDS DO NOT MATCH","PASSWORD DIVERSE"):st==3?ui_text("SAVE FAILED","SALVATAGGIO FALLITO"):ui_text("TAB NEXT ENTER SAVE ESC CANCEL","TAB AVANTI INVIO SALVA ESC ANNULLA"),st?t->error:t->foreground);
+}
 static void draw_setup_status(const vally_boot_info *boot, const vally_graphics_theme *theme,
                               vally_u32 top, vally_u32 status) {
     const char *message = status == 1 ? "NAME REQUIRED" :
@@ -1206,9 +1220,9 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u32 theme_index = boot_info->theme_index;
     vally_u32 saved_theme_index = theme_index;
     vally_u32 region_index = efi_load_region();
-    vally_user_record saved_user = { 0 };
-    vally_u32 page = efi_load_user(&saved_user) ? 3 : 4;
-    int user_exists = page == 3;
+    vally_user_record users[VALLY_USER_LIMIT]={0};vally_u32 user_count=efi_load_users(users,VALLY_USER_LIMIT);if(user_count>VALLY_USER_LIMIT)user_count=VALLY_USER_LIMIT;
+    vally_user_record saved_user={0};if(user_count)saved_user=users[0];vally_u32 page=user_count?19:4;int user_exists=user_count!=0;
+    vally_u32 selected_user=0,managed_user=0,setup_return_page=0,user_status=0,password_field=0;char new_password[20]={0},confirm_password[20]={0};
     char login_password[20] = { 0 };
     vally_u32 login_length = 0;
     vally_u32 login_status = 0, login_failed_attempts = 0;
@@ -1284,16 +1298,16 @@ void kernel_main(const vally_boot_info *boot_info) {
             cursor_drawn=0;draw_mouse_cursor(boot_info,&kernel_themes[theme_index]); \
         } \
     } while(0)
-    if (page == 3)
-        draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
-                   login_length, login_status, 0);
+    if(page==19)draw_user_selection(boot_info,&kernel_themes[theme_index],users,user_count,selected_user);
+    else if (page == 3)
+        draw_login(boot_info, &kernel_themes[theme_index], saved_user.username, login_length, login_status, 0);
     else
         draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
                    setup_confirmation, setup_field, setup_status, 0);
     vally_u64 first_screen_ticks = timer_ticks() - kernel_start_ticks;
-    if (page == 3)
-        draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
-                   login_length, login_status, first_screen_ticks);
+    if(page==19)draw_user_selection(boot_info,&kernel_themes[theme_index],users,user_count,selected_user);
+    else if (page == 3)
+        draw_login(boot_info, &kernel_themes[theme_index], saved_user.username, login_length, login_status, first_screen_ticks);
     else
         draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
                    setup_confirmation, setup_field, setup_status, first_screen_ticks);
@@ -1316,7 +1330,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             }
         }
         if(mouse_updated){
-            if(page==0||page==3||page==4||page==8||page==11||is_window_app(page))
+            if(page==0||page==3||page==4||page==8||page==11||page==19||page==20||page==21||is_window_app(page))
                 draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
             vally_u32 bar_y=boot_info->framebuffer.height-22;
             if(mouse_right_pressed&&page==9&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
@@ -1330,7 +1344,9 @@ void kernel_main(const vally_boot_info *boot_info) {
                 }
             }
             if(mouse_pressed){
-                if((page==3||page==4)&&mouse_state.y>=boot_info->framebuffer.height-38){
+                if(page==19){vally_u32 rows=user_count+1,top=(boot_info->framebuffer.height-rows*20)/2;if(top<34)top=34;if(mouse_state.y>=top&&mouse_state.y<top+rows*20){selected_user=(mouse_state.y-top)/20;key=VALLY_KEY_ENTER;}}
+                else if(page==20&&mouse_state.y>=50&&mouse_state.y<50+user_count*18)selected_user=(mouse_state.y-50)/18;
+                else if((page==3||page==4)&&mouse_state.y>=boot_info->framebuffer.height-38){
                     if(mouse_state.x<boot_info->framebuffer.width/2){
                         login_options_active=1;
                         power_return_page=page;power_selected=0;power_status=0;page=11;
@@ -1464,7 +1480,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     }else if(page==6&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
                              mouse_state.y>=app_window_y+56&&mouse_state.y<app_window_y+136){
                         selected_setting=(mouse_state.y-(app_window_y+56))/16;
-                        if(selected_setting<5)key=VALLY_KEY_ENTER;
+                        if(selected_setting<6)key=VALLY_KEY_ENTER;
                     }else if(page==9&&fs_context&&mouse_state.x>=app_window_x+17&&
                              mouse_state.x<app_window_x+187&&mouse_state.y>=app_window_y+25+78&&
                              mouse_state.y<app_window_y+25+139){
@@ -1561,7 +1577,12 @@ void kernel_main(const vally_boot_info *boot_info) {
                 draw_taskbar(boot_info,&kernel_themes[theme_index],page);
             }
         }
-        if (page == 3) {
+        if(page==19){
+            if(key==VALLY_KEY_ESCAPE){power_return_page=19;power_selected=0;power_status=0;page=11;}
+            else if(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN){vally_u32 rows=user_count+1;selected_user=(selected_user+(key==VALLY_KEY_UP?rows-1:1))%rows;}
+            else if(key==VALLY_KEY_ENTER){if(selected_user<user_count){saved_user=users[selected_user];login_length=0;login_status=0;login_failed_attempts=0;page=3;}else if(user_count>=VALLY_USER_LIMIT)user_status=5;else{setup_username[0]=setup_password[0]=setup_confirmation[0]=0;setup_field=0;setup_status=0;setup_return_page=19;page=4;}}
+            else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
+        } else if (page == 3) {
             if (key == VALLY_KEY_QUICK_OPTIONS) {
                 quick_return_page=3;quick_selected=0;quick_status=0;page=18;
                 draw_quick_settings(boot_info,&kernel_themes[theme_index],theme_index,quick_selected,quick_status);continue;
@@ -1616,6 +1637,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             continue;
         }
         if (page == 4) {
+            if(key==VALLY_KEY_ESCAPE){page=setup_return_page?setup_return_page:(user_count?19:4);for(vally_u32 i=0;i<sizeof(setup_password);++i){setup_password[i]=0;setup_confirmation[i]=0;}setup_username[0]=0;setup_field=0;setup_status=0;continue;}
             if (key == VALLY_KEY_QUICK_OPTIONS) {
                 quick_return_page=4;quick_selected=0;quick_status=0;page=18;
                 draw_quick_settings(boot_info,&kernel_themes[theme_index],theme_index,quick_selected,quick_status);continue;
@@ -1658,27 +1680,15 @@ void kernel_main(const vally_boot_info *boot_info) {
                     if (!matches) {
                         setup_status = 3;
                     } else {
-                        vally_user_record new_user = {
-                            .magic = VALLY_USER_MAGIC,
-                            .version = VALLY_USER_VERSION
-                        };
-                        for (vally_u32 i = 0; i < sizeof(new_user.username) - 1 && setup_username[i]; ++i)
-                            new_user.username[i] = setup_username[i];
-                        new_user.password_hash = credential_hash(new_user.username, setup_password);
-                        if (efi_save_user(&new_user)) {
-                            saved_user = new_user;
-                            user_exists = 1;
-                            page = 3;
-                            login_status = 3;
-                            setup_status = 0;
-                            for (vally_u32 i = 0; i < sizeof(setup_password); ++i) {
-                                setup_password[i] = 0;
-                                setup_confirmation[i] = 0;
-                            }
-                            login_length = 0;
-                        } else {
-                            setup_status = 4;
-                        }
+                        vally_user_record new_user={.magic=VALLY_USER_MAGIC,.version=VALLY_USER_VERSION};
+                        for(vally_u32 i=0;i<sizeof(new_user.username)-1&&setup_username[i];++i)new_user.username[i]=setup_username[i];
+                        int duplicate=0;for(vally_u32 i=0;i<user_count;++i)if(command_equal(users[i].username,new_user.username))duplicate=1;
+                        new_user.password_hash=credential_hash(new_user.username,setup_password);
+                        if(duplicate)setup_status=5;else if(user_count>=VALLY_USER_LIMIT)setup_status=6;else{users[user_count]=new_user;
+                            if(efi_save_users(users,user_count+1)){++user_count;user_exists=1;if(!setup_return_page)saved_user=new_user;
+                                if(setup_return_page==20){selected_user=user_count-1;user_status=1;page=20;}else if(setup_return_page==19){selected_user=user_count-1;page=19;}else{page=3;login_status=3;}
+                                setup_status=0;for(vally_u32 i=0;i<sizeof(setup_password);++i){setup_password[i]=0;setup_confirmation[i]=0;}setup_username[0]=0;setup_field=0;login_length=0;
+                            }else{users[user_count]=(vally_user_record){0};setup_status=4;}}
                     }
                 }
             }
@@ -1704,7 +1714,22 @@ void kernel_main(const vally_boot_info *boot_info) {
                 KERNEL_IDLE_HALT();
             continue;
         }
-        if (page == 10) {
+        if(page==20){
+            if(key==VALLY_KEY_ESCAPE){page=6;user_status=0;}
+            else if(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN){if(user_count)selected_user=(selected_user+(key==VALLY_KEY_UP?user_count-1:1))%user_count;user_status=0;}
+            else if(character=='a'||character=='A'){if(user_count>=VALLY_USER_LIMIT)user_status=5;else{setup_username[0]=setup_password[0]=setup_confirmation[0]=0;setup_field=0;setup_status=0;setup_return_page=20;page=4;}}
+            else if((character=='d'||character=='D')&&user_count){if(user_count<=1||command_equal(users[selected_user].username,saved_user.username))user_status=3;else{for(vally_u32 i=selected_user;i+1<user_count;++i)users[i]=users[i+1];--user_count;if(efi_save_users(users,user_count)){if(selected_user>=user_count)selected_user=user_count-1;user_status=2;}else user_status=4;}}
+            else if((character=='p'||character=='P')&&user_count){managed_user=selected_user;new_password[0]=confirm_password[0]=0;password_field=0;user_status=0;page=21;}
+            else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
+        }else if(page==21){
+            char *value=password_field?confirm_password:new_password;vally_u32 length=0;while(value[length])++length;
+            if(key==VALLY_KEY_ESCAPE){page=20;user_status=0;new_password[0]=confirm_password[0]=0;}
+            else if(key==VALLY_KEY_TAB)password_field=1-password_field;
+            else if(key==VALLY_KEY_BACKSPACE&&length)value[--length]=0;
+            else if(character&&length<sizeof(new_password)-1){value[length]=character;value[length+1]=0;}
+            else if(key==VALLY_KEY_ENTER){if(!password_field)password_field=1;else{vally_u32 n=0;while(new_password[n])++n;if(n<4)user_status=1;else if(!command_equal(new_password,confirm_password))user_status=2;else{users[managed_user].password_hash=credential_hash(users[managed_user].username,new_password);if(efi_save_users(users,user_count)){if(command_equal(users[managed_user].username,saved_user.username))saved_user=users[managed_user];user_status=7;page=20;}else user_status=3;new_password[0]=confirm_password[0]=0;}}}
+            else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
+        }else if (page == 10) {
             if (key == VALLY_KEY_ESCAPE) { page = 6; clock_dirty = 0; }
             else if ((key == VALLY_KEY_LEFT || key == VALLY_KEY_RIGHT) && clock_valid) {
                 clock_field = (clock_field + (key == VALLY_KEY_RIGHT ? 1 : 5)) % 6;
@@ -1735,7 +1760,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 power_selected=(power_selected+(key==VALLY_KEY_UP?2:1))%3;
             else if(key==VALLY_KEY_ENTER){
                 if(power_selected==0){
-                    page=user_exists?3:4;login_options_active=0;login_length=0;
+                    page=user_exists?19:4;login_options_active=0;login_length=0;selected_user=0;
                     for(vally_u32 i=0;i<sizeof(login_password);++i)login_password[i]=0;
                 }else{
                     if(notepad_status==0)notepad_status=save_notepad_file()?1:2;
@@ -1843,7 +1868,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         } else if (page == 6) {
             if (key == VALLY_KEY_ESCAPE) { page = settings_return_page; save_status = 0; }
             else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN) {
-                selected_setting = (selected_setting + (key == VALLY_KEY_UP ? 4 : 1)) % 5; save_status = 0;
+                selected_setting = (selected_setting + (key == VALLY_KEY_UP ? 5 : 1)) % 6; save_status = 0;
             } else if (key == VALLY_KEY_ENTER) {
                 if (selected_setting == 0) { appearance_return_page=6; page = 1; }
                 else if (selected_setting == 1) {
@@ -1858,12 +1883,10 @@ void kernel_main(const vally_boot_info *boot_info) {
                         clock_time.timezone=region_offset(region_index);
                         if(!efi_set_time(&clock_time))save_status=2;
                     }
-                } else {
-                    performance_profile=(performance_profile+1)%3;
-                    timer_set_frequency(performance_profile==0?100:performance_profile==1?50:20);
-                    save_status=efi_save_performance(performance_profile)?1:2;
-                    cpu_sample_ticks=timer_ticks();cpu_sample_idle_ticks=timer_idle_ticks();task_second=~0ULL;
-                }
+                } else if(selected_setting==4) {
+                    performance_profile=(performance_profile+1)%3;timer_set_frequency(performance_profile==0?100:performance_profile==1?50:20);
+                    save_status=efi_save_performance(performance_profile)?1:2;cpu_sample_ticks=timer_ticks();cpu_sample_idle_ticks=timer_idle_ticks();task_second=~0ULL;
+                }else{selected_user=0;user_status=0;page=20;}
             } else {
                 KERNEL_IDLE_HALT();
                 continue;
@@ -2039,6 +2062,12 @@ void kernel_main(const vally_boot_info *boot_info) {
         }
         if(is_window_app(page)){
             RENDER_ACTIVE_WINDOW();
+        }else if(page==19){
+            draw_user_selection(boot_info,&kernel_themes[theme_index],users,user_count,selected_user);
+        }else if(page==20){
+            draw_user_manager(boot_info,&kernel_themes[theme_index],users,user_count,selected_user,user_status);
+        }else if(page==21){
+            draw_password_change(boot_info,&kernel_themes[theme_index],new_password,confirm_password,password_field,user_status);
         }else if(page==3){
             draw_login(boot_info,&kernel_themes[theme_index],saved_user.username,login_length,login_status,first_screen_ticks);
         }else if(page==4){
