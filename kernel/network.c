@@ -46,10 +46,11 @@ static int parse_dhcp(const vally_u8 *f,vally_u32 length,vally_u8 *message,vally
     if(length<14+20+8+240||read16(f+12)!=ETH_IPV4)return 0;
     const vally_u8 *ip=f+14;vally_u32 ihl=(ip[0]&15U)*4U;
     if((ip[0]>>4)!=4||ihl<20||length<14+ihl+8+240||ip[9]!=17)return 0;
-    const vally_u8 *udp=ip+ihl;if(read16(udp)!=67||read16(udp+2)!=68)return 0;
+    const vally_u8 *udp=ip+ihl;vally_u32 udp_length=read16(udp+4);
+    if(read16(udp)!=67||read16(udp+2)!=68||udp_length<8+240||14+ihl+udp_length>length)return 0;
     const vally_u8 *d=udp+8;if(d[0]!=2||read32(d+4)!=DHCP_XID||d[236]!=99||d[237]!=130||d[238]!=83||d[239]!=99)return 0;
     *message=0;cfg->address=read32(d+16);*server=read32(d+20);
-    vally_u32 pos=240,limit=read16(udp+4)-8;
+    vally_u32 pos=240,limit=udp_length-8;
     while(pos<limit){vally_u8 tag=d[pos++];if(tag==255)break;if(tag==0)continue;if(pos>=limit)break;
         vally_u8 n=d[pos++];if(pos+n>limit)break;
         if(tag==53&&n==1)*message=d[pos];
@@ -115,8 +116,9 @@ int network_dns_resolve(const char *hostname,vally_u32 *address){
     while(timer_milliseconds()<until){
         vally_u32 len=0;if(pcnet_receive(packet,sizeof(packet),&len)<=0||len<42||read16(packet+12)!=ETH_IPV4)continue;
         const vally_u8 *rip=packet+14;vally_u32 ihl=(rip[0]&15U)*4U;if((rip[0]>>4)!=4||rip[9]!=17||len<14+ihl+8+12)continue;
-        const vally_u8 *ru= rip+ihl;if(read16(ru)!=53||read16(ru+2)!=49152)continue;
-        const vally_u8 *dns=ru+8;vally_u32 dn=read16(ru+4)-8;if(read16(dns)!=0x5641||(read16(dns+2)&0x800f)!=0x8000||read16(dns+6)==0)continue;
+        const vally_u8 *ru= rip+ihl;vally_u32 udp_length=read16(ru+4);
+        if(read16(ru)!=53||read16(ru+2)!=49152||udp_length<20||14+ihl+udp_length>len)continue;
+        const vally_u8 *dns=ru+8;vally_u32 dn=udp_length-8;if(read16(dns)!=0x5641||(read16(dns+2)&0x800f)!=0x8000||read16(dns+6)==0)continue;
         vally_u32 off=12;if(!skip_dns_name(dns,dn,&off)||off+4>dn)continue;off+=4;
         vally_u16 answers=read16(dns+6);
         for(vally_u32 a=0;a<answers&&off+12<=dn;++a){
