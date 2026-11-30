@@ -7,6 +7,7 @@
 #include "fs.h"
 #include "ide_disk.h"
 #include "pcnet.h"
+#include "network.h"
 
 #define GOP_PIXEL_RGB 0
 #define GOP_PIXEL_BGR 1
@@ -21,7 +22,7 @@ typedef struct {
 } vally_graphics_theme;
 
 static vally_u32 ui_language, mouse_enabled, cursor_drawn, cursor_saved_x, cursor_saved_y;
-static vally_u32 login_options_active, task_tab, ide_available, pcnet_available, power_status;
+static vally_u32 login_options_active, task_tab, ide_available, pcnet_available, network_configured, power_status;
 static vally_u32 quick_original_theme;
 static vally_u32 fs_context,fs_context_selected;
 static char fs_context_name[VALLY_FS_NAME_CAPACITY];
@@ -302,31 +303,36 @@ static void draw_quick_settings(const vally_boot_info *boot,const vally_graphics
     draw_centered_text(boot,y+108,ui_text("ESC CLOSE","ESC CHIUDI"),theme->foreground);
     cursor_drawn=0;draw_mouse_cursor(boot,theme);
 }
+static void format_ipv4(vally_u32 address,char out[16]){
+    vally_u32 n=0;
+    for(vally_u32 part=0;part<4;++part){if(part)out[n++]='.';n=append_value(out,n,(address>>(24-part*8))&255U);}
+    out[n]=0;
+}
 static void draw_network_page(const vally_boot_info *boot,const vally_graphics_theme *theme){
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    char mac_line[24]="MAC ";
-    static const char hex[]="0123456789ABCDEF";
-    const vally_u8 *mac=pcnet_available?pcnet_mac_address():0;
-    vally_u32 n=4;
-    if(mac){
-        for(vally_u32 i=0;i<6;++i){
-            mac_line[n++]=hex[mac[i]>>4];mac_line[n++]=hex[mac[i]&15];
-            if(i<5)mac_line[n++]=':';
-        }
-    }else{mac_line[n++]='N';mac_line[n++]='/';mac_line[n++]='A';}
-    mac_line[n]=0;
-    cursor_drawn=0;framebuffer_clear(boot,theme->background);
-    framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
-
+    char mac_line[24]="MAC ";static const char hex[]="0123456789ABCDEF";
+    const vally_u8 *mac=pcnet_available?pcnet_mac_address():0;vally_u32 n=4;
+    if(mac){for(vally_u32 i=0;i<6;++i){mac_line[n++]=hex[mac[i]>>4];mac_line[n++]=hex[mac[i]&15];if(i<5)mac_line[n++]=':';}}
+    else{mac_line[n++]='N';mac_line[n++]='/';mac_line[n++]='A';}mac_line[n]=0;
+    vally_ipv4_config cfg={0};int configured=network_get_ipv4_config(&cfg);
+    char ip[16],mask[16],gateway[16],dns[16];format_ipv4(cfg.address,ip);format_ipv4(cfg.netmask,mask);format_ipv4(cfg.gateway,gateway);format_ipv4(cfg.dns,dns);
+    cursor_drawn=0;framebuffer_clear(boot,theme->background);framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
     vally_u32 y=fb->height/2-48;
     draw_centered_text(boot,y,pcnet_available?ui_text("AMD PCNET ETHERNET DETECTED","SCHEDA ETHERNET AMD PCNET RILEVATA"):ui_text("PCNET ETHERNET NOT DETECTED","SCHEDA ETHERNET PCNET NON RILEVATA"),pcnet_available?theme->accent:theme->error);
     draw_centered_text(boot,y+13,mac_line,theme->foreground);
-    draw_centered_text(boot,y+26,pcnet_available?ui_text("ETHERNET FRAME TX/RX READY","ETHERNET TX/RX PRONTO"):ui_text("ETHERNET TX/RX UNAVAILABLE","ETHERNET TX/RX NON DISPONIBILI"),theme->foreground);
-    draw_centered_text(boot,y+39,ui_text("IPV4: NOT CONFIGURED","IPV4: NON CONFIGURATO"),theme->error);
-    draw_centered_text(boot,y+52,ui_text("DHCP: CLIENT NOT IMPLEMENTED","DHCP: CLIENT NON IMPLEMENTATO"),theme->error);
-    draw_centered_text(boot,y+65,ui_text("GATEWAY: NOT AVAILABLE","GATEWAY: NON DISPONIBILE"),theme->foreground);
-    draw_centered_text(boot,y+78,ui_text("DNS: NOT AVAILABLE","DNS: NON DISPONIBILE"),theme->foreground);
-    draw_centered_text(boot,y+91,ui_text("LINK: UNKNOWN; INTERNET: UNAVAILABLE","LINK: SCONOSCIUTO; INTERNET: NON DISPONIBILE"),theme->error);
+    draw_centered_text(boot,y+26,configured?ui_text("DHCP LEASE ACTIVE","LEASE DHCP ATTIVO"):pcnet_available?ui_text("DHCP: NO LEASE","DHCP: NESSUN LEASE"):ui_text("ETHERNET TX/RX UNAVAILABLE","ETHERNET TX/RX NON DISPONIBILI"),configured?theme->accent:theme->error);
+    if(configured){
+        char line[48]="IP ";vally_u32 p=3;for(vally_u32 i=0;ip[i];++i)line[p++]=ip[i];line[p]=0;draw_centered_text(boot,y+39,line,theme->foreground);
+        char maskline[48]="MASK ";p=5;for(vally_u32 i=0;mask[i];++i)maskline[p++]=mask[i];maskline[p]=0;draw_centered_text(boot,y+52,maskline,theme->foreground);
+        char gwline[48]="GATEWAY ";p=8;for(vally_u32 i=0;gateway[i];++i)gwline[p++]=gateway[i];gwline[p]=0;draw_centered_text(boot,y+65,gwline,theme->foreground);
+        char dnsline[48]="DNS ";p=4;for(vally_u32 i=0;dns[i];++i)dnsline[p++]=dns[i];dnsline[p]=0;draw_centered_text(boot,y+78,dnsline,theme->foreground);
+        draw_centered_text(boot,y+91,ui_text("DHCP IPV4 UDP DNS READY; TCP NOT IMPLEMENTED","DHCP IPV4 UDP DNS PRONTI; TCP NON IMPLEMENTATO"),theme->accent);
+    }else{
+        draw_centered_text(boot,y+39,ui_text("IPV4: NO DHCP CONFIGURATION","IPV4: DHCP NON CONFIGURATO"),theme->error);
+        draw_centered_text(boot,y+52,ui_text("GATEWAY: UNAVAILABLE","GATEWAY: NON DISPONIBILE"),theme->foreground);
+        draw_centered_text(boot,y+65,ui_text("DNS: UNAVAILABLE","DNS: NON DISPONIBILE"),theme->foreground);
+        draw_centered_text(boot,y+78,ui_text("INTERNET: NETWORK CONFIGURATION REQUIRED","INTERNET: CONFIGURAZIONE RETE RICHIESTA"),theme->error);
+    }
     draw_centered_text(boot,fb->height-13,ui_text("ESC BACK","ESC INDIETRO"),theme->foreground);
 }
 
@@ -423,7 +429,12 @@ static void execute_prompt_command(const char *command,const char *username,char
         }
         vally_u32 p=0;copy_text(output,"CHECKSUM NOT CRYPTO: ",cap);while(output[p])++p;
         append_value(output,p,hash);while(output[p])++p;output[p++]=' ';append_value(output,p,checked);
-    }else if(command_equal(command,"NET"))copy_text(output,pcnet_available?"ETHERNET TX/RX; NO TCP/IP":"PCNET UNAVAILABLE",cap);
+    }else if(command_equal(command,"NET"))copy_text(output,network_configured?"DHCP IPV4 UDP DNS READY; TCP NOT IMPLEMENTED":pcnet_available?"PCNET READY; DHCP UNAVAILABLE":"PCNET UNAVAILABLE",cap);
+    else if((arg=prompt_argument(command,"DNS"))!=0){
+        vally_u32 address=0;
+        if(network_dns_resolve(arg,&address))format_ipv4(address,output);
+        else copy_text(output,network_configured?"DNS LOOKUP FAILED":"NETWORK NOT CONFIGURED",cap);
+    }
     else if(command_equal(command,"TIME")){
         vally_system_time t={0};
         if(efi_get_time(&t)){output[0]=(char)('0'+t.hour/10);output[1]=(char)('0'+t.hour%10);output[2]=':';output[3]=(char)('0'+t.minute/10);output[4]=(char)('0'+t.minute%10);output[5]=0;}
@@ -1222,9 +1233,11 @@ void kernel_main(const vally_boot_info *boot_info) {
     static const char log_no_disk[]="STORAGE: IDE master unavailable\n";
     fs_append("","SYSTEM.LOG",log_boot,sizeof(log_boot)-1);
     fs_append("","SYSTEM.LOG",ide_available?log_disk:log_no_disk,ide_available?sizeof(log_disk)-1:sizeof(log_no_disk)-1);
-    static const char log_net[]="NETWORK: PCnet Ethernet frame TX/RX ready; TCP/IP unavailable\n";
-    static const char log_no_net[]="NETWORK: AMD PCnet adapter not detected\n";
-    fs_append("","SYSTEM.LOG",pcnet_available?log_net:log_no_net,pcnet_available?sizeof(log_net)-1:sizeof(log_no_net)-1);
+    draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"CONFIGURING DHCP IPV4",74);
+    network_configured=(vally_u32)(pcnet_available&&network_dhcp_configure(2500));
+    static const char log_net[]="NETWORK: DHCP IPv4 configured; UDP DNS available; TCP unavailable\n";
+    static const char log_no_net[]="NETWORK: PCnet or DHCP unavailable\n";
+    fs_append("","SYSTEM.LOG",network_configured?log_net:log_no_net,network_configured?sizeof(log_net)-1:sizeof(log_no_net)-1);
     static const char log_fs[]="FILESYSTEM: VallyOS volume mounted\n";
     static const char log_ram[]="FILESYSTEM: RAM fallback\n";
     fs_append("","SYSTEM.LOG",fs_is_disk_backed()?log_fs:log_ram,fs_is_disk_backed()?sizeof(log_fs)-1:sizeof(log_ram)-1);
