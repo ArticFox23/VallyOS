@@ -141,11 +141,14 @@ int fs_init(void) {
     if(!disk_backed){
         for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i){nodes[i].size=0;nodes[i].directory=0;nodes[i].parent[0]=0;nodes[i].name[0]=0;}
     }
-    if(find_node("","DOCUMENTS")<0&&create_node("","DOCUMENTS",1)<0)return 0;
+    static const char *directories[]={"DOCUMENTS","DESKTOP","DOWNLOADS","APPLICATIONS"};
+    for(vally_u32 i=0;i<4;++i)
+        if(find_node("",directories[i])<0&&create_node("",directories[i],1)<0)return 0;
     if(find_node("DOCUMENTS","WELCOME.TXT")<0){
         static const char welcome[]="VALLYOS DISK FILE SYSTEM";
         if(fs_write("DOCUMENTS","WELCOME.TXT",welcome,sizeof(welcome)-1)!=sizeof(welcome)-1)return 0;
     }
+    if(find_node("","SYSTEM.LOG")<0&&fs_write("","SYSTEM.LOG","",0)!=0)return 0;
     return 1;
 }
 int fs_is_disk_backed(void){return disk_backed!=0;}
@@ -207,3 +210,18 @@ vally_u32 fs_write(const char *directory,const char *name,const char *buffer,val
 }
 vally_u64 fs_bytes_read(void){return bytes_read;}
 vally_u64 fs_bytes_written(void){return bytes_written;}
+
+vally_u32 fs_append(const char *directory,const char *name,const char *buffer,vally_u32 length){
+    if(!directory||!name||!buffer||!length||length>FS_DATA_CAPACITY)return 0;
+    int index=find_node(directory,name);
+    if(index<0)return fs_write(directory,name,buffer,length);
+    if(nodes[index].directory)return 0;
+    char merged[FS_DATA_CAPACITY];
+    vally_u32 old=nodes[index].size;
+    if(old>FS_DATA_CAPACITY-length)old=FS_DATA_CAPACITY-length;
+    vally_u32 skip=nodes[index].size-old;
+    if(old&&fs_read(directory,name,merged,skip+old)!=skip+old)return 0;
+    for(vally_u32 i=0;i<old;++i)merged[i]=merged[skip+i];
+    for(vally_u32 i=0;i<length;++i)merged[old+i]=buffer[i];
+    return fs_write(directory,name,merged,old+length);
+}
