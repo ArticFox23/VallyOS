@@ -108,7 +108,7 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     int request_ok=tls_append(&used,method,sizeof(tls_request))&&tls_append(&used," ",sizeof(tls_request))&&
         tls_append(&used,path,sizeof(tls_request))&&tls_append(&used," HTTP/1.1\r\nHost: ",sizeof(tls_request))&&
         tls_append(&used,hostname,sizeof(tls_request))&&
-        tls_append(&used,"\r\nUser-Agent: VallyOS/1.0\r\nAccept: application/vnd.github+json\r\nAccept-Encoding: identity\r\nConnection: close\r\n",sizeof(tls_request));
+        tls_append(&used,token?"\r\nUser-Agent: VallyOS/1.0\r\nAccept: application/vnd.github+json\r\nAccept-Encoding: identity\r\nConnection: close\r\n":"\r\nUser-Agent: VallyOS/1.0\r\nAccept: text/html,text/plain\r\nAccept-Encoding: identity\r\nConnection: close\r\n",sizeof(tls_request));
     if(request_ok&&token)request_ok=tls_append(&used,"Authorization: Bearer ",sizeof(tls_request))&&
         tls_append(&used,token,sizeof(tls_request))&&tls_append(&used,"\r\n",sizeof(tls_request));
     if(request_ok&&body_length)request_ok=tls_append(&used,"Content-Type: application/json\r\nContent-Length: ",sizeof(tls_request))&&
