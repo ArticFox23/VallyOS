@@ -803,8 +803,8 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
 
 static void draw_documents(const vally_boot_info *boot,const vally_graphics_theme *theme,
                             const char *directory,const char *draft,vally_u32 editing,vally_u32 status,vally_u32 selected){
-    vally_fs_entry entries[8];
-    vally_u32 count=fs_list(directory,entries,8);
+    vally_fs_entry entries[16];
+    vally_u32 count=fs_list(directory,entries,16);
     vally_u32 first=selected>2?selected-2:0;
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,boot->framebuffer.width,26,theme->accent);
@@ -822,11 +822,11 @@ static void draw_documents(const vally_boot_info *boot,const vally_graphics_them
         framebuffer_draw_text(boot,22,y,1,line,i==selected?theme->background:theme->foreground);
     }
     if(editing){
-        draw_centered_text(boot,98,ui_text("NEW NOTE","NUOVA NOTA"),theme->accent);
+        draw_centered_text(boot,98,editing==1?ui_text("NEW NOTE","NUOVA NOTA"):editing==2?ui_text("NEW FOLDER","NUOVA CARTELLA"):ui_text("RENAME ITEM","RINOMINA ELEMENTO"),theme->accent);
         framebuffer_draw_text(boot,20,110,1,draft,theme->foreground);
-        draw_centered_text(boot,boot->framebuffer.height-13,ui_text("ENTER SAVE BACKSPACE EDIT","INVIO SALVA BACKSPACE MODIFICA"),theme->foreground);
+        draw_centered_text(boot,boot->framebuffer.height-13,ui_text("ENTER SAVE BACKSPACE EDIT ESC CANCEL","INVIO SALVA BACKSPACE MODIFICA ESC ANNULLA"),theme->foreground);
     }else{
-        draw_centered_text(boot,96,ui_text("N NEW NOTE UP/DOWN SELECT ENTER OPEN BACKSPACE UP","N NUOVA SU/GIU INVIO APRI BACKSPACE SU"),theme->foreground);
+        draw_centered_text(boot,96,ui_text("N NOTE M FOLDER R RENAME UP/DOWN SELECT ENTER OPEN","N NOTA M CARTELLA R RINOMINA SU/GIU SELEZIONA INVIO APRI"),theme->foreground);
         if(status==1)draw_centered_text(boot,108,fs_is_disk_backed()?ui_text("FILE SAVED TO VDI","FILE SALVATO SU VDI"):
                                                    ui_text("RAM FILE - NOTE BACKUP IN UEFI","FILE RAM - NOTA COPIA IN UEFI"),theme->foreground);
         else if(opened_length)framebuffer_draw_text(boot,20,110,1,opened_content,theme->foreground);
@@ -857,11 +857,11 @@ static void draw_notepad(const vally_boot_info *boot,const vally_graphics_theme 
 }
 
 static void draw_file_context(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected){
-    static const char *en[]={"OPEN","COPY TO DESKTOP","MOVE TO DOCUMENTS","DELETE"};
-    static const char *it[]={"APRI","COPIA SUL DESKTOP","SPOSTA IN DOCUMENTI","ELIMINA"};
-    framebuffer_fill_rect(boot,14,78,170,61,theme->foreground);
-    framebuffer_fill_rect(boot,15,79,168,59,theme->background);
-    for(vally_u32 i=0;i<4;++i){
+    static const char *en[]={"OPEN","COPY TO DESKTOP","MOVE TO DOCUMENTS","RENAME","DELETE"};
+    static const char *it[]={"APRI","COPIA SUL DESKTOP","SPOSTA IN DOCUMENTI","RINOMINA","ELIMINA"};
+    framebuffer_fill_rect(boot,14,78,170,75,theme->foreground);
+    framebuffer_fill_rect(boot,15,79,168,73,theme->background);
+    for(vally_u32 i=0;i<5;++i){
         vally_u32 y=81+i*14;
         if(i==selected)framebuffer_fill_rect(boot,17,y,164,13,theme->accent);
         framebuffer_draw_text(boot,21,y+3,1,ui_language?it[i]:en[i],
