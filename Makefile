@@ -26,14 +26,29 @@ KERNEL_OBJECTS = $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/interrupts.obj $(BUILD_DIR
 BOOT_OUTPUT = $(EFI_DIR)/BOOTX64.EFI
 KERNEL_OUTPUT = $(KERNEL_EFI_DIR)/KERNEL.EFI
 BEARSSL_DIR = third_party/bearssl
+BEARSSL_COMMIT = 3c040368f6791553610e362401db1efff4b4c5b8
 ifeq ($(wildcard $(BEARSSL_DIR)/inc/bearssl.h),)
-$(shell git submodule update --init --quiet $(BEARSSL_DIR))
-endif
+BEARSSL_SOURCES =
+BEARSSL_OBJECTS =
+else
 BEARSSL_SOURCES = $(shell find $(BEARSSL_DIR)/src -type f -name '*.c' ! -name 'sysrng.c')
 BEARSSL_OBJECTS = $(patsubst $(BEARSSL_DIR)/src/%.c,$(BUILD_DIR)/bearssl/%.obj,$(BEARSSL_SOURCES))
+endif
 
 .PHONY: all clean
+ifeq ($(MAKECMDGOALS),clean)
 all: $(BOOT_OUTPUT) $(KERNEL_OUTPUT)
+else ifeq ($(wildcard $(BEARSSL_DIR)/inc/bearssl.h),)
+all:
+	@command -v curl >/dev/null 2>&1 || { echo "curl is required to download the pinned BearSSL source"; exit 1; }
+	@$(MKDIR) $(BEARSSL_DIR) $(BUILD_DIR)
+	@curl --fail --location --retry 3 --output $(BUILD_DIR)/bearssl.tar.gz https://codeload.github.com/PetitLinux/BearSSL/tar.gz/$(BEARSSL_COMMIT)
+	@tar -xzf $(BUILD_DIR)/bearssl.tar.gz --strip-components=1 -C $(BEARSSL_DIR)
+	@rm -f $(BUILD_DIR)/bearssl.tar.gz
+	@$(MAKE) all
+else
+all: $(BOOT_OUTPUT) $(KERNEL_OUTPUT)
+endif
 
 $(BUILD_DIR) $(EFI_DIR) $(KERNEL_EFI_DIR):
 	$(MKDIR) $@
