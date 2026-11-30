@@ -1,6 +1,11 @@
 #include "web.h"
 #include "network.h"
 #include "tls.h"
+#include "fs.h"
+#include "memory.h"
+#include "interrupts.h"
+
+extern int efi_get_time(vally_system_time *time);
 
 #define WEB_RESPONSE_CAP 32768U
 #define WEB_TEXT_CAP 8192U
@@ -17,6 +22,57 @@ static char links[WEB_LINK_LIMIT][WEB_URL_CAP];
 static char history[WEB_HISTORY_LIMIT][WEB_URL_CAP];
 static vally_u32 link_count,history_count,history_pos;
 
+static vally_u32 log_text(char *out,vally_u32 pos,vally_u32 cap,const char *text){
+    while(text&&*text&&pos+1<cap)out[pos++]=*text++;
+    out[pos]=0;return pos;
+}
+static vally_u32 log_number(char *out,vally_u32 pos,vally_u32 cap,vally_u64 value){
+    char digits[20];vally_u32 n=0;
+    do{digits[n++]=(char)('0'+value%10U);value/=10U;}while(value&&n<sizeof(digits));
+    while(n&&pos+1<cap)out[pos++]=digits[--n];out[pos]=0;return pos;
+}
+static vally_u32 log_pair(char *out,vally_u32 pos,vally_u32 cap,vally_u32 value){
+    if(value<10&&pos+1<cap)out[pos++]='0';
+    return log_number(out,pos,cap,value);
+}
+static vally_u32 log_ip(char *out,vally_u32 pos,vally_u32 cap,vally_u32 ip){
+    for(vally_u32 i=0;i<4;++i){if(i&&pos+1<cap)out[pos++]='.';pos=log_number(out,pos,cap,(ip>>(24-i*8))&255U);}
+    return pos;
+}
+static vally_u32 log_safe_text(char *out,vally_u32 pos,vally_u32 cap,const char *text,vally_u32 max){
+    for(vally_u32 i=0;text&&text[i]&&i<max&&pos+1<cap;++i){
+        unsigned char ch=(unsigned char)text[i];out[pos++]=(ch>=33&&ch<=126)?(char)ch:'_';
+    }
+    out[pos]=0;return pos;
+}
+static void log_web_event(const char *stage,const char *host,vally_u32 ip,vally_u32 code,vally_u32 bytes){
+    char line[384]={0};vally_u32 p=0;vally_system_time now={0};
+    p=log_text(line,p,sizeof(line),"WEB_EVENT time=");
+    if(efi_get_time(&now)&&now.year>=2020){
+        p=log_number(line,p,sizeof(line),now.year);if(p+1<sizeof(line))line[p++]='-';
+        p=log_pair(line,p,sizeof(line),now.month);if(p+1<sizeof(line))line[p++]='-';
+        p=log_pair(line,p,sizeof(line),now.day);if(p+1<sizeof(line))line[p++]='T';
+        p=log_pair(line,p,sizeof(line),now.hour);if(p+1<sizeof(line))line[p++]=':';
+        p=log_pair(line,p,sizeof(line),now.minute);if(p+1<sizeof(line))line[p++]=':';
+        p=log_pair(line,p,sizeof(line),now.second);
+    }else p=log_number(line,p,sizeof(line),timer_milliseconds());
+    p=log_text(line,p,sizeof(line)," uptime_ms=");p=log_number(line,p,sizeof(line),timer_milliseconds());
+    p=log_text(line,p,sizeof(line)," stage=");p=log_safe_text(line,p,sizeof(line),stage,32);
+    p=log_text(line,p,sizeof(line)," host=");p=log_safe_text(line,p,sizeof(line),host,96);
+    p=log_text(line,p,sizeof(line)," ip=");p=log_ip(line,p,sizeof(line),ip);
+    p=log_text(line,p,sizeof(line)," code=");p=log_number(line,p,sizeof(line),code);
+    p=log_text(line,p,sizeof(line)," bytes=");p=log_number(line,p,sizeof(line),bytes);
+    vally_ipv4_config cfg={0};int ready=network_get_ipv4_config(&cfg);
+    p=log_text(line,p,sizeof(line)," dhcp=");p=log_number(line,p,sizeof(line),(vally_u32)ready);
+    p=log_text(line,p,sizeof(line)," local=");p=log_ip(line,p,sizeof(line),cfg.address);
+    p=log_text(line,p,sizeof(line)," gateway=");p=log_ip(line,p,sizeof(line),cfg.gateway);
+    p=log_text(line,p,sizeof(line)," dns=");p=log_ip(line,p,sizeof(line),cfg.dns);
+    p=log_text(line,p,sizeof(line)," ram_free_pages=");p=log_number(line,p,sizeof(line),memory_available_pages());
+    p=log_text(line,p,sizeof(line)," fs_read=");p=log_number(line,p,sizeof(line),fs_bytes_read());
+    p=log_text(line,p,sizeof(line)," fs_written=");p=log_number(line,p,sizeof(line),fs_bytes_written());
+    if(p+1<sizeof(line))line[p++]='\n';
+    (void)fs_append("","SYSTEM.LOG",line,p);
+}
 static void copy_string(char *out,const char *in,vally_u32 cap){
     vally_u32 i=0;if(!cap)return;
     while(i+1<cap&&in[i]){out[i]=in[i];++i;}out[i]=0;
@@ -81,9 +137,12 @@ static int decode_chunked(const unsigned char *src,vally_u32 n,vally_u32 *outlen
 }
 static int read_response(const char *host,const char *path,vally_u32 *status,
                          unsigned char **payload,vally_u32 *payload_len,int *clean,vally_u32 *header_length){
-    vally_u32 ip=0;if(!parse_ipv4(host,&ip)&&!network_dns_resolve(host,&ip))return 0;
+    vally_u32 ip=0;
+    if(!parse_ipv4(host,&ip)&&!network_dns_resolve(host,&ip)){log_web_event("DNS_FAIL",host,0,0,0);return 0;}
+    log_web_event("DNS_OK",host,ip,0,0);
     vally_u32 length=0;int result=tls_https_get(ip,host,path,response,sizeof(response),&length);
-    if(!result||!find_header_end(response,length,payload_len))return 0;
+    if(!result){log_web_event("TLS_TCP_FAIL",host,ip,(vally_u32)result,length);return 0;}
+    if(!find_header_end(response,length,payload_len)){log_web_event("HTTP_HEADER_FAIL",host,ip,(vally_u32)result,length);return 0;}
     vally_u32 header_end=*payload_len;if(header_length)*header_length=header_end;*status=0;vally_u32 content_length=0;int have_length=0,chunked=0;
     if(length<12||response[0]!='H'||response[1]!='T'||response[2]!='T'||response[3]!='P')return 0;
     vally_u32 p=9;while(p<length&&response[p]>='0'&&response[p]<='9'){*status=*status*10U+(response[p++]-'0');}
@@ -107,8 +166,9 @@ static int read_response(const char *host,const char *path,vally_u32 *status,
     if(chunked){if(!decode_chunked(response+header_end,raw_len,payload_len))return 0;*payload=body;}
     else{if(raw_len>sizeof(body))return 0;for(vally_u32 i=0;i<raw_len;++i)body[i]=response[header_end+i];*payload_len=raw_len;*payload=body;}
     *clean=result==1;
-    if(have_length&&*payload_len!=content_length)return 0;
-    if(!have_length&&!chunked&&!*clean)return 0;
+    if(have_length&&*payload_len!=content_length){log_web_event("HTTP_LENGTH_MISMATCH",host,ip,content_length,*payload_len);return 0;}
+    if(!have_length&&!chunked&&!*clean){log_web_event("HTTP_INCOMPLETE",host,ip,*status,*payload_len);return 0;}
+    log_web_event("HTTP_RESPONSE",host,ip,*status,*payload_len);
     return 1;
 }
 static int resolve_link(const char *base,const char *href,char *out,vally_u32 cap){
@@ -185,7 +245,7 @@ static void html_to_text(const unsigned char *html,vally_u32 length,const char *
 }
 static int fetch_url(const char *url,char *final_url){
     char working[WEB_URL_CAP];
-    if(!url||!url[0])return 0;
+    if(!url||!url[0]){log_web_event("URL_EMPTY","",0,0,0);return 0;}
     if(starts_ci(url,"https://"))copy_string(working,url,sizeof(working));
     else{
         const char *host=starts_ci(url,"http://")?url+7:url;
@@ -195,7 +255,7 @@ static int fetch_url(const char *url,char *final_url){
         copy_string(working+8,host,sizeof(working)-8);
     }
     for(vally_u32 redirects=0;redirects<=4;++redirects){
-        char host[WEB_HOST_CAP],path[WEB_PATH_CAP];if(!url_parse(working,host,sizeof(host),path,sizeof(path)))return 0;
+        char host[WEB_HOST_CAP],path[WEB_PATH_CAP];if(!url_parse(working,host,sizeof(host),path,sizeof(path))){log_web_event("URL_REJECT",working,0,0,0);return 0;}
         vally_u32 response_len=0,status=0,payload_len=0;unsigned char *payload=0;int clean=0;
         if(!read_response(host,path,&status,&payload,&payload_len,&clean,&response_len))return 0;
         if(status>=300&&status<400){
@@ -212,8 +272,9 @@ static int fetch_url(const char *url,char *final_url){
             char redirected[WEB_URL_CAP];if(!location[0]||!resolve_link(working,location,redirected,sizeof(redirected)))return 0;
             copy_string(working,redirected,sizeof(working));continue;
         }
-        if(status<200||status>=300)return 0;
+        if(status<200||status>=300){log_web_event("HTTP_STATUS_FAIL",host,0,status,payload_len);return 0;}
         html_to_text(payload,payload_len,working);
+        log_web_event("PAGE_OK",host,0,status,payload_len);
         copy_string(final_url,working,WEB_URL_CAP);return 1;
     }
     return 0;
