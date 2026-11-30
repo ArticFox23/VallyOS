@@ -1197,12 +1197,13 @@ static int check_page_allocator(void) {
 
 #define KERNEL_IDLE_HALT() do { interrupts_set_idle(1); __asm__ volatile ("hlt"); interrupts_set_idle(0); } while (0)
 
-static void documents_go_parent(void){
+static void documents_go_parent(char *current_directory,vally_u32 *selected,
+                                  vally_u32 *preview_length,vally_u32 *status){
     char parent[VALLY_FS_NAME_CAPACITY]={0};
-    if(fs_get_parent_directory(fs_current_directory,parent,sizeof(parent)))
-        copy_text(fs_current_directory,parent,sizeof(fs_current_directory));
-    else fs_current_directory[0]=0;
-    fs_selected=0;opened_length=0;documents_status=0;
+    if(fs_get_parent_directory(current_directory,parent,sizeof(parent)))
+        copy_text(current_directory,parent,VALLY_FS_NAME_CAPACITY);
+    else current_directory[0]=0;
+    *selected=0;*preview_length=0;*status=0;
 }
 
 void kernel_main(const vally_boot_info *boot_info) {
@@ -2062,8 +2063,8 @@ void kernel_main(const vally_boot_info *boot_info) {
                 fs_append("","SYSTEM.LOG",documents_status==1?log_file_ok:log_file_fail,
                           documents_status==1?sizeof(log_file_ok)-1:sizeof(log_file_fail)-1);
                 fs_context=0;fs_selected=0;
-            } else if (key == VALLY_KEY_ESCAPE) {if(fs_current_directory[0])documents_go_parent();else page=0;}
-            else if (!note_editing&&key==VALLY_KEY_BACKSPACE&&fs_current_directory[0])documents_go_parent(); else if (!note_editing&&(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN)){
+            } else if (key == VALLY_KEY_ESCAPE) {if(fs_current_directory[0])documents_go_parent(fs_current_directory,&fs_selected,&opened_length,&documents_status);else page=0;}
+            else if (!note_editing&&key==VALLY_KEY_BACKSPACE&&fs_current_directory[0])documents_go_parent(fs_current_directory,&fs_selected,&opened_length,&documents_status); else if (!note_editing&&(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN)){
                 static vally_fs_entry listed[16];vally_u32 count=fs_list(fs_current_directory,listed,16);
                 if(count)fs_selected=(fs_selected+(key==VALLY_KEY_UP?count-1:1))%count;
                 opened_length=0;documents_status=0;
