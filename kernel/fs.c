@@ -275,6 +275,14 @@ int fs_create_directory(const char *parent,const char *name){
         if(nodes[i].used&&nodes[i].directory&&string_equal(nodes[i].name,name))return 0;
     return create_node(parent,name,1)>=0;
 }
+int fs_get_parent_directory(const char *directory,char *parent,vally_u32 capacity){
+    if(!directory||!directory[0]||!parent||!capacity)return 0;
+    for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i){
+        if(nodes[i].used&&nodes[i].directory&&string_equal(nodes[i].name,directory))
+            return string_copy(parent,nodes[i].parent,capacity);
+    }
+    return string_copy(parent,"",capacity);
+}
 int fs_rename(const char *directory,const char *old_name,const char *new_name){
     int index=find_node(directory,old_name);
     char safe_name[VALLY_FS_NAME_CAPACITY],previous_name[VALLY_FS_NAME_CAPACITY];
