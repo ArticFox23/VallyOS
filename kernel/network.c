@@ -9,8 +9,7 @@
 #define DHCP_PAYLOAD 300
 
 static vally_ipv4_config net_config;
-static vally_u8 gateway_mac[6];
-static vally_u32 dhcp_ready, gateway_mac_ready;
+static vally_u32 dhcp_ready;
 static vally_u8 packet[NET_FRAME_CAP];
 
 static vally_u16 read16(const vally_u8 *p){return (vally_u16)(((vally_u16)p[0]<<8)|p[1]);}
@@ -63,7 +62,7 @@ static int parse_dhcp(const vally_u8 *f,vally_u32 length,vally_u8 *message,vally
     return *message!=0;
 }
 int network_dhcp_configure(vally_u32 timeout_ms){
-    dhcp_ready=0;gateway_mac_ready=0;fill((vally_u8 *)&net_config,0,sizeof(net_config));
+    dhcp_ready=0;fill((vally_u8 *)&net_config,0,sizeof(net_config));
     if(!pcnet_mac_address())return 0;
     vally_u64 start=timer_milliseconds();vally_u32 offered=0,server=0,requested=0;
     send_dhcp(1,0,0);
