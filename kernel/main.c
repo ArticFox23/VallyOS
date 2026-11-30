@@ -1585,6 +1585,10 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN){vally_u32 rows=user_count+1;selected_user=(selected_user+(key==VALLY_KEY_UP?rows-1:1))%rows;}
             else if(key==VALLY_KEY_ENTER){if(selected_user<user_count){saved_user=users[selected_user];login_length=0;login_status=0;login_failed_attempts=0;page=3;}else if(user_count>=VALLY_USER_LIMIT)user_status=5;else{setup_username[0]=setup_password[0]=setup_confirmation[0]=0;setup_field=0;setup_status=0;setup_return_page=19;page=4;}}
             else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
+            if(page==19)draw_user_selection(boot_info,&kernel_themes[theme_index],users,user_count,selected_user);
+            else if(page==3)draw_login(boot_info,&kernel_themes[theme_index],saved_user.username,login_length,login_status,first_screen_ticks);
+            else if(page==4)draw_setup(boot_info,&kernel_themes[theme_index],setup_username,setup_password,setup_confirmation,setup_field,setup_status,first_screen_ticks);
+            continue;
         } else if (page == 3) {
             if (key == VALLY_KEY_QUICK_OPTIONS) {
                 quick_return_page=3;quick_selected=0;quick_status=0;page=18;
@@ -1709,9 +1713,12 @@ void kernel_main(const vally_boot_info *boot_info) {
                                         field_value, field_length, setup_field != 0);
                     draw_setup_status(boot_info, theme, top, setup_status);
                 }
-            } else {
-                draw_login(boot_info, &kernel_themes[theme_index], saved_user.username,
-                           login_length, login_status, first_screen_ticks);
+            } else if(page==3) {
+                draw_login(boot_info,&kernel_themes[theme_index],saved_user.username,login_length,login_status,first_screen_ticks);
+            } else if(page==19) {
+                draw_user_selection(boot_info,&kernel_themes[theme_index],users,user_count,selected_user);
+            } else if(page==20) {
+                draw_user_manager(boot_info,&kernel_themes[theme_index],users,user_count,selected_user,user_status);
             }
             if (!character && key == VALLY_KEY_NONE)
                 KERNEL_IDLE_HALT();
