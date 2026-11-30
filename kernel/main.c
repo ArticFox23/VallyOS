@@ -371,10 +371,32 @@ static const char *prompt_argument(const char *command,const char *verb){
     }
     return command[i]==' '?command+i+1:command[i]?0:command+i;
 }
+static int parse_ipv4_text(const char *text,vally_u32 *address){
+    if(!text||!address)return 0;
+    vally_u32 value=0;
+    for(vally_u32 part=0;part<4;++part){
+        if(text[0]<'0'||text[0]>'9')return 0;
+        vally_u32 octet=0,digits=0;
+        while(text[0]>='0'&&text[0]<='9'){
+            if(++digits>3)return 0;
+            octet=octet*10+(vally_u32)(text[0]-'0');++text;
+        }
+        if(octet>255)return 0;
+        value=(value<<8)|octet;
+        if(part<3){if(*text!='.')return 0;++text;}
+        else if(*text)return 0;
+    }
+    *address=value;return 1;
+}
+static vally_u32 append_prompt_text(char *out,vally_u32 pos,vally_u32 cap,const char *text){
+    while(*text&&pos+1<cap)out[pos++]=*text++;
+    out[pos]=0;return pos;
+}
+
 static void execute_prompt_command(const char *command,const char *username,char *directory,char *output,vally_u32 cap){
     output[0]=0;
     const char *arg;
-    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS TIME REBOOT SHUTDOWN",cap);
+    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS PING TIME REBOOT SHUTDOWN",cap);
     else if(command_equal(command,"WHOAMI"))copy_text(output,username,cap);
     else if(command_equal(command,"RAM")){
         vally_u32 n=0;copy_text(output,"FREE RAM MB: ",cap);
@@ -430,6 +452,19 @@ static void execute_prompt_command(const char *command,const char *username,char
         }
         vally_u32 p=0;copy_text(output,"CHECKSUM NOT CRYPTO: ",cap);while(output[p])++p;
         append_value(output,p,hash);while(output[p])++p;output[p++]=' ';append_value(output,p,checked);
+    }else if((arg=prompt_argument(command,"PING"))!=0){
+        vally_u32 target=0,rtt=0;
+        if(!parse_ipv4_text(arg,&target))copy_text(output,"PING: USE PING A.B.C.D",cap);
+        else{
+            interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
+            int replied=network_ping(target,&rtt);
+            interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
+            if(replied){
+                char ip[16];format_ipv4(target,ip);vally_u32 pos=append_prompt_text(output,0,cap,"REPLY FROM ");
+                pos=append_prompt_text(output,pos,cap,ip);pos=append_prompt_text(output,pos,cap," TIME_MS ");
+                if(pos+1<cap){pos=append_value(output,pos,rtt);output[pos]=0;}
+            }else copy_text(output,"PING: REQUEST TIMED OUT OR NO ROUTE",cap);
+        }
     }else if(command_equal(command,"NET"))copy_text(output,network_configured?"DHCP IPV4 UDP DNS READY; TCP NOT IMPLEMENTED":pcnet_available?"PCNET READY; DHCP UNAVAILABLE":"PCNET UNAVAILABLE",cap);
     else if((arg=prompt_argument(command,"DNS"))!=0){
         vally_u32 address=0;
