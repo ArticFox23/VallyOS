@@ -327,7 +327,7 @@ static void draw_network_page(const vally_boot_info *boot,const vally_graphics_t
         char maskline[48]="MASK ";p=5;for(vally_u32 i=0;mask[i];++i)maskline[p++]=mask[i];maskline[p]=0;draw_centered_text(boot,y+52,maskline,theme->foreground);
         char gwline[48]="GATEWAY ";p=8;for(vally_u32 i=0;gateway[i];++i)gwline[p++]=gateway[i];gwline[p]=0;draw_centered_text(boot,y+65,gwline,theme->foreground);
         char dnsline[48]="DNS ";p=4;for(vally_u32 i=0;dns[i];++i)dnsline[p++]=dns[i];dnsline[p]=0;draw_centered_text(boot,y+78,dnsline,theme->foreground);
-        draw_centered_text(boot,y+91,ui_text("DHCP IPV4 UDP DNS READY; TCP NOT IMPLEMENTED","DHCP IPV4 UDP DNS PRONTI; TCP NON IMPLEMENTATO"),theme->accent);
+        draw_centered_text(boot,y+91,ui_text("DHCP IPV4 UDP DNS TCP CLIENT READY; TLS HTTPS NOT IMPLEMENTED","DHCP IPV4 UDP DNS CLIENT TCP PRONTO; TLS HTTPS NON IMPLEMENTATI"),theme->accent);
     }else{
         draw_centered_text(boot,y+39,ui_text("IPV4: NO DHCP CONFIGURATION","IPV4: DHCP NON CONFIGURATO"),theme->error);
         draw_centered_text(boot,y+52,ui_text("GATEWAY: UNAVAILABLE","GATEWAY: NON DISPONIBILE"),theme->foreground);
@@ -411,7 +411,7 @@ static vally_u32 prompt_strlen(const char *text){vally_u32 n=0;while(text[n])++n
 static void execute_prompt_command(const char *command,const char *username,char *directory,char *output,vally_u32 cap){
     output[0]=0;
     const char *arg;
-    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS PING UDPSEND UDPRECV TCPSEND TIME REBOOT SHUTDOWN",cap);
+    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS UDPSEND UDPRECV TCPSEND TIME REBOOT SHUTDOWN",cap);
     else if(command_equal(command,"WHOAMI"))copy_text(output,username,cap);
     else if(command_equal(command,"RAM")){
         vally_u32 n=0;copy_text(output,"FREE RAM MB: ",cap);
@@ -531,7 +531,7 @@ static void execute_prompt_command(const char *command,const char *username,char
             }else copy_text(output,received==0?"UDP RECEIVE TIMEOUT":"UDP RECEIVE FAILED",cap);
         }
     }
-}else if(command_equal(command,"NET"))copy_text(output,network_configured?"DHCP IPV4 UDP DNS READY; TCP NOT IMPLEMENTED":pcnet_available?"PCNET READY; DHCP UNAVAILABLE":"PCNET UNAVAILABLE",cap);
+}else if(command_equal(command,"NET"))copy_text(output,network_configured?"DHCP IPV4 UDP DNS TCP CLIENT READY; TLS HTTPS NOT IMPLEMENTED":pcnet_available?"PCNET READY; DHCP UNAVAILABLE":"PCNET UNAVAILABLE",cap);
     else if((arg=prompt_argument(command,"DNS"))!=0){
         vally_u32 address=0;
         interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
@@ -554,7 +554,7 @@ static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics
                                 const char *input,const char *output){
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,boot->framebuffer.width,26,theme->accent);
-    framebuffer_draw_text(boot,10,38,1,"HELP WHOAMI RAM FILES VERIFY DOWNLOAD NET DISK TIME",theme->foreground);
+    framebuffer_draw_text(boot,10,38,1,"HELP DNS UDPSEND UDPRECV TCPSEND NET",theme->foreground);
     framebuffer_draw_text(boot,10,62,1,output,theme->sunlight);
     framebuffer_draw_text(boot,10,84,1,"VALLYOS>",theme->accent);
     framebuffer_draw_text(boot,68,84,1,input,theme->foreground);
@@ -1430,7 +1430,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
     network_configured=(vally_u32)(pcnet_available&&network_dhcp_configure(2500));
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
-    static const char log_net[]="NETWORK: DHCP IPv4 configured; UDP DNS available; TCP unavailable\n";
+    static const char log_net[]="NETWORK: DHCP IPv4, UDP, DNS and TCP client ready; TLS/HTTPS unavailable\n";
     static const char log_no_net[]="NETWORK: PCnet or DHCP unavailable\n";
     fs_append("","SYSTEM.LOG",network_configured?log_net:log_no_net,network_configured?sizeof(log_net)-1:sizeof(log_no_net)-1);
     static const char log_fs[]="FILESYSTEM: VallyOS volume mounted\n";
