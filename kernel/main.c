@@ -410,7 +410,7 @@ static int parse_ipv4_token(const char **cursor,vally_u32 *address){
 static void execute_prompt_command(const char *command,const char *username,char *directory,char *output,vally_u32 cap){
     output[0]=0;
     const char *arg;
-    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS PING UDPSEND UDPRECV TIME REBOOT SHUTDOWN",cap);
+    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS PING UDPSEND UDPRECV TCPSEND TIME REBOOT SHUTDOWN",cap);
     else if(command_equal(command,"WHOAMI"))copy_text(output,username,cap);
     else if(command_equal(command,"RAM")){
         vally_u32 n=0;copy_text(output,"FREE RAM MB: ",cap);
@@ -479,7 +479,30 @@ static void execute_prompt_command(const char *command,const char *username,char
                 if(pos+1<cap){pos=append_value(output,pos,rtt);output[pos]=0;}
             }else copy_text(output,"PING: REQUEST TIMED OUT OR NO ROUTE",cap);
         }
-        else if((arg=prompt_argument(command,"UDPSEND"))!=0){
+        else if((arg=prompt_argument(command,"TCPSEND"))!=0){
+        const char *cursor=arg;vally_u32 destination=0,port=0,received=0;static char response[192];
+        if(!parse_ipv4_token(&cursor,&destination)||!parse_unsigned_token(&cursor,&port)||port>65535||!cursor[0])
+            copy_text(output,"USAGE: TCPSEND IP PORT MESSAGE",cap);
+        else{
+            interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
+            int connected=network_tcp_connect(destination,(vally_u16)port,5000);
+            int sent=connected?network_tcp_send(cursor,(vally_u32)strlen(cursor)):0;
+            int got=connected&&sent==(int)strlen(cursor)?network_tcp_receive(response,sizeof(response)-1,&received,3000):-1;
+            network_tcp_close();
+            interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
+            vally_u32 out=0;
+            if(!connected)copy_text(output,"TCP CONNECT FAILED",cap);
+            else if(sent!=(int)strlen(cursor))copy_text(output,"TCP SEND FAILED",cap);
+            else{
+                out=append_prompt_text(output,out,cap,"TCP SENT ");out=append_value(output,out,(vally_u32)sent);
+                out=append_prompt_text(output,out,cap,got>0?" RX ":" RX NONE ");
+                for(vally_u32 i=0;got>0&&i<received&&out+1<cap;++i){
+                    char ch=response[i];output[out++]=(ch>=32&&ch<127)?ch:'.';
+                }
+                output[out]=0;
+            }
+        }
+    }else if((arg=prompt_argument(command,"UDPSEND"))!=0){
         const char *cursor=arg;vally_u32 destination=0,port=0;
         if(!parse_ipv4_token(&cursor,&destination)||!parse_unsigned_token(&cursor,&port)||port>65535||!cursor[0])
             copy_text(output,"USAGE: UDPSEND IP PORT MESSAGE",cap);
