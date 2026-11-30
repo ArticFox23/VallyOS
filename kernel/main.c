@@ -481,7 +481,7 @@ static void execute_prompt_command(const char *command,const char *username,char
                 if(pos+1<cap){pos=append_value(output,pos,rtt);output[pos]=0;}
             }else copy_text(output,"PING: REQUEST TIMED OUT OR NO ROUTE",cap);
         }
-        else if((arg=prompt_argument(command,"TCPSEND"))!=0){
+    }else if((arg=prompt_argument(command,"TCPSEND"))!=0){
         const char *cursor=arg;vally_u32 destination=0,port=0,received=0;static char response[192];
         if(!parse_ipv4_token(&cursor,&destination)||!parse_unsigned_token(&cursor,&port)||port>65535||!cursor[0])
             copy_text(output,"USAGE: TCPSEND IP PORT MESSAGE",cap);
