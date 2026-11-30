@@ -1,6 +1,7 @@
 #include "network.h"
 #include "pcnet.h"
 #include "interrupts.h"
+#include "fs.h"
 
 #define ETH_IPV4 0x0800
 #define ETH_ARP 0x0806
@@ -276,10 +277,38 @@ int network_udp_receive(vally_u16 port,vally_u32 *source,vally_u16 *source_port,
     }
     return 0;
 }
+static vally_u32 dns_log_text(char *out,vally_u32 pos,vally_u32 cap,const char *text){
+    while(text&&*text&&pos+1<cap)out[pos++]=*text++;
+    out[pos]=0;return pos;
+}
+static vally_u32 dns_log_number(char *out,vally_u32 pos,vally_u32 cap,vally_u64 value){
+    char digits[20];vally_u32 n=0;
+    do{digits[n++]=(char)('0'+value%10U);value/=10U;}while(value&&n<sizeof(digits));
+    while(n&&pos+1<cap)out[pos++]=digits[--n];out[pos]=0;return pos;
+}
+static vally_u32 dns_log_ip(char *out,vally_u32 pos,vally_u32 cap,vally_u32 ip){
+    for(vally_u32 i=0;i<4;++i){if(i&&pos+1<cap)out[pos++]='.';pos=dns_log_number(out,pos,cap,(ip>>(24-i*8))&255U);}
+    return pos;
+}
+static void dns_log_event(const char *stage,const char *hostname,vally_u32 server,
+                          vally_u32 address,vally_u32 detail){
+    char line[192]={0};vally_u32 p=0;
+    p=dns_log_text(line,p,sizeof(line),"DNS_EVENT uptime_ms=");
+    p=dns_log_number(line,p,sizeof(line),timer_milliseconds());
+    p=dns_log_text(line,p,sizeof(line)," stage=");p=dns_log_text(line,p,sizeof(line),stage);
+    p=dns_log_text(line,p,sizeof(line)," host=");
+    for(vally_u32 i=0;hostname&&hostname[i]&&i<80&&p+1<sizeof(line);++i){
+        unsigned char ch=(unsigned char)hostname[i];line[p++]=(ch>=33&&ch<=126)?(char)ch:'_';
+    }
+    line[p]=0;p=dns_log_text(line,p,sizeof(line)," server=");p=dns_log_ip(line,p,sizeof(line),server);
+    p=dns_log_text(line,p,sizeof(line)," answer=");p=dns_log_ip(line,p,sizeof(line),address);
+    p=dns_log_text(line,p,sizeof(line)," detail=");p=dns_log_number(line,p,sizeof(line),detail);
+    if(p+1<sizeof(line))line[p++]='\n';(void)fs_append("","SYSTEM.LOG",line,p);
+}
 static int dns_resolve_server(const char *hostname,vally_u32 *address,vally_u32 dns_server){
     if(!dhcp_ready||!hostname||!hostname[0]||!address||!dns_server)return 0;
     vally_u8 dest_mac[6];vally_u32 next_hop=((dns_server&net_config.netmask)==(net_config.address&net_config.netmask))?dns_server:net_config.gateway;
-    if(!next_hop||!resolve_gateway_mac(next_hop,dest_mac))return 0;
+    if(!next_hop||!resolve_gateway_mac(next_hop,dest_mac)){dns_log_event("ARP_FAIL",hostname,dns_server,0,next_hop);return 0;}
     vally_u8 query[512];fill(query,0,sizeof(query));
     vally_u16 transaction=(vally_u16)(timer_milliseconds()^net_config.address^dns_server);
     for(vally_u32 i=0;hostname[i];++i)transaction=(vally_u16)(transaction*33U^(vally_u8)hostname[i]);
@@ -291,7 +320,7 @@ static int dns_resolve_server(const char *hostname,vally_u32 *address,vally_u32 
     fill(packet,0,14);copy(packet,dest_mac,6);copy(packet+6,(const vally_u8 *)pcnet_mac_address(),6);put16(packet+12,ETH_IPV4);
     vally_u8 *ip=packet+14;ipv4_header(ip,net_config.address,dns_server,(vally_u16)(8+q),17);
     vally_u8 *udp=ip+20;put16(udp,49152);put16(udp+2,53);put16(udp+4,(vally_u16)(8+q));put16(udp+6,0);copy(udp+8,query,q);
-    if(!pcnet_send(packet,14+20+8+q))return 0;
+    if(!pcnet_send(packet,14+20+8+q)){dns_log_event("TX_FAIL",hostname,dns_server,0,q);return 0;}
     vally_u64 until=timer_milliseconds()+1500;
     while(timer_milliseconds()<until){
         vally_u32 len=0;if(pcnet_receive(packet,sizeof(packet),&len)<=0||len<42||read16(packet+12)!=ETH_IPV4)continue;
@@ -310,10 +339,11 @@ static int dns_resolve_server(const char *hostname,vally_u32 *address,vally_u32 
             if(!skip_dns_name(dns,dn,&off)||off+10>dn)break;
             vally_u16 type=read16(dns+off),klass=read16(dns+off+2),rdlen=read16(dns+off+8);off+=10;
             if(off+rdlen>dn)break;
-            if(type==1&&klass==1&&rdlen==4){*address=read32(dns+off);return 1;}
+            if(type==1&&klass==1&&rdlen==4){*address=read32(dns+off);dns_log_event("ANSWER",hostname,dns_server,*address,answers);return 1;}
             off+=rdlen;
         }
     }
+    dns_log_event("TIMEOUT_OR_NO_A",hostname,dns_server,0,0);
     return 0;
 }
 
