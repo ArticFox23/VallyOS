@@ -54,6 +54,13 @@ typedef struct {
     char title[VALLY_CALENDAR_TITLE_CAPACITY];
 } vally_calendar_event;
 
+#define VALLY_CRASH_MAGIC 0x56435253U
+#define VALLY_CRASH_VERSION 1U
+typedef struct {
+    vally_u32 magic,version,vector,context;
+    vally_u64 error_code,instruction_pointer,flags,cr2,uptime_ms;
+} vally_crash_record;
+
 typedef struct {
     vally_u64 magic;
     vally_u32 version;
@@ -75,6 +82,9 @@ int efi_get_time(vally_system_time *time);
 int efi_set_time(const vally_system_time *time);
 void efi_reset_system(vally_u32 reset_type);
 int efi_suspend_system(void);
+int efi_save_crash_record(const vally_crash_record *record);
+int efi_load_crash_record(vally_crash_record *record);
+int efi_clear_crash_record(void);
 int efi_load_user(vally_user_record *user);
 int efi_save_user(const vally_user_record *user);
 vally_u32 efi_load_users(vally_user_record *users,vally_u32 capacity);
