@@ -3,6 +3,7 @@ name: Build UEFI ISO
 on:
   push:
     branches: [codex/kernel-foundation]
+    tags: ['v*']
   pull_request:
     branches: [codex/kernel-foundation]
   workflow_dispatch:
@@ -13,6 +14,8 @@ permissions:
 jobs:
   iso:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -43,3 +46,9 @@ jobs:
             build/EFI/VALLYOS/KERNEL.EFI
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish ISO release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" build/VallyOS.iso --generate-notes --verify-tag
