@@ -159,7 +159,8 @@ static int tls_set_time(void){
         if(utc<0)return 0;
         days=(vally_u64)utc/86400ULL;seconds=(vally_u64)utc%86400ULL;tls_clock_utc_adjusted=1;
     }
-    br_x509_minimal_set_time(&tls_x509,(vally_u32)days,(vally_u32)seconds);
+    /* BearSSL counts days from year 0; tls_unix_days() returns Unix-epoch days. */
+    br_x509_minimal_set_time(&tls_x509,(vally_u32)(days+719528ULL),(vally_u32)seconds);
     return 1;
 }
 static int tls_safe_text(const char *text,int path){
