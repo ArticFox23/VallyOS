@@ -1538,6 +1538,21 @@ static void append_ui_transition(vally_u32 from,vally_u32 to,vally_u32 key){
     pos=log_append_text(line,pos," fs_read=");pos=append_value(line,pos,fs_bytes_read());
     pos=log_append_text(line,pos," fs_written=");pos=append_value(line,pos,fs_bytes_written());
     line[pos++]='\n';(void)fs_append("","SYSTEM.LOG",line,pos);
+    if(is_window_app(from)&&!is_window_app(to)){
+        char close_line[192]="APP_CLOSE uptime_ms=";vally_u32 close_pos=20;
+        close_pos=append_value(close_line,close_pos,timer_milliseconds());
+        close_pos=log_append_text(close_line,close_pos," app=");
+        close_pos=log_append_text(close_line,close_pos,ui_page_name(from));
+        close_pos=log_append_text(close_line,close_pos," return_to=");
+        close_pos=log_append_text(close_line,close_pos,ui_page_name(to));
+        close_pos=log_append_text(close_line,close_pos," key=");
+        close_pos=append_value(close_line,close_pos,key);
+        close_pos=log_append_text(close_line,close_pos," mouse=");
+        close_pos=append_value(close_line,close_pos,mouse_state.x);close_line[close_pos++]=',';
+        close_pos=append_value(close_line,close_pos,mouse_state.y);close_line[close_pos++]=',';
+        close_pos=append_value(close_line,close_pos,mouse_state.buttons);close_line[close_pos++]='\n';
+        (void)fs_append("","SYSTEM.LOG",close_line,close_pos);
+    }
 }
 static void append_network_snapshot(const char *event){
     char line[256]="NET_STATE uptime_ms=";vally_u32 pos=20;
