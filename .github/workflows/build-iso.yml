@@ -61,11 +61,11 @@ jobs:
           sock.connect(path)
           sock.recv(4096)
           time.sleep(15)
-          sock.sendall(b"screendump build/qemu-screen.ppm\\n")
+          sock.sendall(b"screendump build/qemu-screen.ppm\n")
           time.sleep(2)
           if not os.path.exists("build/qemu-screen.ppm") or os.path.getsize("build/qemu-screen.ppm") == 0:
               raise SystemExit("QEMU did not capture its display")
-          sock.sendall(b"quit\\n")
+          sock.sendall(b"quit\n")
           sock.close()
           PY
           wait "$qemu_pid"
