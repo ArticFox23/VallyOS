@@ -6,12 +6,14 @@
 
 static volatile vally_u32 *render_pixels;
 static vally_u64 render_address,render_page_count;
+static int render_active;
 static volatile vally_u32 *framebuffer_pixels(const vally_framebuffer_info *fb){
-    if(render_pixels&&fb&&fb->base_address>=render_address)
+    if(render_active&&render_pixels&&fb&&fb->base_address>=render_address)
         return render_pixels+((fb->base_address-render_address)/sizeof(vally_u32));
     return (volatile vally_u32 *)(vally_u64)fb->base_address;
 }
 void framebuffer_begin_frame(const vally_boot_info *boot){
+    render_active=0;
     if(!boot||!boot->framebuffer.base_address)return;
     const vally_framebuffer_info *fb=&boot->framebuffer;
     vally_u64 pages=(fb->buffer_size+4095U)/4096U;
@@ -22,15 +24,17 @@ void framebuffer_begin_frame(const vally_boot_info *boot){
         if(!address)return;
         render_address=fb->base_address;render_pixels=(volatile vally_u32 *)(vally_u64)address;render_page_count=pages;
     }else render_address=fb->base_address;
+    if(render_pixels)render_active=1;
 }
 void framebuffer_end_frame(const vally_boot_info *boot){
-    if(!boot||!render_pixels)return;
+    if(!boot||!render_active||!render_pixels){render_active=0;return;}
     const vally_framebuffer_info *fb=&boot->framebuffer;
     volatile vally_u32 *destination=(volatile vally_u32 *)(vally_u64)fb->base_address;
     for(vally_u32 y=0;y<fb->height;++y){
         vally_u64 row=(vally_u64)y*fb->pixels_per_scanline;
         for(vally_u32 x=0;x<fb->width;++x)destination[row+x]=render_pixels[row+x];
     }
+    render_active=0;
 }
 vally_u32 framebuffer_get_pixel(const vally_boot_info *boot,vally_u32 x,vally_u32 y){
     if(!boot||!boot->framebuffer.base_address)return 0;
@@ -128,15 +132,29 @@ void framebuffer_draw_text(const vally_boot_info *boot, vally_u32 x, vally_u32 y
     if (!boot || !text || scale == 0) return;
     for (vally_u32 i = 0; text[i]; ++i) {
         char ch = text[i];
-        if(ch>='a'&&ch<='z')ch=(char)(ch-'a'+'A');
-        int glyph_index = ch >= 'A' && ch <= 'Z' ? ch - 'A' :
-                          ch >= '0' && ch <= '9' ? 26 + ch - '0' : -1;
+        static const vally_u8 lower_font[26][7]={
+            {0,0,14,1,15,17,15},{16,16,30,17,17,17,30},{0,0,14,16,16,17,14},
+            {1,1,15,17,17,17,15},{0,0,14,17,31,16,14},{6,8,8,30,8,8,8},
+            {0,15,17,17,15,1,14},{16,16,30,17,17,17,17},{4,0,12,4,4,4,14},
+            {2,0,6,2,2,18,12},{16,16,18,20,24,20,18},{12,4,4,4,4,4,14},
+            {0,0,26,21,21,21,21},{0,0,30,17,17,17,17},{0,0,14,17,17,17,14},
+            {0,30,17,17,30,16,16},{0,15,17,17,15,1,1},{0,0,22,25,16,16,16},
+            {0,0,15,16,14,1,30},{8,8,30,8,8,9,6},{0,0,17,17,17,19,13},
+            {0,0,17,17,17,10,4},{0,0,17,17,21,21,10},{0,0,17,10,4,10,17},
+            {0,17,17,17,15,1,14},{0,0,31,2,4,8,31}
+        };
         static const char punctuation[]=".,:;!?+-=*/()_[]'\"@#$%^&{}<>|~`\\";
-        if(glyph_index<0)
-            for(vally_u32 symbol=0;punctuation[symbol];++symbol)
-                if(ch==punctuation[symbol]){glyph_index=36+(int)symbol;break;}
-        if (glyph_index >= 0) {
-            const vally_u8 *glyph = font[glyph_index];
+        const vally_u8 *glyph=0;
+        if(ch>='a'&&ch<='z')glyph=lower_font[ch-'a'];
+        else{
+            int glyph_index = ch >= 'A' && ch <= 'Z' ? ch - 'A' :
+                              ch >= '0' && ch <= '9' ? 26 + ch - '0' : -1;
+            if(glyph_index<0)
+                for(vally_u32 symbol=0;punctuation[symbol];++symbol)
+                    if(ch==punctuation[symbol]){glyph_index=36+(int)symbol;break;}
+            if(glyph_index>=0)glyph=font[glyph_index];
+        }
+        if (glyph) {
             for (vally_u32 row = 0; row < 7; ++row)
                 for (vally_u32 col = 0; col < 5; ++col)
                     if (glyph[row] & (1u << (4 - col)))
