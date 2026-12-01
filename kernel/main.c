@@ -2345,7 +2345,9 @@ void kernel_main(const vally_boot_info *boot_info) {
                     login_options_active=0;
                     page = 0;
                     login_status = 0;
-                    draw_desktop(boot_info, &kernel_themes[theme_index], selected_menu);
+                    if(visible_count)visible_promote(visible_count-1,&page,&app_window_x,&app_window_y,&app_window_width,&app_window_height);
+                    if(is_window_app(page))RENDER_ACTIVE_WINDOW();
+                    else draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu);
                     continue;
                 }
                 if(had_password&&++login_failed_attempts>=5){
