@@ -1234,7 +1234,8 @@ static void draw_documents(const vally_boot_info *boot,const vally_graphics_them
     }else{
         draw_centered_text(boot,96,ui_text("N NOTE M FOLDER R RENAME UP/DOWN SELECT ENTER OPEN","N NOTA M CARTELLA R RINOMINA SU/GIU SELEZIONA INVIO APRI"),theme->foreground);
         if(status==1)draw_centered_text(boot,108,fs_is_disk_backed()?ui_text("FILE SAVED TO VDI","FILE SALVATO SU VDI"):
-                                                   ui_text("RAM FILE - NOTE BACKUP IN UEFI","FILE RAM - NOTA COPIA IN UEFI"),theme->foreground);
+                                                   ui_text("NOTE BACKUP IN UEFI ONLY","NOTA COPIATA SOLO IN UEFI"),theme->foreground);
+        else if(status==3)draw_centered_text(boot,108,ui_text("RAM ONLY - CHANGES LOST AT REBOOT","SOLO RAM - MODIFICHE PERSE AL RIAVVIO"),theme->error);
         else if(opened_length)framebuffer_draw_text(boot,20,110,1,opened_content,theme->foreground);
         draw_centered_text(boot,boot->framebuffer.height-13,ui_text("UP/DOWN SELECT ENTER OPEN BACKSPACE UP N NEW NOTE","SU/GIU SELEZIONA INVIO APRI BACKSPACE SU N NOTA"),theme->foreground);
     }
@@ -2777,10 +2778,11 @@ void kernel_main(const vally_boot_info *boot_info) {
                     documents_status=fs_move(fs_current_directory,fs_context_name,"DOCUMENTS")?1:2;
                 else if(fs_context_selected==3){copy_text(note_draft,fs_context_name,sizeof(note_draft));note_length=0;while(note_draft[note_length])++note_length;note_editing=3;documents_status=0;}
                 else documents_status=fs_delete(fs_current_directory,fs_context_name)?1:2;
+                if(documents_status==1&&!fs_is_disk_backed())documents_status=3;
                 static const char log_file_ok[]="FILES: context action succeeded\\n";
                 static const char log_file_fail[]="FILES: context action failed\\n";
-                fs_append("","SYSTEM.LOG",documents_status==1?log_file_ok:log_file_fail,
-                          documents_status==1?sizeof(log_file_ok)-1:sizeof(log_file_fail)-1);
+                fs_append("","SYSTEM.LOG",documents_status==1||documents_status==3?log_file_ok:log_file_fail,
+                          documents_status==1||documents_status==3?sizeof(log_file_ok)-1:sizeof(log_file_fail)-1);
                 fs_context=0;fs_selected=0;
             } else if (key == VALLY_KEY_ESCAPE) {if(fs_current_directory[0])documents_go_parent(fs_current_directory,&fs_selected,&opened_length,&documents_status);else page=0;}
             else if (!note_editing&&key==VALLY_KEY_BACKSPACE&&fs_current_directory[0])documents_go_parent(fs_current_directory,&fs_selected,&opened_length,&documents_status); else if (!note_editing&&(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN)){
@@ -2801,10 +2803,14 @@ void kernel_main(const vally_boot_info *boot_info) {
             } else if (note_editing && key==VALLY_KEY_ENTER) {
                 if(note_editing==1){
                     documents_status=fs_write(fs_current_directory,"NOTE.TXT",note_draft,note_length)==note_length?1:2;
-                    if(documents_status==1&&!fs_is_disk_backed()&&command_equal(fs_current_directory,"DOCUMENTS")&&!efi_save_note(note_draft,note_length))documents_status=2;
-                }else if(note_editing==2)documents_status=fs_create_directory(fs_current_directory,note_draft)?1:2;
+                    if(documents_status==1&&!fs_is_disk_backed()){
+                        if(command_equal(fs_current_directory,"DOCUMENTS")){if(!efi_save_note(note_draft,note_length))documents_status=2;}
+                        else documents_status=3;
+                    }
+                }else if(note_editing==2){documents_status=fs_create_directory(fs_current_directory,note_draft)?1:2;if(documents_status==1&&!fs_is_disk_backed())documents_status=3;}
                 else{
                     documents_status=fs_rename(fs_current_directory,fs_context_name,note_draft)?1:2;
+                    if(documents_status==1&&!fs_is_disk_backed())documents_status=3;
                 }
                 if(documents_status==1)fs_selected=0;
                 note_editing=0;
@@ -2837,6 +2843,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 page=9;open_window_geometry(page,boot_info);documents_status=0;opened_length=0;
             }else if(key==VALLY_KEY_OPTIONS){
                 settings_return_page=0;page=6;save_status=0;
+            }else if(!character&&key==VALLY_KEY_NONE&&!mouse_updated){KERNEL_IDLE_HALT();continue;
             }else if(key!=VALLY_KEY_NONE&&key!=VALLY_KEY_ESCAPE){
                 KERNEL_IDLE_HALT();continue;
             }
