@@ -254,12 +254,29 @@ static int fetch_url(const char *url,char *final_url){
     char working[WEB_URL_CAP];
     if(!url||!url[0]){log_web_event("URL_EMPTY","",0,0,0);return 0;}
     if(starts_ci(url,"https://"))copy_string(working,url,sizeof(working));
-    else{
-        const char *host=starts_ci(url,"http://")?url+7:url;
-        vally_u32 n=text_length(host);
-        if(n+8>=sizeof(working))return 0;
-        copy_string(working,"https://",sizeof(working));
-        copy_string(working+8,host,sizeof(working)-8);
+    else if(starts_ci(url,"http://")){
+        const char *host=url+7;copy_string(working,"https://",sizeof(working));copy_string(working+8,host,sizeof(working)-8);
+    }else{
+        int looks_like_host=0,has_space=0;
+        for(vally_u32 i=0;url[i];++i){if(url[i]=='.'||url[i]=='/'||url[i]==':')looks_like_host=1;if(url[i]==' ')has_space=1;}
+        if(!looks_like_host||has_space){
+            static const char search_prefix[]="https://html.duckduckgo.com/html/?q=";
+            static const char hex[]="0123456789ABCDEF";
+            vally_u32 n=0;
+            for(vally_u32 i=0;i<sizeof(search_prefix)-1;++i)if(!append_char(working,&n,sizeof(working),search_prefix[i]))return 0;
+            for(vally_u32 i=0;url[i];++i){
+                unsigned char c=(unsigned char)url[i];
+                if(c==' '){if(!append_char(working,&n,sizeof(working),'+'))return 0;}
+                else if((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.'||c=='~'){
+                    if(!append_char(working,&n,sizeof(working),(char)c))return 0;
+                }else if(!append_char(working,&n,sizeof(working),'%')||
+                         !append_char(working,&n,sizeof(working),hex[c>>4])||
+                         !append_char(working,&n,sizeof(working),hex[c&15]))return 0;
+            }
+        }else{
+            copy_string(working,"https://",sizeof(working));
+            copy_string(working+8,url,sizeof(working)-8);
+        }
     }
     for(vally_u32 redirects=0;redirects<=4;++redirects){
         char host[WEB_HOST_CAP],path[WEB_PATH_CAP];if(!url_parse(working,host,sizeof(host),path,sizeof(path))){log_web_event("URL_REJECT",working,0,0,0);return 0;}
