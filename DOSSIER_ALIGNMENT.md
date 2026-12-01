@@ -7,7 +7,7 @@ Questo documento confronta il codice presente nel branch `codex/kernel-foundatio
 | Requisito | Stato iniziale | Evidenza / lavoro necessario |
 |---|---|---|
 | Controllo dell’utente, privacy predefinita e aggiornamenti non invasivi | Parziale | Accesso e impostazioni esistono; non ci sono ancora permessi per-processo, isolamento o un aggiornamento che chieda consenso. |
-| Sicurezza prioritaria e spiegazioni comprensibili | Parziale | La verifica TLS usa BearSSL; la gestione utenti e il kernel sono prototipali. I messaggi di errore e i log vanno resi coerenti tra i moduli. |
+| Sicurezza prioritaria e spiegazioni comprensibili | Parziale / rischio aperto | TLS usa BearSSL e le risposte HTTP con framing ambiguo vengono rifiutate. ESC annulla l’attesa HTTPS e un limite complessivo interrompe server che non rispondono. L’hash credenziali è ancora FNV-1a non adatto a password: serve migrazione del formato account verso KDF salata standard, senza bloccare gli account esistenti. |
 | Efficienza, compatibilità con hardware non recente e semplicità | Parziale | UEFI x86-64, input PS/2 e PCnet sono supportati; il profilo timer cambia la frequenza dei tick, non il consumo o la frequenza CPU. |
 | Codice leggibile, documentato e verificabile | Da migliorare | Mancano contratti e confini stabili fra kernel, servizi, driver e applicazioni. `kernel/main.c` registra le transizioni UI e l’uscita dalle schermate app (`APP_LEAVE`), con tasto e stato del mouse; i log restano nel filesystem RAM e non sopravvivono a uno spegnimento improvviso. |
 
@@ -18,7 +18,7 @@ Questo documento confronta il codice presente nel branch `codex/kernel-foundatio
 | Kernel ibrido, nucleo protetto e moduli separati | Non raggiunto | Le schermate sono gestite da un unico percorso in `kernel/main.c`; il task manager segnala che non esiste uno scheduler. Servono prima confini di servizio, memoria protetta, IPC e attività pianificate. |
 | Target x86-64/UEFI | Implementato in forma prototipale | Bootloader e kernel EFI sono compilati separatamente. La firma/verifica dell’immagine kernel descritta dal dossier non è ancora una funzione del progetto. |
 | Vally Graphical System (VGS) a livelli | Parziale | Il window manager in `kernel/main.c` mantiene finestre visibili/minimizzate e snap; lo stack Z è esplicito e Start si sovrappone alle finestre aperte. Il percorso di ridisegno completo usa ora un back buffer, che limita il flicker durante spostamento e resize; manca ancora un compositor con danni parziali e sincronizzazione col refresh. Driver grafici modulari e framework applicativo separato sono da realizzare. |
-| Vally Object File System (VOFS) originale | Parziale | Esiste un filesystem proprio con modalità RAM e un percorso IDE di base. Il desktop enumera e visualizza file/cartelle dalla directory VOFS `DESKTOP`; l’apertura di un elemento entra in Documents. Mancano modello a oggetti completo, permessi, versioni, cestino, compressione, cifratura e recupero dopo interruzioni. |
+| Vally Object File System (VOFS) originale | Parziale, persistenza non garantita | Il filesystem IDE viene attivato solo su disco grezzo compatibile con area riservata vuota; disco partizionato o non supportato porta al fallback RAM. In tale modalità file e cartelle si perdono al riavvio; solo la nota `DOCUMENTS/NOTE.TXT` ha una copia UEFI speciale. La UI ora segnala le modifiche volatili. Mancano partizioni VOFS sicure, transazioni, permessi e recupero dopo interruzioni. |
 | Vally Energy Management System (VEMS) | Non raggiunto | Le opzioni “prestazioni” regolano i tick del timer; gestione frequenza CPU, batteria, sospensione e ibernazione non risultano implementate. |
 | Vally Update System (VUS) e aggiornamenti atomici | Non implementato | Non ci sono canali, staging, controlli di compatibilità, punto di ripristino o rollback. Dipende da storage affidabile e rete; la ISO e l’updater restano fasi successive. |
 | Boot Manager e immagine VKI | Parziale | UEFI avvia file EFI separati; il formato `vally.kernel` e la verifica di integrità/firma previsti dal dossier non sono presenti. |
@@ -32,6 +32,9 @@ La risposta HTTP del browser rifiuta framing ambiguo (`Content-Length` duplicato
 BearSSL è una dipendenza di compilazione esterna, non un servizio remoto richiesto durante l’uso. La revisione è fissata nel Makefile, ma il build la scarica da un host GitHub e non ne verifica ancora un hash locale. Per TLS e X.509 non verrà sostituita con crittografia fatta in casa: prima servono una valutazione di sicurezza, requisiti e verifiche indipendenti. Le parti Vally-specifiche (driver PCnet, stack IP/TCP, browser, filesystem e UI) restano codice del progetto. Una successiva decisione può ridurre la dipendenza di build vendorizzando una revisione verificata e rispettandone la licenza.
 
 ## Ordine di lavoro proposto
+
+La schermata di login continua a usare un hash FNV-1a a 64 bit per le password: non è una protezione adeguata contro attacchi offline. La sostituzione richiede una migrazione versionata degli account e va completata prima di distribuire il sistema a clienti. Il browser resta esecuzione sincrona nel loop del kernel: annullamento e timeout limitano il blocco di rete ma non costituiscono isolamento di processo. La build/boot di questa revisione non è stata verificata in questa sessione.
+
 
 1. Stabilizzare la UI VGS prototipale e mantenere il focus/Z-order coerente; verificare il flusso di build dopo ogni modifica.
 2. Definire interfacce e ownership per driver, servizi e UI; documentare i limiti prima di introdurre processi.
