@@ -9,6 +9,7 @@ static vally_u32 r32(const vally_u8*p){return (vally_u32)p[0]|((vally_u32)p[1]<<
 static vally_u64 r64(const vally_u8*p){return (vally_u64)r32(p)|((vally_u64)r32(p+4)<<32);}
 static vally_u32 crc32(const vally_u8*p,vally_u32 n){vally_u32 c=0xffffffffU;for(vally_u32 i=0;i<n;++i){c^=p[i];for(vally_u32 b=0;b<8;++b)c=(c>>1)^(0xedb88320U&(0U-(c&1U)));}return ~c;}
 static int zero_guid(const vally_u8*p){for(vally_u32 i=0;i<16;++i)if(p[i])return 0;return 1;}
+static int bytes_equal(const vally_u8*a,const vally_u8*b,vally_u32 n){for(vally_u32 i=0;i<n;++i)if(a[i]!=b[i])return 0;return 1;}
 static int overlap(vally_u64 a,vally_u64 b,vally_u64 c,vally_u64 d){return a<=d&&c<=b;}
 static int header_crc_valid(vally_u8 *header,vally_u32 size,vally_u32 expected){
     vally_u8 saved[4]={header[16],header[17],header[18],header[19]};
@@ -46,14 +47,14 @@ static int read_gpt(void){
     if(backup_hs<92||backup_hs>SECTOR_SIZE||r64(backup_header+24)!=backup_lba||
        r64(backup_header+32)!=1||r64(backup_header+40)!=usable_first||r64(backup_header+48)!=usable_last||
        backup_count!=count||backup_esize!=esize||r32(backup_header+88)!=entry_bytes||
-       memcmp(primary+56,backup_header+56,16)!=0||
+       !bytes_equal(primary+56,backup_header+56,16)||
        !header_crc_valid(backup_header,backup_hs,r32(backup_header+16))||
        backup_entry_lba<=usable_last||backup_entry_lba+sectors<backup_entry_lba||
        backup_entry_lba+sectors>backup_lba)return 0;
     for(vally_u64 i=0;i<sectors;++i)
         if(!ide_disk_read_sector((vally_u32)(backup_entry_lba+i),backup_entries+i*SECTOR_SIZE))return 0;
     if(crc32(backup_entries,(vally_u32)bytes)!=entry_bytes||
-       memcmp(primary_entries,backup_entries,(vally_u32)bytes)!=0)return 0;
+       !bytes_equal(primary_entries,backup_entries,(vally_u32)bytes))return 0;
 
     partition_total=0;
     for(vally_u32 i=0;i<count;++i){
