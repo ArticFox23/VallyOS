@@ -20,6 +20,9 @@ static int tls_busy;
 static vally_u32 tls_status;
 static vally_u32 tls_wire_sent,tls_wire_received,tls_read_calls,tls_write_calls;
 static vally_u32 tls_last_read,tls_last_write;
+static int tls_ssl_error;
+static vally_system_time tls_clock_snapshot;
+static vally_u32 tls_clock_valid,tls_clock_utc_adjusted;
 static vally_u32 tls_log_text(char *out,vally_u32 pos,vally_u32 cap,const char *text){
     while(text&&*text&&pos+1<cap)out[pos++]=*text++;
     out[pos]=0;return pos;
@@ -54,6 +57,20 @@ static void tls_log_event(const char *stage,const char *host,vally_u32 ip,
     p=tls_log_text(line,p,sizeof(line)," write_calls=");p=tls_log_number(line,p,sizeof(line),tls_write_calls);
     p=tls_log_text(line,p,sizeof(line)," last_read=");p=tls_log_number(line,p,sizeof(line),tls_last_read);
     p=tls_log_text(line,p,sizeof(line)," last_write=");p=tls_log_number(line,p,sizeof(line),tls_last_write);
+    p=tls_log_text(line,p,sizeof(line)," rtc_valid=");p=tls_log_number(line,p,sizeof(line),tls_clock_valid);
+    if(tls_clock_valid){
+        p=tls_log_text(line,p,sizeof(line)," rtc=");p=tls_log_number(line,p,sizeof(line),tls_clock_snapshot.year);
+        if(p+1<sizeof(line))line[p++]='-';p=tls_log_number(line,p,sizeof(line),tls_clock_snapshot.month);
+        if(p+1<sizeof(line))line[p++]='-';p=tls_log_number(line,p,sizeof(line),tls_clock_snapshot.day);
+        if(p+1<sizeof(line))line[p++]='T';p=tls_log_number(line,p,sizeof(line),tls_clock_snapshot.hour);
+        if(p+1<sizeof(line))line[p++]=':';p=tls_log_number(line,p,sizeof(line),tls_clock_snapshot.minute);
+        if(p+1<sizeof(line))line[p++]=':';p=tls_log_number(line,p,sizeof(line),tls_clock_snapshot.second);
+        p=tls_log_text(line,p,sizeof(line)," tz_raw=");p=tls_log_number(line,p,sizeof(line),(vally_u32)(vally_u16)tls_clock_snapshot.timezone);
+        p=tls_log_text(line,p,sizeof(line)," daylight=");p=tls_log_number(line,p,sizeof(line),tls_clock_snapshot.daylight);
+        p=tls_log_text(line,p,sizeof(line)," utc_adjusted=");p=tls_log_number(line,p,sizeof(line),tls_clock_utc_adjusted);
+    }
+    p=tls_log_text(line,p,sizeof(line)," ssl_reason=");
+    p=tls_log_text(line,p,sizeof(line),error==BR_ERR_X509_EXPIRED?"X509_EXPIRED":error==BR_ERR_IO?"IO":"OTHER");
     if(p+1<sizeof(line))line[p++]='\n';
     (void)fs_append("","SYSTEM.LOG",line,p);
 }
@@ -123,10 +140,19 @@ static vally_u32 tls_unix_days(vally_u32 y,vally_u32 m,vally_u32 d){
 }
 static int tls_set_time(void){
     vally_system_time time={0};
+    tls_clock_valid=0;tls_clock_utc_adjusted=0;
     if(!efi_get_time(&time)||time.year<2020||time.month<1||time.month>12||
-       time.day<1||time.day>31||time.hour>23||time.minute>59||time.second>60)return 0;
-    br_x509_minimal_set_time(&tls_x509,tls_unix_days(time.year,time.month,time.day),
-        (vally_u32)time.hour*3600U+(vally_u32)time.minute*60U+time.second);
+       time.day<1||time.day>31||time.hour>23||time.minute>59||time.second>60||
+       (time.timezone!=2047&&(time.timezone < -1440||time.timezone > 1440)))return 0;
+    tls_clock_snapshot=time;tls_clock_valid=1;
+    vally_u64 days=tls_unix_days(time.year,time.month,time.day);
+    vally_u64 seconds=(vally_u64)time.hour*3600U+(vally_u64)time.minute*60U+time.second;
+    if(time.timezone!=2047){
+        long long utc=(long long)(days*86400ULL+seconds)+(long long)time.timezone*60LL;
+        if(utc<0)return 0;
+        days=(vally_u64)utc/86400ULL;seconds=(vally_u64)utc%86400ULL;tls_clock_utc_adjusted=1;
+    }
+    br_x509_minimal_set_time(&tls_x509,(vally_u32)days,(vally_u32)seconds);
     return 1;
 }
 static int tls_safe_text(const char *text,int path){
@@ -150,7 +176,7 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     if(length)*length=0;
     if(!address||!tls_safe_text(hostname,0)||!tls_safe_text(path,1)||
        (token&&!tls_safe_text(token,0))||(!body&&body_length)||!response||capacity<1||!length||tls_busy)return 0;
-    tls_status=TLS_STATUS_OK;
+    tls_status=TLS_STATUS_OK;tls_ssl_error=0;
     tls_busy=1;tls_wire_sent=tls_wire_received=tls_read_calls=tls_write_calls=0;
     tls_last_read=tls_last_write=0;tls_clear_state();
     if(!network_tcp_connect(address,443,8000)){
@@ -167,8 +193,9 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     br_ssl_engine_set_buffer(&tls_client.eng,tls_buffer,sizeof(tls_buffer),1);
     if(!br_ssl_client_reset(&tls_client,hostname,0)){
         tls_status=TLS_STATUS_HANDSHAKE;
+        tls_ssl_error=br_ssl_engine_last_error(&tls_client.eng);
         network_tcp_close();tls_log_event("TLS_HANDSHAKE_INIT_FAIL",hostname,address,0,0,
-            br_ssl_engine_last_error(&tls_client.eng),br_ssl_engine_current_state(&tls_client.eng));
+            tls_ssl_error,br_ssl_engine_current_state(&tls_client.eng));
         tls_clear_state();tls_busy=0;return 0;
     }
     br_sslio_init(&tls_io,&tls_client.eng,tls_read,0,tls_write,0);
@@ -185,7 +212,7 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     if(!request_ok||br_sslio_write_all(&tls_io,tls_request,used)<0||
        (body_length&&br_sslio_write_all(&tls_io,(const unsigned char *)body,body_length)<0)||br_sslio_flush(&tls_io)<0){
         tls_status=TLS_STATUS_WRITE;
-        int error=br_ssl_engine_last_error(&tls_client.eng);
+        int error=br_ssl_engine_last_error(&tls_client.eng);tls_ssl_error=error;
         int state=br_ssl_engine_current_state(&tls_client.eng);
         network_tcp_close();tls_log_event("HTTPS_WRITE_FAIL",hostname,address,0,0,error,state);
         tls_clear_state();tls_busy=0;return 0;
@@ -197,6 +224,7 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
         total+=(vally_u32)read_result;
     }
     int error=br_ssl_engine_last_error(&tls_client.eng),state=br_ssl_engine_current_state(&tls_client.eng);
+    tls_ssl_error=error;
     network_tcp_close();
     const char *read_stage=total?(error==0?"HTTPS_COMPLETE":"HTTPS_PARTIAL"):
         (state==BR_SSL_CLOSED&&error==0?"TLS_CLOSED_EMPTY":"HTTPS_READ_FAIL");
@@ -208,6 +236,7 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     *length=total;return state==BR_SSL_CLOSED&&error==0?1:2;
 }
 vally_u32 tls_last_status(void){return tls_status;}
+int tls_last_ssl_error(void){return tls_ssl_error;}
 int tls_https_get(vally_u32 address,const char *hostname,const char *path,void *response,vally_u32 capacity,vally_u32 *length){
     return tls_https_request("GET",address,hostname,path,0,0,0,response,capacity,length);
 }
