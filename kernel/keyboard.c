@@ -1,6 +1,9 @@
 #include "keyboard.h"
 
 static int caps_lock_state;
+static int deferred_event;
+static vally_key deferred_key;
+static char deferred_character;
 int keyboard_caps_lock_enabled(void){return caps_lock_state;}
 
 typedef unsigned char u8;
@@ -65,6 +68,7 @@ vally_key keyboard_poll(char *character) {
     static int extended, released, scan_set, left_shift, right_shift, windows_key_down;
     static vally_key held_key = VALLY_KEY_NONE;
     if (character) *character = 0;
+    if(deferred_event){deferred_event=0;if(character)*character=deferred_character;return deferred_key;}
 
     u8 status = read_port(0x64);
     if (!(status & 1) || (status & 0x20)) return VALLY_KEY_NONE;
@@ -151,4 +155,13 @@ vally_key keyboard_poll(char *character) {
     if (held_key==key)return VALLY_KEY_NONE;
     held_key=key;
     return key;
+}
+
+int keyboard_cancel_requested(void){
+    char character=0;vally_key key=keyboard_poll(&character);
+    if(key==VALLY_KEY_ESCAPE)return 1;
+    if((key!=VALLY_KEY_NONE||character)&&!deferred_event){
+        deferred_key=key;deferred_character=character;deferred_event=1;
+    }
+    return 0;
 }
