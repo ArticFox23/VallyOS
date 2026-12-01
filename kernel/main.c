@@ -1538,8 +1538,8 @@ static void append_ui_transition(vally_u32 from,vally_u32 to,vally_u32 key){
     pos=log_append_text(line,pos," fs_read=");pos=append_value(line,pos,fs_bytes_read());
     pos=log_append_text(line,pos," fs_written=");pos=append_value(line,pos,fs_bytes_written());
     line[pos++]='\n';(void)fs_append("","SYSTEM.LOG",line,pos);
-    if(is_window_app(from)&&!is_window_app(to)){
-        char close_line[192]="APP_CLOSE uptime_ms=";vally_u32 close_pos=20;
+    if(is_window_app(from)&&to!=from){
+        char close_line[192]="APP_LEAVE uptime_ms=";vally_u32 close_pos=sizeof("APP_LEAVE uptime_ms=")-1;
         close_pos=append_value(close_line,close_pos,timer_milliseconds());
         close_pos=log_append_text(close_line,close_pos," app=");
         close_pos=log_append_text(close_line,close_pos,ui_page_name(from));
