@@ -21,6 +21,7 @@ static vally_u32 tls_status;
 static vally_u32 tls_wire_sent,tls_wire_received,tls_read_calls,tls_write_calls;
 static vally_u32 tls_last_read,tls_last_write;
 static int tls_ssl_error;
+static vally_u32 tls_cert_date_error;
 static vally_system_time tls_clock_snapshot;
 static vally_u32 tls_clock_valid,tls_clock_utc_adjusted;
 static vally_u32 tls_log_text(char *out,vally_u32 pos,vally_u32 cap,const char *text){
@@ -182,7 +183,7 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     if(length)*length=0;
     if(!address||!tls_safe_text(hostname,0)||!tls_safe_text(path,1)||
        (token&&!tls_safe_text(token,0))||(!body&&body_length)||!response||capacity<1||!length||tls_busy)return 0;
-    tls_status=TLS_STATUS_OK;tls_ssl_error=0;
+    tls_status=TLS_STATUS_OK;tls_ssl_error=0;tls_cert_date_error=0;
     tls_busy=1;tls_wire_sent=tls_wire_received=tls_read_calls=tls_write_calls=0;
     tls_last_read=tls_last_write=0;tls_clear_state();
     if(!network_tcp_connect(address,443,8000)){
@@ -219,6 +220,7 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
        (body_length&&br_sslio_write_all(&tls_io,(const unsigned char *)body,body_length)<0)||br_sslio_flush(&tls_io)<0){
         tls_status=TLS_STATUS_WRITE;
         int error=br_ssl_engine_last_error(&tls_client.eng);tls_ssl_error=error;
+        tls_cert_date_error=error==BR_ERR_X509_EXPIRED;
         int state=br_ssl_engine_current_state(&tls_client.eng);
         network_tcp_close();tls_log_event("HTTPS_WRITE_FAIL",hostname,address,0,0,error,state);
         tls_clear_state();tls_busy=0;return 0;
@@ -230,7 +232,7 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
         total+=(vally_u32)read_result;
     }
     int error=br_ssl_engine_last_error(&tls_client.eng),state=br_ssl_engine_current_state(&tls_client.eng);
-    tls_ssl_error=error;
+    tls_ssl_error=error;tls_cert_date_error=error==BR_ERR_X509_EXPIRED;
     network_tcp_close();
     const char *read_stage=total?(error==0?"HTTPS_COMPLETE":"HTTPS_PARTIAL"):
         (state==BR_SSL_CLOSED&&error==0?"TLS_CLOSED_EMPTY":"HTTPS_READ_FAIL");
@@ -243,6 +245,7 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
 }
 vally_u32 tls_last_status(void){return tls_status;}
 int tls_last_ssl_error(void){return tls_ssl_error;}
+int tls_last_certificate_date_error(void){return tls_cert_date_error!=0;}
 int tls_https_get(vally_u32 address,const char *hostname,const char *path,void *response,vally_u32 capacity,vally_u32 *length){
     return tls_https_request("GET",address,hostname,path,0,0,0,response,capacity,length);
 }
