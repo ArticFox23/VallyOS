@@ -1964,9 +1964,9 @@ void kernel_main(const vally_boot_info *boot_info) {
                         vally_u32 count=fs_list("DESKTOP",desktop_click_entries,16);
                         if(hit>=0&&(vally_u32)hit<count){
                             selected_menu=(vally_u32)hit;
-                            if(desktop_click_entries[hit].is_directory)copy_text(fs_current_directory,desktop_click_entries[hit].name,sizeof(fs_current_directory));
-                            else copy_text(fs_current_directory,"DESKTOP",sizeof(fs_current_directory));
-                            fs_selected=0;page=9;open_window_geometry(page,boot_info);documents_status=0;opened_length=0;
+                            if(desktop_click_entries[hit].is_directory){copy_text(fs_current_directory,desktop_click_entries[hit].name,sizeof(fs_current_directory));fs_selected=0;}
+                            else{copy_text(fs_current_directory,"DESKTOP",sizeof(fs_current_directory));fs_selected=(vally_u32)hit;}
+                            page=9;open_window_geometry(page,boot_info);documents_status=0;opened_length=0;
                         }
                     }
                 }else if(page==8){
@@ -2706,9 +2706,9 @@ void kernel_main(const vally_boot_info *boot_info) {
                     else selected_menu=(selected_menu+(key==VALLY_KEY_UP?desktop_count-1:1))%desktop_count;}
             }else if(key==VALLY_KEY_ENTER&&desktop_count){
                 if(selected_menu>=desktop_count)selected_menu=0;
-                if(desktop_keys[selected_menu].is_directory)copy_text(fs_current_directory,desktop_keys[selected_menu].name,sizeof(fs_current_directory));
-                else copy_text(fs_current_directory,"DESKTOP",sizeof(fs_current_directory));
-                fs_selected=0;page=9;open_window_geometry(page,boot_info);documents_status=0;opened_length=0;
+                if(desktop_keys[selected_menu].is_directory){copy_text(fs_current_directory,desktop_keys[selected_menu].name,sizeof(fs_current_directory));fs_selected=0;}
+                else{copy_text(fs_current_directory,"DESKTOP",sizeof(fs_current_directory));fs_selected=selected_menu;}
+                page=9;open_window_geometry(page,boot_info);documents_status=0;opened_length=0;
             }else if(key==VALLY_KEY_OPTIONS){
                 settings_return_page=0;page=6;save_status=0;
             }else if(key!=VALLY_KEY_NONE&&key!=VALLY_KEY_ESCAPE){
