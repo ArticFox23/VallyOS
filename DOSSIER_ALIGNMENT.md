@@ -17,8 +17,8 @@ Questo documento confronta il codice presente nel branch `codex/kernel-foundatio
 |---|---|---|
 | Kernel ibrido, nucleo protetto e moduli separati | Non raggiunto | Le schermate sono gestite da un unico percorso in `kernel/main.c`; il task manager segnala che non esiste uno scheduler. Servono prima confini di servizio, memoria protetta, IPC e attività pianificate. |
 | Target x86-64/UEFI | Implementato in forma prototipale | Bootloader e kernel EFI sono compilati separatamente. La firma/verifica dell’immagine kernel descritta dal dossier non è ancora una funzione del progetto. |
-| Vally Graphical System (VGS) a livelli | Parziale | Il window manager in `kernel/main.c` mantiene fino a quattro finestre visibili e tre minimizzate, con snap a metà schermo e ai quattro angoli; le nuove app non vengono affiancate automaticamente. Desktop e finestre disegnano ancora direttamente nel framebuffer GOP; compositor, driver grafici modulari e framework applicativo separato sono da realizzare. |
-| Vally Object File System (VOFS) originale | Parziale | Esiste un filesystem proprio con modalità RAM e un percorso IDE di base. Mancano modello a oggetti completo, permessi, versioni, cestino, compressione, cifratura e recupero dopo interruzioni. |
+| Vally Graphical System (VGS) a livelli | Parziale | Il window manager in `kernel/main.c` mantiene fino a quattro finestre visibili e tre minimizzate, con snap a metà schermo e ai quattro angoli; lo stack Z è ora esplicito, il focus seleziona la finestra più alta e Start si sovrappone alle finestre aperte. Desktop e finestre disegnano ancora direttamente nel framebuffer GOP; manca un compositor atomico, quindi restano possibili artefatti di ridisegno. Driver grafici modulari e framework applicativo separato sono da realizzare. |
+| Vally Object File System (VOFS) originale | Parziale | Esiste un filesystem proprio con modalità RAM e un percorso IDE di base. Il desktop enumera e visualizza file/cartelle dalla directory VOFS `DESKTOP`; l’apertura di un elemento entra in Documents. Mancano modello a oggetti completo, permessi, versioni, cestino, compressione, cifratura e recupero dopo interruzioni. |
 | Vally Energy Management System (VEMS) | Non raggiunto | Le opzioni “prestazioni” regolano i tick del timer; gestione frequenza CPU, batteria, sospensione e ibernazione non risultano implementate. |
 | Vally Update System (VUS) e aggiornamenti atomici | Non implementato | Non ci sono canali, staging, controlli di compatibilità, punto di ripristino o rollback. Dipende da storage affidabile e rete; la ISO e l’updater restano fasi successive. |
 | Boot Manager e immagine VKI | Parziale | UEFI avvia file EFI separati; il formato `vally.kernel` e la verifica di integrità/firma previsti dal dossier non sono presenti. |
@@ -30,7 +30,7 @@ BearSSL è una dipendenza di compilazione esterna, non un servizio remoto richie
 
 ## Ordine di lavoro proposto
 
-1. Mantenere il branch compilabile e rendere espliciti gli errori fra moduli (lavoro attuale su TLS e log).
+1. Stabilizzare la UI VGS prototipale e mantenere il focus/Z-order coerente; verificare il flusso di build dopo ogni modifica.
 2. Definire interfacce e ownership per driver, servizi e UI; documentare i limiti prima di introdurre processi.
 3. Costruire memoria protetta, scheduler e IPC, prerequisiti per il kernel ibrido e l’isolamento.
 4. Evolvere VOFS con persistenza, permessi, integrità e recupero, preservando i dati.
