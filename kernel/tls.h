@@ -11,6 +11,8 @@ int tls_https_get(vally_u32 address,const char *hostname,const char *path,
 #define TLS_STATUS_CLOSED_EMPTY 5U
 #define TLS_STATUS_READ 6U
 #define TLS_STATUS_PARTIAL 7U
+#define TLS_STATUS_TIMEOUT 8U
+#define TLS_STATUS_CANCELLED 9U
 vally_u32 tls_last_status(void);
 int tls_last_ssl_error(void);
 int tls_last_certificate_date_error(void);
