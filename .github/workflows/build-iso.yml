@@ -46,13 +46,17 @@ jobs:
             -display vnc=127.0.0.1:0 -serial file:build/qemu-serial.log \
             -monitor unix:build/qemu-monitor.sock,server,nowait \
             -no-reboot -no-shutdown \
-            -debugcon file:build/qemu-boot.log -global isa-debugcon.iobase=0xe9 &
+            -debugcon file:build/qemu-boot.log -global isa-debugcon.iobase=0xe9 >build/qemu-process.log 2>&1 &
           qemu_pid=$!
           trap 'kill "$qemu_pid" 2>/dev/null || true' EXIT
           for _ in $(seq 1 50); do
             [ -S build/qemu-monitor.sock ] && break
             sleep 0.1
           done
+          if [ ! -S build/qemu-monitor.sock ]; then
+            cat build/qemu-process.log || true
+            exit 1
+          fi
           python3 - <<'PY'
           import os, socket, time
           path = "build/qemu-monitor.sock"
@@ -84,6 +88,7 @@ jobs:
           name: vallyos-boot-diagnostics-${{ github.sha }}
           path: |
             build/qemu-screen.ppm
+            build/qemu-process.log
             build/qemu-serial.log
             build/qemu-boot.log
           if-no-files-found: warn
@@ -92,6 +97,7 @@ jobs:
         if: always()
         run: |
           ls -l build/qemu-* 2>/dev/null || true
+          cat build/qemu-process.log 2>/dev/null || true
           cat build/qemu-serial.log 2>/dev/null || true
           cat build/qemu-boot.log 2>/dev/null || true
       - name: Generate and verify ISO checksum
