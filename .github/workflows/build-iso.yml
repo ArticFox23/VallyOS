@@ -78,7 +78,7 @@ jobs:
           fi
 
       - name: Upload UEFI boot diagnostics
-        if: always() && hashFiles('build/qemu-screen.ppm') != ''
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: vallyos-boot-diagnostics-${{ github.sha }}
@@ -88,6 +88,12 @@ jobs:
             build/qemu-boot.log
           if-no-files-found: warn
 
+      - name: Print UEFI boot diagnostics
+        if: always()
+        run: |
+          ls -l build/qemu-* 2>/dev/null || true
+          cat build/qemu-serial.log 2>/dev/null || true
+          cat build/qemu-boot.log 2>/dev/null || true
       - name: Generate and verify ISO checksum
         run: |
           sha256sum build/VallyOS.iso > build/VallyOS.iso.sha256
