@@ -24,6 +24,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes clang lld make dosfstools mtools xorriso
 
+      - name: Test GPT scanner and VOFS write bounds
+        run: make test
+
       - name: Build EFI binaries and ISO
         run: make iso
 
