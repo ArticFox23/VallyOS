@@ -4,6 +4,8 @@
 
 VallyOS boots through UEFI and starts its own kernel. The project is exploring the first steps of a usable operating system: a graphical sign-in, a small desktop, settings, and system information. It is an early prototype, not a Linux distribution or a finished daily-use OS.
 
+The implementation status against the full technical dossier is tracked in [DOSSIER_ALIGNMENT.md](DOSSIER_ALIGNMENT.md).
+
 ## What you can try
 
 - On first boot, create one local user. The next boot shows its sign-in screen.
