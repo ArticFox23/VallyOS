@@ -1942,6 +1942,18 @@ void kernel_main(const vally_boot_info *boot_info) {
         int mouse_updated = mouse_enabled && mouse_poll(&mouse_state, boot_info->framebuffer.width,
                                                          boot_info->framebuffer.height);
         vally_key key = keyboard_poll(&character);
+        static int previous_caps_state;
+        int caps_state=keyboard_caps_lock_enabled();
+        if(caps_state!=previous_caps_state){
+            previous_caps_state=caps_state;
+            if(page==3)draw_login(boot_info,&kernel_themes[theme_index],saved_user.username,login_length,login_status,first_screen_ticks);
+            else if(page==4)draw_setup(boot_info,&kernel_themes[theme_index],setup_username,setup_password,setup_confirmation,setup_field,setup_status,first_screen_ticks);
+            else if(page==8)RENDER_ACTIVE_WINDOW();
+            else if(page==0||is_window_app(page)){
+                erase_mouse_cursor(boot_info);draw_taskbar(boot_info,&kernel_themes[theme_index],page);
+                draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
+            }
+        }
         int mouse_pressed=mouse_updated&&(mouse_state.buttons&1)&&!(previous_mouse_buttons&1);
         int mouse_right_pressed=mouse_updated&&(mouse_state.buttons&2)&&!(previous_mouse_buttons&2);
         if((page==0||is_window_app(page))&&!(login_options_active&&page==1)){
