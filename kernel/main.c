@@ -676,8 +676,7 @@ static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics
 }
 
 static void draw_text_cursor(const vally_boot_info *boot,vally_u32 x,vally_u32 y,vally_u32 color,vally_u32 focused){
-    if(focused&&((timer_milliseconds()/450U)&1U)==0)
-        framebuffer_fill_rect(boot,x,y,1,9,color);
+    if(focused)framebuffer_fill_rect(boot,x,y,1,9,color);
 }
 static void draw_browser(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *address,vally_u32 editing,vally_u32 cursor,vally_u32 scroll){
     const vally_framebuffer_info *fb=&boot->framebuffer;
