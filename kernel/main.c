@@ -34,12 +34,14 @@ static vally_u32 quick_original_theme;
 static vally_u32 fs_context,fs_context_selected;
 static char fs_context_name[VALLY_FS_NAME_CAPACITY];
 static vally_u32 startup_timer_hz = VALLY_TIMER_HZ;
+static vally_u32 prompt_cursor;
 static vally_u32 cursor_saved[8][8];
 static char opened_content[64];
 static char notepad_content[4096],notepad_name[VALLY_FS_NAME_CAPACITY],notepad_directory[VALLY_FS_NAME_CAPACITY];
-static vally_u32 notepad_length,notepad_status,last_file_click_index=~0U;
+static vally_u32 notepad_length,notepad_status,notepad_cursor,last_file_click_index=~0U;
 static vally_u64 last_file_click_ms;
 static vally_u32 saved_window_valid[24],saved_window_x[24],saved_window_y[24],saved_window_width[24],saved_window_height[24];
+static void draw_text_cursor(const vally_boot_info *boot,vally_u32 x,vally_u32 y,vally_u32 color,vally_u32 focused);
 static vally_u32 saved_window_maximized[24],saved_restore_x[24],saved_restore_y[24],saved_restore_width[24],saved_restore_height[24];
 static vally_u32 log_view_file,log_view_offset=~0U;
 static vally_u32 opened_length;
@@ -246,25 +248,23 @@ static void draw_clock_settings(const vally_boot_info *boot,const vally_graphics
 static void erase_mouse_cursor(const vally_boot_info *boot){
     if(!cursor_drawn)return;
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    volatile vally_u32 *pixels=(volatile vally_u32 *)(vally_u64)fb->base_address;
     for(vally_u32 y=0;y<8;++y)for(vally_u32 x=0;x<8;++x){
         vally_u64 index=(vally_u64)(cursor_saved_y+y)*fb->pixels_per_scanline+cursor_saved_x+x;
         if(cursor_saved_x+x<fb->width&&cursor_saved_y+y<fb->height&&index<fb->buffer_size/4)
-            pixels[index]=cursor_saved[y][x];
+            framebuffer_put_pixel(boot,cursor_saved_x+x,cursor_saved_y+y,cursor_saved[y][x]);
     }
     cursor_drawn=0;
 }
 static void draw_mouse_cursor(const vally_boot_info *boot,const vally_graphics_theme *theme){
     if(!mouse_enabled)return;
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    volatile vally_u32 *pixels=(volatile vally_u32 *)(vally_u64)fb->base_address;
     erase_mouse_cursor(boot);
     cursor_saved_x=mouse_state.x;cursor_saved_y=mouse_state.y;
     for(vally_u32 y=0;y<8;++y)for(vally_u32 x=0;x<8;++x){
         vally_u32 px=cursor_saved_x+x,py=cursor_saved_y+y;
         vally_u64 index=(vally_u64)py*fb->pixels_per_scanline+px;
         if(px>=fb->width||py>=fb->height||index>=fb->buffer_size/4)continue;
-        cursor_saved[y][x]=pixels[index];
+        cursor_saved[y][x]=framebuffer_get_pixel(boot,px,py);
         if((y==0&&x<2)||(x==0&&y<7)||(x==1&&y==1)||(y==2&&x==2)||
            (y==3&&x==3)||(y==4&&x==4)||(y==5&&x==5))
             framebuffer_put_pixel(boot,px,py,theme->foreground);
@@ -632,17 +632,25 @@ static void execute_prompt_command(const char *command,const char *username,char
     else if(command_equal(command,"SHUTDOWN")||command_equal(command,"OFF"))copy_text(output,"USE SHUTDOWN KEY COMMAND",cap);
     else if(command[0])copy_text(output,"UNKNOWN COMMAND - TYPE HELP",cap);
 }
-static void draw_prompt_input_text(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 x,vally_u32 y,const char *input){
+static void draw_prompt_input_text(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 x,vally_u32 y,const char *input,vally_u32 cursor,vally_u32 focused){
+    vally_u32 length=prompt_strlen(input),secret_at=~0U;
     const char *secret=prompt_argument(input,"LOGTOKEN");
-    if(!secret){framebuffer_draw_text(boot,x,y,1,input,theme->foreground);return;}
-    framebuffer_draw_text(boot,x,y,1,"LOGTOKEN ",theme->foreground);
-    vally_u32 count=prompt_strlen(secret),limit=boot->framebuffer.width>x+54?(boot->framebuffer.width-x-54)/6:0;
-    if(count>limit)count=limit;
-    char masked[160];if(count>=sizeof(masked))count=sizeof(masked)-1;
-    for(vally_u32 i=0;i<count;++i)masked[i]='*';
-    masked[count]=0;
-    framebuffer_draw_text(boot,x+54,y,1,masked,theme->foreground);
+    char display[160];
+    for(vally_u32 i=0;i<length&&i+1<sizeof(display);++i)display[i]=input[i];
+    display[length<sizeof(display)?length:sizeof(display)-1]=0;
+    if(secret){
+        secret_at=(vally_u32)(secret-input);
+        for(vally_u32 i=secret_at;i<length&&i<sizeof(display)-1;++i)display[i]='*';
+    }
+    vally_u32 available=boot->framebuffer.width>x+6?(boot->framebuffer.width-x-6)/6:1;
+    vally_u32 start=cursor>available?cursor-available+1:0;
+    if(start>length)start=length;
+    char row[160];vally_u32 n=0;
+    while(start+n<length&&n<available&&n+1<sizeof(row)){row[n]=display[start+n];++n;}row[n]=0;
+    framebuffer_draw_text(boot,x,y,1,row,theme->foreground);
+    if(cursor>=start&&cursor-start<=available)draw_text_cursor(boot,x+(cursor-start)*6,y,theme->foreground,focused);
 }
+
 static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics_theme *theme,
                                 const char *input,const char *output){
     (void)output;
@@ -663,36 +671,46 @@ static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics
         if(entry->result[0])framebuffer_draw_text(boot,10,y+10,1,entry->result,theme->sunlight);
     }
     framebuffer_draw_text(boot,10,input_y,1,"VALLYOS>",theme->accent);
-    draw_prompt_input_text(boot,theme,68,input_y,input);
+    draw_prompt_input_text(boot,theme,68,input_y,input,prompt_cursor,1);
     draw_centered_text(boot,boot->framebuffer.height-13,"UP DOWN HISTORY  ENTER RUN  BACKSPACE EDIT  ESC CLOSE",theme->foreground);
 }
 
-static void draw_browser(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *address,vally_u32 editing,vally_u32 scroll){
+static void draw_text_cursor(const vally_boot_info *boot,vally_u32 x,vally_u32 y,vally_u32 color,vally_u32 focused){
+    if(focused&&((timer_milliseconds()/450U)&1U)==0)
+        framebuffer_fill_rect(boot,x,y,1,9,color);
+}
+static void draw_browser(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *address,vally_u32 editing,vally_u32 cursor,vally_u32 scroll){
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    const char *url=address[0]?address:"https://";
+    vally_u32 length=0;while(address[length])++length;
+    vally_u32 visible=fb->width>30?(fb->width-30)/6:1;if(visible>120)visible=120;
+    vally_u32 start=cursor>visible?cursor-visible+1:0;
+    if(start>length)start=length;
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,6,30,fb->width>12?fb->width-12:fb->width,18,theme->accent);
-    framebuffer_draw_text(boot,12,35,1,url,editing?theme->background:theme->foreground);
+    char address_row[121];vally_u32 n=0;
+    while(start+n<length&&n<visible){address_row[n]=address[start+n];++n;}address_row[n]=0;
+    framebuffer_draw_text(boot,12,35,1,address_row,editing?theme->background:theme->foreground);
+    if(cursor>=start&&cursor-start<=visible)draw_text_cursor(boot,12+(cursor-start)*6,34,theme->background,editing);
     framebuffer_draw_text(boot,12,54,1,web_status(),theme->accent);
     const char *text=web_page_text();
     vally_u32 cols=fb->width>24?(fb->width-24)/6:1;if(cols>120)cols=120;
     vally_u32 max_lines=fb->height>92?(fb->height-92)/10:1;
     vally_u32 pos=0,line=0;
-    while(text[pos]&&line<scroll){while(text[pos]&&text[pos]!='\n')++pos;if(text[pos])++pos;++line;}
+    while(text[pos]&&line<scroll){while(text[pos]&&text[pos]!='\\n')++pos;if(text[pos])++pos;++line;}
     while(text[pos]&&line<scroll+max_lines){
-        char row[121];vally_u32 n=0;
-        while(text[pos]&&text[pos]!='\n'&&n<cols)row[n++]=text[pos++];
-        if(text[pos]=='\n')++pos;
+        char row[121];n=0;
+        while(text[pos]&&text[pos]!='\\n'&&n<cols)row[n++]=text[pos++];
+        if(text[pos]=='\\n')++pos;
         row[n]=0;framebuffer_draw_text(boot,12,74+(line-scroll)*10,1,row,theme->foreground);++line;
     }
-    draw_centered_text(boot,fb->height-13,editing?"TYPE HTTPS URL  ENTER OPEN  TAB PAGE  ESC CLOSE":"TAB URL  LEFT/RIGHT BACK/FORWARD  1-9 LINK  UP/DOWN SCROLL  ESC CLOSE",theme->foreground);
+    draw_centered_text(boot,fb->height-13,editing?"TYPE URL  LEFT/RIGHT MOVE  ENTER OPEN  TAB PAGE  ESC CLOSE":"TAB URL  LEFT/RIGHT BACK/FORWARD  1-9 LINK  UP/DOWN SCROLL  ESC CLOSE",theme->foreground);
 }
 
-static void draw_prompt_input(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *input){
+static void draw_prompt_input(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *input,vally_u32 cursor,vally_u32 focused){
     vally_u32 width=boot->framebuffer.width>70?boot->framebuffer.width-70:1;
     vally_u32 y=boot->framebuffer.height>42?boot->framebuffer.height-30:12;
     framebuffer_fill_rect(boot,64,y-2,width,10,theme->background);
-    draw_prompt_input_text(boot,theme,68,y,input);
+    draw_prompt_input_text(boot,theme,68,y,input,cursor,focused);
 }
 static void draw_calendar_editor_line(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *event_text){
     const vally_framebuffer_info *fb=&boot->framebuffer;
@@ -1221,7 +1239,7 @@ static void draw_documents(const vally_boot_info *boot,const vally_graphics_them
 }
 
 static void draw_notepad(const vally_boot_info *boot,const vally_graphics_theme *theme,
-                         const char *name,const char *content,vally_u32 length,vally_u32 status){
+                         const char *name,const char *content,vally_u32 length,vally_u32 cursor,vally_u32 status){
     const vally_framebuffer_info *fb=&boot->framebuffer;
     framebuffer_clear(boot,theme->background);
     framebuffer_draw_text(boot,10,8,1,name[0]?name:"UNTITLED.TXT",theme->accent);
@@ -1236,6 +1254,13 @@ static void draw_notepad(const vally_boot_info *boot,const vally_graphics_theme 
         framebuffer_draw_text(boot,10,22+line_no*9,1,line,theme->foreground);
         ++line_no;
     }
+    vally_u32 caret_line=0,caret_col=0;
+    for(vally_u32 i=0;i<cursor&&i<length;++i){
+        if(content[i]=='\n'||caret_col>=columns){++caret_line;caret_col=0;if(content[i]=='\n')continue;}
+        ++caret_col;
+    }
+    if(caret_col>=columns){++caret_line;caret_col=0;}
+    if(caret_line<max_lines)draw_text_cursor(boot,10+caret_col*6,22+caret_line*9,theme->foreground,1);
     const char *status_text=status==2?ui_text("SAVE FAILED","SALVATAGGIO FALLITO"):
                              status==1?ui_text("SAVED  F2 SAVE  ESC CLOSE","SALVATO  F2 SALVA  ESC CHIUDI"):
                                        ui_text("UNSAVED  F2 SAVE  ESC CLOSE","NON SALVATO  F2 SALVA  ESC CHIUDI");
@@ -1812,8 +1837,8 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u32 window_drag_mode=0,window_drag_offset_x=0,window_drag_offset_y=0;
     vally_u32 page_before_start=0;
     char prompt_line[160]={0},prompt_output[96]={0};
-    static char browser_address[256]={0};
-    vally_u32 browser_editing=1,browser_scroll=0;
+    static char browser_address[256]="https://";
+    vally_u32 browser_editing=1,browser_scroll=0,browser_cursor=8;
     vally_u32 prompt_length=0;
     vally_system_time calendar_time={0};
     vally_calendar_event calendar_events[VALLY_CALENDAR_EVENT_CAPACITY]={0};
@@ -1841,11 +1866,11 @@ void kernel_main(const vally_boot_info *boot_info) {
         else if(page==14)draw_media_player(&app_window_view,&kernel_themes[theme_index]); \
         else if(page==15)draw_calendar(&app_window_view,&kernel_themes[theme_index],calendar_year,calendar_month,calendar_day,calendar_events,calendar_event_count,calendar_event_text,calendar_editing,calendar_status); \
         else if(page==16)draw_calculator(&app_window_view,&kernel_themes[theme_index],calc_left,calc_right,calc_operand,calc_operation,calc_result); \
-        else if(page==17)draw_notepad(&app_window_view,&kernel_themes[theme_index],notepad_name,notepad_content,notepad_length,notepad_status); \
+        else if(page==17)draw_notepad(&app_window_view,&kernel_themes[theme_index],notepad_name,notepad_content,notepad_length,notepad_cursor,notepad_status); \
         else if(page==20)draw_user_manager(&app_window_view,&kernel_themes[theme_index],users,user_count,selected_user,user_status); \
         else if(page==21)draw_password_change(&app_window_view,&kernel_themes[theme_index],new_password,confirm_password,password_field,user_status); \
         else if(page==22)draw_logs(&app_window_view,&kernel_themes[theme_index],log_view_file,&log_view_offset); \
-        else if(page==23)draw_browser(&app_window_view,&kernel_themes[theme_index],browser_address,browser_editing,browser_scroll); \
+        else if(page==23)draw_browser(&app_window_view,&kernel_themes[theme_index],browser_address,browser_editing,browser_cursor,browser_scroll); \
         page=saved_page;app_window_x=saved_x;app_window_y=saved_y;app_window_width=saved_w;app_window_height=saved_h; \
     } while(0)
 #define RENDER_ACTIVE_WINDOW() do { \
@@ -1853,6 +1878,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             draw_appearance(boot_info,&kernel_themes[theme_index],theme_index,free_pages,save_status); \
             cursor_drawn=0;draw_mouse_cursor(boot_info,&kernel_themes[theme_index]); \
         }else{ \
+            framebuffer_begin_frame(boot_info); \
             vally_u32 mouse_was_enabled=mouse_enabled;mouse_enabled=0; \
             draw_desktop(boot_info,&kernel_themes[theme_index],selected_menu);mouse_enabled=mouse_was_enabled; \
             for(vally_u32 i=0;i<visible_count;++i)DRAW_WINDOW_AT(visible_pages[i],visible_x[i],visible_y[i],visible_width[i],visible_height[i]); \
@@ -1861,6 +1887,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             draw_taskbar(boot_info,&kernel_themes[theme_index],page==8?page_before_start:page); \
             if(page==8)draw_start_menu(boot_info,&kernel_themes[theme_index],start_selected,saved_user.username); \
             cursor_drawn=0;draw_mouse_cursor(boot_info,&kernel_themes[theme_index]); \
+            framebuffer_end_frame(boot_info); \
         } \
     } while(0)
     if(page==19)draw_user_selection(boot_info,&kernel_themes[theme_index],users,user_count,selected_user);
@@ -1942,7 +1969,11 @@ void kernel_main(const vally_boot_info *boot_info) {
                 }
             }
             if(mouse_pressed){
-                if(page==19){vally_u32 rows=user_count,top=(boot_info->framebuffer.height-rows*20)/2;if(top<34)top=34;if(mouse_state.y>=top&&mouse_state.y<top+rows*20){selected_user=(mouse_state.y-top)/20;key=VALLY_KEY_ENTER;}}
+                if(page==23&&mouse_state.y>=app_window_y+55&&mouse_state.y<app_window_y+74&&mouse_state.x>=app_window_x+15&&mouse_state.x<app_window_x+app_window_width-12){
+                    browser_editing=1;vally_u32 click=(mouse_state.x-(app_window_x+15))/6,n=0;while(browser_address[n])++n;browser_cursor=click<n?click:n;
+                }else if(page==13&&mouse_state.y>=app_window_y+app_window_height-40&&mouse_state.y<app_window_y+app_window_height-24&&mouse_state.x>=app_window_x+71){
+                    vally_u32 click=(mouse_state.x-(app_window_x+71))/6;prompt_cursor=click<prompt_length?click:prompt_length;
+                }else if(page==19){vally_u32 rows=user_count,top=(boot_info->framebuffer.height-rows*20)/2;if(top<34)top=34;if(mouse_state.y>=top&&mouse_state.y<top+rows*20){selected_user=(mouse_state.y-top)/20;key=VALLY_KEY_ENTER;}}
                 else if(page==20&&mouse_state.y>=50&&mouse_state.y<50+user_count*18)selected_user=(mouse_state.y-50)/18;
                 else if((page==3||page==4)&&mouse_state.y>=boot_info->framebuffer.height-38){
                     if(mouse_state.x<boot_info->framebuffer.width/2){
@@ -2127,7 +2158,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                                 if(listed[index].is_directory){
                                     copy_text(fs_current_directory,listed[index].name,sizeof(fs_current_directory));fs_selected=0;last_file_click_index=~0U;
                                 }else{
-                                    notepad_length=fs_read(fs_current_directory,listed[index].name,notepad_content,sizeof(notepad_content));
+                                    notepad_length=fs_read(fs_current_directory,listed[index].name,notepad_content,sizeof(notepad_content));notepad_cursor=notepad_length;
                                     copy_text(notepad_name,listed[index].name,sizeof(notepad_name));copy_text(notepad_directory,fs_current_directory,sizeof(notepad_directory));
                                     notepad_status=1;page=17;open_window_geometry(page,boot_info);last_file_click_index=~0U;
                                 }
@@ -2374,22 +2405,30 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         }else if(page==23){
             if(key==VALLY_KEY_ESCAPE){page=0;browser_editing=0;}
-            else if(key==VALLY_KEY_TAB)browser_editing=1;
-            else if(browser_editing&&key==VALLY_KEY_BACKSPACE){vally_u32 n=0;while(browser_address[n])++n;if(n)browser_address[n-1]=0;}
+            else if(key==VALLY_KEY_TAB){browser_editing=1;vally_u32 n=0;while(browser_address[n])++n;browser_cursor=n;}
+            else if(browser_editing&&key==VALLY_KEY_LEFT){if(browser_cursor)--browser_cursor;}
+            else if(browser_editing&&key==VALLY_KEY_RIGHT){vally_u32 n=0;while(browser_address[n])++n;if(browser_cursor<n)++browser_cursor;}
+            else if(browser_editing&&key==VALLY_KEY_HOME)browser_cursor=0;
+            else if(browser_editing&&key==VALLY_KEY_END){browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;}
+            else if(browser_editing&&key==VALLY_KEY_BACKSPACE&&browser_cursor){vally_u32 n=browser_cursor;while(browser_address[n]){browser_address[n-1]=browser_address[n];++n;}browser_address[n-1]=0;--browser_cursor;}
+            else if(browser_editing&&key==VALLY_KEY_DELETE){vally_u32 n=browser_cursor;while(browser_address[n]){browser_address[n]=browser_address[n+1];++n;}}
             else if(browser_editing&&key==VALLY_KEY_ENTER){
                 interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
                 int loaded=web_navigate(browser_address);
                 interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
                 if(loaded)copy_text(browser_address,web_current_url(),sizeof(browser_address));
+                browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;
                 browser_editing=0;browser_scroll=0;
-            }else if(!browser_editing&&key==VALLY_KEY_LEFT){interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);web_back();interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_scroll=0;}
-            else if(!browser_editing&&key==VALLY_KEY_RIGHT){interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);web_forward();interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_scroll=0;}
+            }else if(!browser_editing&&key==VALLY_KEY_LEFT){interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);web_back();interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;browser_scroll=0;}
+            else if(!browser_editing&&key==VALLY_KEY_RIGHT){interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);web_forward();interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;browser_scroll=0;}
             else if(!browser_editing&&(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN)){if(key==VALLY_KEY_UP&&browser_scroll)--browser_scroll;else if(key==VALLY_KEY_DOWN)++browser_scroll;}
             else if(!browser_editing&&character>='1'&&character<='9'){
                 const char *target=web_link_url((vally_u32)(character-'1'));
-                if(target){copy_text(browser_address,target,sizeof(browser_address));interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);int loaded=web_navigate(browser_address);interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);if(loaded)copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_scroll=0;}
-            }else if(browser_editing&&character){vally_u32 n=0;while(browser_address[n])++n;if(n<sizeof(browser_address)-1){browser_address[n]=character;browser_address[n+1]=0;}}
-            else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
+                if(target){copy_text(browser_address,target,sizeof(browser_address));interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);int loaded=web_navigate(browser_address);interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);if(loaded)copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;browser_scroll=0;}
+            }else if(browser_editing&&character){
+                vally_u32 n=0;while(browser_address[n])++n;
+                if(n<sizeof(browser_address)-1&&browser_cursor<=n){for(vally_u32 j=n;j>browser_cursor;--j)browser_address[j]=browser_address[j-1];browser_address[browser_cursor++]=character;browser_address[n+1]=0;}
+            }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         }else if(page==21){
             char *value=password_field?confirm_password:new_password;vally_u32 length=0;while(value[length])++length;
             if(key==VALLY_KEY_ESCAPE){page=20;user_status=0;new_password[0]=confirm_password[0]=0;}
@@ -2453,19 +2492,25 @@ void kernel_main(const vally_boot_info *boot_info) {
             }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         } else if(page==13){
             if(key==VALLY_KEY_ESCAPE)page=0;
-            else if(key==VALLY_KEY_BACKSPACE&&prompt_length)prompt_line[--prompt_length]=0;
+            else if(key==VALLY_KEY_LEFT){if(prompt_cursor)--prompt_cursor;}
+            else if(key==VALLY_KEY_RIGHT){if(prompt_cursor<prompt_length)++prompt_cursor;}
+            else if(key==VALLY_KEY_HOME)prompt_cursor=0;
+            else if(key==VALLY_KEY_END)prompt_cursor=prompt_length;
+            else if(key==VALLY_KEY_BACKSPACE&&prompt_cursor){for(vally_u32 j=prompt_cursor;j<prompt_length;++j)prompt_line[j-1]=prompt_line[j];--prompt_cursor;--prompt_length;prompt_line[prompt_length]=0;}
+            else if(key==VALLY_KEY_DELETE&&prompt_cursor<prompt_length){for(vally_u32 j=prompt_cursor;j<prompt_length;++j)prompt_line[j]=prompt_line[j+1];--prompt_length;prompt_line[prompt_length]=0;}
             else if(key==VALLY_KEY_ENTER){
                 if(command_equal(prompt_line,"REBOOT")){if(notepad_status==0)notepad_status=save_notepad_file()?1:2;efi_reset_system(0);copy_text(prompt_output,"RESET REQUEST RETURNED",sizeof(prompt_output));}
                 else if(command_equal(prompt_line,"OFF")||command_equal(prompt_line,"SHUTDOWN")){if(notepad_status==0)notepad_status=save_notepad_file()?1:2;efi_reset_system(2);copy_text(prompt_output,"SHUTDOWN FAILED - INPUT RESTORED",sizeof(prompt_output));}
                 else execute_prompt_command(prompt_line,saved_user.username,fs_current_directory,prompt_output,sizeof(prompt_output));
                 prompt_history_record(prompt_line,prompt_output);
-                prompt_length=0;prompt_line[0]=0;prompt_output_changed=1;
+                prompt_length=0;prompt_cursor=0;prompt_line[0]=0;prompt_output_changed=1;
             }else if(key==VALLY_KEY_UP){
-                prompt_history_recall(-1,prompt_line,&prompt_length,sizeof(prompt_line));prompt_output_changed=1;
+                prompt_history_recall(-1,prompt_line,&prompt_length,sizeof(prompt_line));prompt_cursor=prompt_length;prompt_output_changed=1;
             }else if(key==VALLY_KEY_DOWN){
-                prompt_history_recall(1,prompt_line,&prompt_length,sizeof(prompt_line));prompt_output_changed=1;
+                prompt_history_recall(1,prompt_line,&prompt_length,sizeof(prompt_line));prompt_cursor=prompt_length;prompt_output_changed=1;
             }else if(character&&prompt_length<sizeof(prompt_line)-1){
-                prompt_line[prompt_length++]=character;prompt_line[prompt_length]=0;
+                for(vally_u32 j=prompt_length;j>prompt_cursor;--j)prompt_line[j]=prompt_line[j-1];
+                prompt_line[prompt_cursor++]=character;++prompt_length;prompt_line[prompt_length]=0;
             }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         } else if (page == 12) {
             if(key==VALLY_KEY_ESCAPE)page=0;
@@ -2535,10 +2580,21 @@ void kernel_main(const vally_boot_info *boot_info) {
         } else if (page == 17) {
             if(key==VALLY_KEY_ESCAPE){if(notepad_status==0)notepad_status=save_notepad_file()?1:2;page=0;}
             else if(key==VALLY_KEY_OPTIONS)notepad_status=save_notepad_file()?1:2;
-            else if(key==VALLY_KEY_BACKSPACE&&notepad_length){notepad_content[--notepad_length]=0;notepad_status=0;}
-            else if(key==VALLY_KEY_ENTER&&notepad_length<sizeof(notepad_content)-1){notepad_content[notepad_length++]='\n';notepad_content[notepad_length]=0;notepad_status=0;}
-            else if(character&&notepad_length<sizeof(notepad_content)-1){notepad_content[notepad_length++]=character;notepad_content[notepad_length]=0;notepad_status=0;}
-            else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
+            else if(key==VALLY_KEY_LEFT&&notepad_cursor)--notepad_cursor;
+            else if(key==VALLY_KEY_RIGHT&&notepad_cursor<notepad_length)++notepad_cursor;
+            else if(key==VALLY_KEY_HOME){while(notepad_cursor&&notepad_content[notepad_cursor-1]!='\n')--notepad_cursor;}
+            else if(key==VALLY_KEY_END){while(notepad_cursor<notepad_length&&notepad_content[notepad_cursor]!='\n')++notepad_cursor;}
+            else if(key==VALLY_KEY_BACKSPACE&&notepad_cursor){
+                for(vally_u32 j=notepad_cursor;j<notepad_length;++j)notepad_content[j-1]=notepad_content[j];
+                --notepad_cursor;--notepad_length;notepad_content[notepad_length]=0;notepad_status=0;
+            }else if(key==VALLY_KEY_DELETE&&notepad_cursor<notepad_length){
+                for(vally_u32 j=notepad_cursor;j<notepad_length;++j)notepad_content[j]=notepad_content[j+1];
+                --notepad_length;notepad_content[notepad_length]=0;notepad_status=0;
+            }else if((key==VALLY_KEY_ENTER||character)&&notepad_length<sizeof(notepad_content)-1){
+                for(vally_u32 j=notepad_length;j>notepad_cursor;--j)notepad_content[j]=notepad_content[j-1];
+                notepad_content[notepad_cursor++]=key==VALLY_KEY_ENTER?'\n':character;
+                ++notepad_length;notepad_content[notepad_length]=0;notepad_status=0;
+            }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         } else if (page == 6) {
             if (key == VALLY_KEY_ESCAPE) { page = settings_return_page; save_status = 0; }
             else if (key == VALLY_KEY_UP || key == VALLY_KEY_DOWN) {
@@ -2748,7 +2804,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         }
         if(is_window_app(page)){
             if(page==13&&page_before_input==13&&!mouse_updated&&!prompt_output_changed)
-                draw_prompt_input(&app_window_view,&kernel_themes[theme_index],prompt_line);
+                draw_prompt_input(&app_window_view,&kernel_themes[theme_index],prompt_line,prompt_cursor,1);
             else if(page==15&&page_before_input==15&&!mouse_updated&&calendar_input_only)
                 draw_calendar_editor_line(&app_window_view,&kernel_themes[theme_index],calendar_event_text);
             else RENDER_ACTIVE_WINDOW();
