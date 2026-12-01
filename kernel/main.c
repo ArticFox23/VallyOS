@@ -1519,6 +1519,18 @@ static vally_u32 log_append_pair(char *out,vally_u32 pos,vally_u32 value){
     if(value<10)out[pos++]='0';
     return append_value(out,pos,value);
 }
+static void append_ui_transition(vally_u32 from,vally_u32 to,vally_u32 key){
+    char line[192]="UI_TRANSITION uptime_ms=";vally_u32 pos=24;
+    pos=append_value(line,pos,timer_milliseconds());pos=log_append_text(line,pos," from=");pos=append_value(line,pos,from);
+    pos=log_append_text(line,pos," to=");pos=append_value(line,pos,to);
+    pos=log_append_text(line,pos," key=");pos=append_value(line,pos,key);
+    pos=log_append_text(line,pos," mouse=");pos=append_value(line,pos,mouse_state.x);
+    line[pos++]=',';pos=append_value(line,pos,mouse_state.y);line[pos++]=',';pos=append_value(line,pos,mouse_state.buttons);
+    pos=log_append_text(line,pos," ram_free_pages=");pos=append_value(line,pos,memory_available_pages());
+    pos=log_append_text(line,pos," fs_read=");pos=append_value(line,pos,fs_bytes_read());
+    pos=log_append_text(line,pos," fs_written=");pos=append_value(line,pos,fs_bytes_written());
+    line[pos++]='\n';(void)fs_append("","SYSTEM.LOG",line,pos);
+}
 static void append_network_snapshot(const char *event){
     char line[256]="NET_STATE uptime_ms=";vally_u32 pos=20;
     vally_ipv4_config cfg={0};int ready=network_get_ipv4_config(&cfg);
@@ -1559,6 +1571,8 @@ static void append_performance_log(vally_u32 cpu,vally_u64 uptime){
     pos=log_append_text(line,pos," fs_read=");pos=append_value(line,pos,fs_bytes_read());
     pos=log_append_text(line,pos," fs_written=");pos=append_value(line,pos,fs_bytes_written());
     pos=log_append_text(line,pos," disk_fs=");pos=append_value(line,pos,(vally_u32)fs_is_disk_backed());
+    pos=log_append_text(line,pos," pcnet_tx_busy=");pos=append_value(line,pos,pcnet_transmit_busy_count());
+    pos=log_append_text(line,pos," pcnet_tx_error=");pos=append_value(line,pos,pcnet_transmit_error_count());
     pos=log_append_text(line,pos," pcnet=");pos=append_value(line,pos,pcnet_available);
     pos=log_append_text(line,pos," dhcp=");pos=append_value(line,pos,network_configured);
     vally_ipv4_config cfg={0};(void)network_get_ipv4_config(&cfg);
@@ -2592,7 +2606,10 @@ void kernel_main(const vally_boot_info *boot_info) {
             continue;
         }
 
-        if(is_window_app(page_before_input)&&page_before_input!=page)remember_window_geometry(page_before_input);
+        if(page_before_input!=page){
+            if(is_window_app(page_before_input))remember_window_geometry(page_before_input);
+            append_ui_transition(page_before_input,page,key);
+        }
         if(page==0&&secondary_page){
             page=secondary_page;app_window_x=secondary_x;app_window_y=secondary_y;
             app_window_width=secondary_width;app_window_height=secondary_height;secondary_page=0;app_window_maximized=0;
