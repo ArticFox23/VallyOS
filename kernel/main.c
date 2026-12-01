@@ -1754,6 +1754,13 @@ static void append_performance_log(vally_u32 cpu,vally_u64 uptime){
 }
 
 
+static void kernel_debug_marker(const char *marker) {
+    while (*marker) {
+        vally_u8 byte = (vally_u8)*marker++;
+        __asm__ volatile ("outb %0, %1" : : "a"(byte), "Nd"((vally_u16)0x00e9));
+    }
+}
+
 void kernel_main(const vally_boot_info *boot_info) {
     if (!boot_info || boot_info->magic != VALLY_BOOT_INFO_MAGIC ||
         boot_info->version != VALLY_BOOT_INFO_VERSION ||
@@ -1925,6 +1932,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     else
         draw_setup(boot_info, &kernel_themes[theme_index], setup_username, setup_password,
                    setup_confirmation, setup_field, setup_status, first_screen_ticks);
+    kernel_debug_marker("VALLYOS_UI_READY");
     for (;;) {
         vally_u32 page_before_input=page;
         int prompt_output_changed=0,calendar_input_only=0,window_focus_changed=0;
