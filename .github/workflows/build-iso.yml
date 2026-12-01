@@ -40,22 +40,38 @@ jobs:
         run: |
           OVMF_CODE="$(find /usr/share/OVMF /usr/share/ovmf -type f -iname 'OVMF_CODE.fd' -print -quit)"
           test -n "$OVMF_CODE"
-          set +e
-          { sleep 15; echo 'screendump build/qemu-screen.ppm'; sleep 1; echo quit; } | timeout 25s qemu-system-x86_64 \
+          timeout 30s qemu-system-x86_64 \
             -machine q35 -accel tcg -m 512M -vga std \
             -bios "$OVMF_CODE" -cdrom build/VallyOS.iso -boot order=d \
-            -display none -serial file:build/qemu-serial.log -monitor stdio \
+            -display vnc=127.0.0.1:0 -serial file:build/qemu-serial.log \
+            -monitor unix:build/qemu-monitor.sock,server,nowait \
             -no-reboot -no-shutdown \
-            -debugcon file:build/qemu-boot.log -global isa-debugcon.iobase=0xe9
-          qemu_status=$?
-          set -e
-          if [ "$qemu_status" -ne 0 ] && [ "$qemu_status" -ne 124 ]; then
-            echo "QEMU failed with status $qemu_status"
-            exit 1
-          fi
-          test -s build/qemu-screen.ppm
+            -debugcon file:build/qemu-boot.log -global isa-debugcon.iobase=0xe9 &
+          qemu_pid=$!
+          trap 'kill "$qemu_pid" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 50); do
+            [ -S build/qemu-monitor.sock ] && break
+            sleep 0.1
+          done
+          python3 - <<'PY'
+          import os, socket, time
+          path = "build/qemu-monitor.sock"
+          sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          sock.settimeout(5)
+          sock.connect(path)
+          sock.recv(4096)
+          time.sleep(15)
+          sock.sendall(b"screendump build/qemu-screen.ppm\\n")
+          time.sleep(2)
+          if not os.path.exists("build/qemu-screen.ppm") or os.path.getsize("build/qemu-screen.ppm") == 0:
+              raise SystemExit("QEMU did not capture its display")
+          sock.sendall(b"quit\\n")
+          sock.close()
+          PY
+          wait "$qemu_pid"
+          trap - EXIT
           if ! grep -q 'VALLY_KERNEL_ENTER' build/qemu-boot.log; then
-            echo "VallyOS UI/kernel marker was not found"
+            echo "VallyOS kernel marker was not found"
             cat build/qemu-serial.log || true
             cat build/qemu-boot.log || true
             exit 1
