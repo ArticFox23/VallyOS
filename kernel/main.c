@@ -40,6 +40,7 @@ static char notepad_content[4096],notepad_name[VALLY_FS_NAME_CAPACITY],notepad_d
 static vally_u32 notepad_length,notepad_status,last_file_click_index=~0U;
 static vally_u64 last_file_click_ms;
 static vally_u32 saved_window_valid[24],saved_window_x[24],saved_window_y[24],saved_window_width[24],saved_window_height[24];
+static vally_u32 saved_window_maximized[24],saved_restore_x[24],saved_restore_y[24],saved_restore_width[24],saved_restore_height[24];
 static vally_u32 log_view_file,log_view_offset=~0U;
 static vally_u32 opened_length;
 static vally_mouse_state mouse_state;
@@ -854,6 +855,15 @@ static void remember_window_geometry(vally_u32 page){
     if(page>=24)return;
     saved_window_valid[page]=1;saved_window_x[page]=app_window_x;saved_window_y[page]=app_window_y;
     saved_window_width[page]=app_window_width;saved_window_height[page]=app_window_height;
+    saved_window_maximized[page]=app_window_maximized;
+    saved_restore_x[page]=restore_window_x;saved_restore_y[page]=restore_window_y;
+    saved_restore_width[page]=restore_window_width;saved_restore_height[page]=restore_window_height;
+}
+static void restore_window_state(vally_u32 page){
+    if(page>=24)return;
+    app_window_maximized=saved_window_maximized[page];
+    restore_window_x=saved_restore_x[page];restore_window_y=saved_restore_y[page];
+    restore_window_width=saved_restore_width[page];restore_window_height=saved_restore_height[page];
 }
 static void open_window_geometry(vally_u32 page,const vally_boot_info *boot){
     if(!is_window_app(page))return;
@@ -884,6 +894,7 @@ static void open_window_geometry(vally_u32 page,const vally_boot_info *boot){
     }
     if(app_window_x+app_window_width>fb->width)app_window_x=fb->width-app_window_width;
     if(app_window_y+app_window_height>fb->height-22)app_window_y=fb->height-22-app_window_height;
+    restore_window_state(page);
 }
 static int snap_window_to_edge(const vally_framebuffer_info *fb,vally_u32 mouse_x,vally_u32 mouse_y,
                                vally_u32 *x,vally_u32 *y,vally_u32 *width,vally_u32 *height,
@@ -907,10 +918,12 @@ static void activate_minimized_window(vally_u32 index,vally_u32 *page){
     vally_u32 restored_page=minimized_pages[index],x=minimized_x[index],y=minimized_y[index];
     vally_u32 width=minimized_width[index],height=minimized_height[index];
     remove_minimized_window(index);
-    if(is_window_app(*page))
+    if(is_window_app(*page)){
+        remember_window_geometry(*page);
         minimize_window(*page,app_window_x,app_window_y,app_window_width,app_window_height);
+    }
     *page=restored_page;app_window_x=x;app_window_y=y;app_window_width=width;app_window_height=height;
-    app_window_maximized=0;
+    restore_window_state(*page);
 }
 static void prepare_window_view(const vally_boot_info *boot){
     app_window_view.magic=boot->magic;
@@ -1019,18 +1032,21 @@ static void visible_remove(vally_u32 index){
 }
 static void visible_swap_active(vally_u32 index,vally_u32 *page,vally_u32 *x,vally_u32 *y,vally_u32 *width,vally_u32 *height){
     if(index>=visible_count)return;
-    remember_window_geometry(*page);
-    vally_u32 old_page=*page,old_x=*x,old_y=*y,old_width=*width,old_height=*height;
-    *page=visible_pages[index];*x=visible_x[index];*y=visible_y[index];
-    *width=visible_width[index];*height=visible_height[index];
-    visible_pages[index]=old_page;visible_x[index]=old_x;visible_y[index]=old_y;
-    visible_width[index]=old_width;visible_height[index]=old_height;
-    remember_window_geometry(*page);
+    vally_u32 target_page=visible_pages[index],target_x=visible_x[index],target_y=visible_y[index];
+    vally_u32 target_width=visible_width[index],target_height=visible_height[index];
+    if(is_window_app(*page)){
+        remember_window_geometry(*page);
+        visible_pages[index]=*page;visible_x[index]=*x;visible_y[index]=*y;
+        visible_width[index]=*width;visible_height[index]=*height;
+    }else visible_remove(index);
+    *page=target_page;*x=target_x;*y=target_y;*width=target_width;*height=target_height;
+    restore_window_state(*page);
 }
 static void visible_promote(vally_u32 index,vally_u32 *page,vally_u32 *x,vally_u32 *y,vally_u32 *width,vally_u32 *height){
     if(index>=visible_count)return;
     *page=visible_pages[index];*x=visible_x[index];*y=visible_y[index];
     *width=visible_width[index];*height=visible_height[index];visible_remove(index);
+    restore_window_state(*page);
 }
 static int find_minimized_window(vally_u32 page){
     for(vally_u32 i=0;i<minimized_count;++i)if(minimized_pages[i]==page)return (int)i;
@@ -2128,10 +2144,12 @@ void kernel_main(const vally_boot_info *boot_info) {
                 if(app_window_y+app_window_height>bar_y)app_window_y=bar_y-app_window_height;
                 RENDER_ACTIVE_WINDOW();
             }else if(is_window_app(page)&&!(mouse_state.buttons&1)){
-                if(window_drag_mode==1&&snap_window_to_edge(&boot_info->framebuffer,mouse_state.x,mouse_state.y,
-                    &app_window_x,&app_window_y,&app_window_width,&app_window_height,&app_window_maximized)){
-                    remember_window_geometry(page);RENDER_ACTIVE_WINDOW();
-                }
+                if(window_drag_mode==1){
+                    if(snap_window_to_edge(&boot_info->framebuffer,mouse_state.x,mouse_state.y,
+                        &app_window_x,&app_window_y,&app_window_width,&app_window_height,&app_window_maximized))
+                        RENDER_ACTIVE_WINDOW();
+                    remember_window_geometry(page);
+                }else if(window_drag_mode==2)remember_window_geometry(page);
                 window_drag_mode=0;
             }
             previous_mouse_buttons=mouse_state.buttons;
@@ -2587,7 +2605,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                         else minimize_window(old_page,old_x,old_y,old_width,old_height);
                     }
                 }
-                app_window_maximized=0;
+                if(is_window_app(page))restore_window_state(page);
                 if(page==23&&page!=old_page){browser_editing=1;browser_scroll=0;if(!browser_address[0])copy_text(browser_address,"https://",sizeof(browser_address));}
                 if (page == 7) { task_second = ~0ULL; cpu_sample_ticks = timer_ticks(); cpu_sample_idle_ticks = timer_idle_ticks(); }
                 if(page==15&&page!=old_page){calendar_valid=efi_get_time(&calendar_time);if(calendar_valid){calendar_year=calendar_time.year;calendar_month=calendar_time.month;calendar_day=calendar_time.day;}}
