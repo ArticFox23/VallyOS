@@ -79,7 +79,7 @@ jobs:
           PY
           wait "$qemu_pid"
           trap - EXIT
-          if ! grep -q 'VALLY_KERNEL_ENTER' build/qemu-boot.log; then
+          if ! grep -q 'VALLYOS_UI_READY' build/qemu-boot.log; then
             echo "VallyOS kernel marker was not found"
             cat build/qemu-serial.log || true
             cat build/qemu-boot.log || true
