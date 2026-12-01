@@ -2,10 +2,13 @@
 #include "network.h"
 #include "fs.h"
 #include "interrupts.h"
+#include "keyboard.h"
 #include <bearssl.h>
 
 #define TLS_REQUEST_CAP 1024
 #define TLS_IO_TIMEOUT 10000U
+#define TLS_REQUEST_TIMEOUT 15000U
+#define TLS_POLL_INTERVAL 100U
 
 extern const br_x509_trust_anchor vally_ca_anchors[];
 extern const unsigned int vally_ca_anchor_count;
@@ -17,6 +20,7 @@ static br_sslio_context tls_io;
 static unsigned char tls_buffer[BR_SSL_BUFSIZE_BIDI];
 static char tls_request[TLS_REQUEST_CAP];
 static int tls_busy;
+static vally_u64 tls_deadline_ms;
 static vally_u32 tls_status;
 static vally_u32 tls_wire_sent,tls_wire_received,tls_read_calls,tls_write_calls;
 static vally_u32 tls_last_read,tls_last_write;
@@ -120,14 +124,24 @@ br_prng_seeder br_prng_seeder_system(const char **name){
     return tls_rdrand_available()?tls_rdrand_seed:0;
 }
 static int tls_read(void *context,unsigned char *data,size_t capacity){
-    (void)context;vally_u32 received=0;
-    int result=network_tcp_receive(data,(vally_u32)capacity,&received,TLS_IO_TIMEOUT);
-    ++tls_read_calls;tls_last_read=(vally_u32)result;
-    if(result>0){tls_wire_received+=received;return (int)received;}
-    return -1;
+    (void)context;
+    for(;;){
+        if(keyboard_cancel_requested()){tls_status=TLS_STATUS_CANCELLED;return -1;}
+        vally_u64 now=timer_milliseconds();
+        if(now>=tls_deadline_ms){tls_status=TLS_STATUS_TIMEOUT;return -1;}
+        vally_u64 remaining=tls_deadline_ms-now;
+        vally_u32 timeout=remaining<TLS_POLL_INTERVAL?(vally_u32)remaining:TLS_POLL_INTERVAL;
+        vally_u32 received=0;
+        int result=network_tcp_receive(data,(vally_u32)capacity,&received,timeout);
+        ++tls_read_calls;tls_last_read=(vally_u32)result;
+        if(result>0){tls_wire_received+=received;return (int)received;}
+        if(result<0)return -1;
+    }
 }
 static int tls_write(void *context,const unsigned char *data,size_t length){
-    (void)context;int result=network_tcp_send(data,(vally_u32)length);
+    (void)context;if(keyboard_cancel_requested()){tls_status=TLS_STATUS_CANCELLED;return -1;}
+    if(timer_milliseconds()>=tls_deadline_ms){tls_status=TLS_STATUS_TIMEOUT;return -1;}
+    int result=network_tcp_send(data,(vally_u32)length);
     ++tls_write_calls;tls_last_write=(vally_u32)result;
     if(result>0)tls_wire_sent+=(vally_u32)result;
     return result;
@@ -185,7 +199,7 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     if(!address||!tls_safe_text(hostname,0)||!tls_safe_text(path,1)||
        (token&&!tls_safe_text(token,0))||(!body&&body_length)||!response||capacity<1||!length||tls_busy)return 0;
     tls_status=TLS_STATUS_OK;tls_ssl_error=0;tls_cert_date_error=0;
-    tls_busy=1;tls_wire_sent=tls_wire_received=tls_read_calls=tls_write_calls=0;
+    tls_busy=1;tls_deadline_ms=timer_milliseconds()+TLS_REQUEST_TIMEOUT;tls_wire_sent=tls_wire_received=tls_read_calls=tls_write_calls=0;
     tls_last_read=tls_last_write=0;tls_clear_state();
     if(!network_tcp_connect(address,443,8000)){
         tls_status=TLS_STATUS_TCP_CONNECT;
@@ -237,8 +251,8 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     network_tcp_close();
     const char *read_stage=total?(error==0?"HTTPS_COMPLETE":"HTTPS_PARTIAL"):
         (state==BR_SSL_CLOSED&&error==0?"TLS_CLOSED_EMPTY":"HTTPS_READ_FAIL");
-    if(!total)tls_status=(state==BR_SSL_CLOSED&&error==0)?TLS_STATUS_CLOSED_EMPTY:TLS_STATUS_READ;
-    else if(error!=0)tls_status=TLS_STATUS_PARTIAL;
+    if(!total&&tls_status!=TLS_STATUS_CANCELLED&&tls_status!=TLS_STATUS_TIMEOUT)tls_status=(state==BR_SSL_CLOSED&&error==0)?TLS_STATUS_CLOSED_EMPTY:TLS_STATUS_READ;
+    else if(error!=0&&tls_status!=TLS_STATUS_CANCELLED&&tls_status!=TLS_STATUS_TIMEOUT)tls_status=TLS_STATUS_PARTIAL;
     tls_log_event(read_stage,hostname,address,(vally_u32)read_result,total,error,state);
     tls_clear_state();tls_busy=0;
     if(!total||(error!=0&&error!=BR_ERR_IO))return 0;
