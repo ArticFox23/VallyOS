@@ -1,5 +1,8 @@
 #include "keyboard.h"
 
+static int caps_lock_state;
+int keyboard_caps_lock_enabled(void){return caps_lock_state;}
+
 typedef unsigned char u8;
 typedef unsigned short u16;
 
@@ -59,7 +62,7 @@ static char shifted_symbol(char ch) {
 }
 
 vally_key keyboard_poll(char *character) {
-    static int extended, released, scan_set, left_shift, right_shift, caps_lock;
+    static int extended, released, scan_set, left_shift, right_shift;
     static vally_key held_key = VALLY_KEY_NONE;
     if (character) *character = 0;
 
@@ -83,7 +86,7 @@ vally_key keyboard_poll(char *character) {
             return VALLY_KEY_NONE;
         }
         if (!is_release && ((scan_set == 2 && code == 0x58) || (scan_set != 2 && code == 0x3a))) {
-            caps_lock = !caps_lock;
+            caps_lock_state = !caps_lock_state;
             return VALLY_KEY_NONE;
         }
     }
@@ -102,10 +105,14 @@ vally_key keyboard_poll(char *character) {
             case 0x47:key=VALLY_KEY_HOME;scan_set=1;break;
             case 0x4f:key=VALLY_KEY_END;scan_set=1;break;
             case 0x53:key=VALLY_KEY_DELETE;scan_set=1;break;
+            case 0x5b:key=VALLY_KEY_START;scan_set=1;break;
+            case 0x5c:key=VALLY_KEY_START;scan_set=1;break;
             case 0x72:key=VALLY_KEY_DOWN;scan_set=2;break;
             case 0x6c:key=VALLY_KEY_HOME;scan_set=2;break;
             case 0x69:key=VALLY_KEY_END;scan_set=2;break;
             case 0x71:key=VALLY_KEY_DELETE;scan_set=2;break;
+            case 0x1f:key=VALLY_KEY_START;scan_set=2;break;
+            case 0x27:key=VALLY_KEY_START;scan_set=2;break;
             default:break;
         }
     } else {
@@ -129,7 +136,7 @@ vally_key keyboard_poll(char *character) {
 
     if (key==VALLY_KEY_NONE&&typed&&!is_release) {
         int upper=left_shift||right_shift;
-        if ((typed>='a'&&typed<='z') && (upper!=caps_lock))
+        if ((typed>='a'&&typed<='z') && (upper!=caps_lock_state))
             typed=(char)(typed-'a'+'A');
         else if (upper) typed=shifted_symbol(typed);
         if(character)*character=typed;
