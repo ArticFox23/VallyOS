@@ -15,9 +15,11 @@ typedef enum {
     VALLY_KEY_QUICK_OPTIONS,
     VALLY_KEY_HOME,
     VALLY_KEY_END,
-    VALLY_KEY_DELETE
+    VALLY_KEY_DELETE,
+    VALLY_KEY_START
 } vally_key;
 
 vally_key keyboard_poll(char *character);
+int keyboard_caps_lock_enabled(void);
 
 #endif
