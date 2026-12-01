@@ -1,14 +1,54 @@
 #include "framebuffer.h"
+#include "memory.h"
 
 #define GOP_PIXEL_RGB 0
 #define GOP_PIXEL_BGR 1
+
+static volatile vally_u32 *render_pixels;
+static vally_u64 render_address,render_page_count;
+static volatile vally_u32 *framebuffer_pixels(const vally_framebuffer_info *fb){
+    if(render_pixels&&fb&&fb->base_address>=render_address)
+        return render_pixels+((fb->base_address-render_address)/sizeof(vally_u32));
+    return (volatile vally_u32 *)(vally_u64)fb->base_address;
+}
+void framebuffer_begin_frame(const vally_boot_info *boot){
+    if(!boot||!boot->framebuffer.base_address)return;
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    vally_u64 pages=(fb->buffer_size+4095U)/4096U;
+    if(!render_pixels||pages>render_page_count){
+        if(render_pixels)memory_free_pages((vally_u64)render_pixels,render_page_count);
+        render_pixels=0;render_page_count=0;
+        vally_u64 address=memory_alloc_pages(pages);
+        if(!address)return;
+        render_address=fb->base_address;render_pixels=(volatile vally_u32 *)(vally_u64)address;render_page_count=pages;
+    }else render_address=fb->base_address;
+}
+void framebuffer_end_frame(const vally_boot_info *boot){
+    if(!boot||!render_pixels)return;
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    volatile vally_u32 *destination=(volatile vally_u32 *)(vally_u64)fb->base_address;
+    for(vally_u32 y=0;y<fb->height;++y){
+        vally_u64 row=(vally_u64)y*fb->pixels_per_scanline;
+        for(vally_u32 x=0;x<fb->width;++x)destination[row+x]=render_pixels[row+x];
+    }
+}
+vally_u32 framebuffer_get_pixel(const vally_boot_info *boot,vally_u32 x,vally_u32 y){
+    if(!boot||!boot->framebuffer.base_address)return 0;
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    vally_u64 index=(vally_u64)y*fb->pixels_per_scanline+x;
+    if(x>=fb->width||y>=fb->height||index>=fb->buffer_size/4)return 0;
+    vally_u32 color=framebuffer_pixels(fb)[index];
+    if(fb->pixel_format==GOP_PIXEL_RGB)
+        color=(color&0xff00ff00)|((color&0x00ff0000)>>16)|((color&0x000000ff)<<16);
+    return color;
+}
 
 void framebuffer_put_pixel(const vally_boot_info *boot, vally_u32 x, vally_u32 y, vally_u32 color) {
     if (!boot || !boot->framebuffer.base_address) return;
     const vally_framebuffer_info *fb = &boot->framebuffer;
     if (x >= fb->width || y >= fb->height ||
         (vally_u64)y * fb->pixels_per_scanline + x >= fb->buffer_size / 4) return;
-    volatile vally_u32 *pixels = (volatile vally_u32 *)(vally_u64)fb->base_address;
+    volatile vally_u32 *pixels = framebuffer_pixels(fb);
     if (fb->pixel_format == GOP_PIXEL_RGB)
         color = (color & 0xff00ff00) | ((color & 0x00ff0000) >> 16) | ((color & 0x000000ff) << 16);
     pixels[(vally_u64)y * fb->pixels_per_scanline + x] = color;
@@ -24,7 +64,7 @@ void framebuffer_fill_rect(const vally_boot_info *boot, vally_u32 x, vally_u32 y
     if (fb->pixel_format == GOP_PIXEL_RGB)
         color = (color & 0xff00ff00) | ((color & 0x00ff0000) >> 16) | ((color & 0x000000ff) << 16);
 
-    volatile vally_u32 *pixels = (volatile vally_u32 *)(vally_u64)fb->base_address;
+    volatile vally_u32 *pixels = framebuffer_pixels(fb);
     vally_u64 pixel_limit = fb->buffer_size / sizeof(vally_u32);
     for (vally_u32 row = 0; row < height; ++row) {
         vally_u64 start = (vally_u64)(y + row) * fb->pixels_per_scanline + x;
