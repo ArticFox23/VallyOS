@@ -1,0 +1,42 @@
+name: Build UEFI ISO
+
+on:
+  push:
+    branches: [codex/kernel-foundation]
+  pull_request:
+    branches: [codex/kernel-foundation]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install build and ISO tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang lld make dosfstools mtools xorriso
+
+      - name: Build EFI binaries and ISO
+        run: make iso
+
+      - name: Verify UEFI El Torito entry
+        run: xorriso -indev build/VallyOS.iso -report_el_torito plain
+
+      - name: Upload ISO and EFI files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vallyos-uefi-${{ github.sha }}
+          path: |
+            build/VallyOS.iso
+            build/EFI/BOOT/BOOTX64.EFI
+            build/EFI/VALLYOS/KERNEL.EFI
+          if-no-files-found: error
+          retention-days: 14
