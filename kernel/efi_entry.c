@@ -282,6 +282,14 @@ static efi_status prepare_handoff(efi_system_table *st, void *image, vally_boot_
     return 1;
 }
 
+static void boot_debug_marker(void) {
+    static const char marker[] = "VALLY_KERNEL_ENTER\\n";
+    for (vally_u32 i = 0; marker[i]; ++i) {
+        vally_u8 byte = (vally_u8)marker[i];
+        __asm__ volatile ("outb %0, %1" : : "a"(byte), "Nd"((vally_u16)0x00e9));
+    }
+}
+
 efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
     runtime_services = system_table ? system_table->runtime_services : 0;
     efi_graphics_output_protocol *gop = 0;
@@ -307,6 +315,7 @@ efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
     };
     status = prepare_handoff(system_table, image_handle, &boot_info);
     if (status) return status;
+    boot_debug_marker();
     kernel_main(&boot_info);
     halt_cpu();
     return 1;
