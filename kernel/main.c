@@ -1184,7 +1184,6 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
                               ui_text("USER","UTENTE"),theme->background);
         framebuffer_draw_text(boot,menu_x+52,menu_y+24,1,username,theme->background);
     }
-    draw_mouse_cursor(boot,theme);
 }
 
 static void draw_documents(const vally_boot_info *boot,const vally_graphics_theme *theme,
@@ -2047,7 +2046,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     }else if(mouse_state.y>=bar_y&&activate_taskbar_window(mouse_state.x,&page,&app_window_x,&app_window_y,&app_window_width,&app_window_height)){
                         window_focus_changed=page_before_input!=page;RENDER_ACTIVE_WINDOW();
                     }else if(mouse_state.y>=bar_y&&mouse_state.x>=boot_info->framebuffer.width-68){
-                        page_before_start=page;page=8;start_menu_page=0;start_selected=0;draw_start_menu(boot_info,&kernel_themes[theme_index],start_selected,saved_user.username);
+                        page_before_start=page;page=8;start_menu_page=0;start_selected=0;RENDER_ACTIVE_WINDOW();
                     }else if(page==23&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+app_window_height){
                         vally_u32 local_y=mouse_state.y-(app_window_y+25);browser_editing=local_y>=30&&local_y<50;
                         if(!browser_editing&&local_y>=74){
@@ -2581,7 +2580,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if (key == VALLY_KEY_ENTER) {
                 if(boot_info->framebuffer.height<210&&!start_menu_page&&start_selected==5){
                     start_menu_page=1;start_selected=0;
-                    draw_start_menu(boot_info,&kernel_themes[theme_index],start_selected,saved_user.username);
+                    RENDER_ACTIVE_WINDOW();
                     continue;
                 }
                 vally_u32 app_index=boot_info->framebuffer.height>=226?start_selected:
