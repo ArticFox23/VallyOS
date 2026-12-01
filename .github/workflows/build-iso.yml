@@ -25,7 +25,7 @@ jobs:
       - name: Install build, ISO, and UEFI test tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang lld make dosfstools mtools xorriso qemu-system-x86 ovmf
+          sudo apt-get install --yes clang lld make dosfstools gdisk mtools xorriso qemu-system-x86 ovmf
 
       - name: Test GPT scanner and VOFS write bounds
         run: make test
@@ -35,6 +35,9 @@ jobs:
 
       - name: Verify UEFI El Torito entry
         run: xorriso -indev build/VallyOS.iso -report_el_torito plain
+
+      - name: Create GPT UEFI disk image
+        run: bash tools/make-disk-image.sh build/VallyOS-disk.img build/EFI/BOOT/BOOTX64.EFI build/EFI/VALLYOS/KERNEL.EFI
 
       - name: Boot ISO with OVMF in QEMU
         run: |
@@ -86,6 +89,59 @@ jobs:
             exit 1
           fi
 
+      - name: Boot GPT VOFS disk twice
+        run: |
+          OVMF_CODE="$(find /usr/share -type f -iname 'OVMF_CODE*.fd' ! -iname '*secboot*' -print -quit)"
+          OVMF_VARS="$(find /usr/share -type f -iname 'OVMF_VARS*.fd' ! -iname '*secboot*' -print -quit)"
+          test -n "$OVMF_CODE" && test -n "$OVMF_VARS"
+          for attempt in 1 2; do
+            cp "$OVMF_VARS" "build/qemu-disk-vars-$attempt.fd"
+            timeout 40s qemu-system-x86_64 \
+              -machine pc -accel tcg -m 512M -vga std \
+              -drive if=pflash,format=raw,unit=0,readonly=on,file="$OVMF_CODE" \
+              -drive if=pflash,format=raw,unit=1,file="build/qemu-disk-vars-$attempt.fd" \
+              -drive file=build/VallyOS-disk.img,format=raw,if=ide,index=0 -boot order=c \
+              -display none -serial "file:build/qemu-disk-serial-$attempt.log" \
+              -monitor "unix:build/qemu-disk-monitor-$attempt.sock,server,nowait" \
+              -no-reboot -no-shutdown \
+              -debugcon "file:build/qemu-disk-boot-$attempt.log" -global isa-debugcon.iobase=0xe9 >"build/qemu-disk-process-$attempt.log" 2>&1 &
+            qemu_pid=$!
+            trap 'kill "$qemu_pid" 2>/dev/null || true' EXIT
+            for _ in $(seq 1 100); do
+              [ -S "build/qemu-disk-monitor-$attempt.sock" ] && break
+              sleep 0.1
+            done
+            if [ ! -S "build/qemu-disk-monitor-$attempt.sock" ]; then
+              cat "build/qemu-disk-process-$attempt.log" || true
+              exit 1
+            fi
+            python3 - "$attempt" <<'PY'
+          import socket, sys, time
+          attempt = sys.argv[1]
+          sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          sock.settimeout(5)
+          sock.connect(f"build/qemu-disk-monitor-{attempt}.sock")
+          sock.recv(4096)
+          time.sleep(15)
+          sock.sendall(b"quit\\n")
+          sock.close()
+          PY
+            wait "$qemu_pid"
+            trap - EXIT
+            if ! grep -q 'VALLY_VOFS_DISK_READY' "build/qemu-disk-boot-$attempt.log"; then
+              echo "VOFS partition did not mount on disk boot $attempt"
+              cat "build/qemu-disk-serial-$attempt.log" || true
+              cat "build/qemu-disk-boot-$attempt.log" || true
+              exit 1
+            fi
+            if ! grep -q 'VALLYOS_UI_READY' "build/qemu-disk-boot-$attempt.log"; then
+              echo "First UI screen was not reached on disk boot $attempt"
+              cat "build/qemu-disk-serial-$attempt.log" || true
+              cat "build/qemu-disk-boot-$attempt.log" || true
+              exit 1
+            fi
+          done
+
       - name: Upload UEFI boot diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -96,6 +152,7 @@ jobs:
             build/qemu-process.log
             build/qemu-serial.log
             build/qemu-boot.log
+            build/qemu-disk-*.log
           if-no-files-found: warn
 
       - name: Print UEFI boot diagnostics
@@ -108,7 +165,9 @@ jobs:
       - name: Generate and verify ISO checksum
         run: |
           sha256sum build/VallyOS.iso > build/VallyOS.iso.sha256
+          sha256sum build/VallyOS-disk.img > build/VallyOS-disk.img.sha256
           sha256sum --check build/VallyOS.iso.sha256
+          sha256sum --check build/VallyOS-disk.img.sha256
 
       - name: Upload ISO and EFI files
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -117,6 +176,8 @@ jobs:
           path: |
             build/VallyOS.iso
             build/VallyOS.iso.sha256
+            build/VallyOS-disk.img
+            build/VallyOS-disk.img.sha256
             build/EFI/BOOT/BOOTX64.EFI
             build/EFI/VALLYOS/KERNEL.EFI
           if-no-files-found: error
@@ -126,4 +187,4 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" build/VallyOS.iso build/VallyOS.iso.sha256 --generate-notes --verify-tag
+        run: gh release create "${GITHUB_REF_NAME}" build/VallyOS.iso build/VallyOS.iso.sha256 build/VallyOS-disk.img build/VallyOS-disk.img.sha256 --generate-notes --verify-tag
