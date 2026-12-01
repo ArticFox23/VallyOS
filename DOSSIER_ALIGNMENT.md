@@ -9,7 +9,7 @@ Questo documento confronta il codice presente nel branch `codex/kernel-foundatio
 | Controllo dell’utente, privacy predefinita e aggiornamenti non invasivi | Parziale | Accesso e impostazioni esistono; non ci sono ancora permessi per-processo, isolamento o un aggiornamento che chieda consenso. |
 | Sicurezza prioritaria e spiegazioni comprensibili | Parziale | La verifica TLS usa BearSSL; la gestione utenti e il kernel sono prototipali. I messaggi di errore e i log vanno resi coerenti tra i moduli. |
 | Efficienza, compatibilità con hardware non recente e semplicità | Parziale | UEFI x86-64, input PS/2 e PCnet sono supportati; il profilo timer cambia la frequenza dei tick, non il consumo o la frequenza CPU. |
-| Codice leggibile, documentato e verificabile | Da migliorare | Mancano contratti e confini stabili fra kernel, servizi, driver e applicazioni; questo registro avvia la verifica per componenti. |
+| Codice leggibile, documentato e verificabile | Da migliorare | Mancano contratti e confini stabili fra kernel, servizi, driver e applicazioni. `kernel/main.c` registra le transizioni UI e l’uscita dalle schermate app (`APP_LEAVE`), con tasto e stato del mouse; i log restano nel filesystem RAM e non sopravvivono a uno spegnimento improvviso. |
 
 ## Architettura e componenti
 
