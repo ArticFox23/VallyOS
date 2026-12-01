@@ -12,7 +12,10 @@ typedef enum {
     VALLY_KEY_BACKSPACE,
     VALLY_KEY_TAB,
     VALLY_KEY_OPTIONS,
-    VALLY_KEY_QUICK_OPTIONS
+    VALLY_KEY_QUICK_OPTIONS,
+    VALLY_KEY_HOME,
+    VALLY_KEY_END,
+    VALLY_KEY_DELETE
 } vally_key;
 
 vally_key keyboard_poll(char *character);
