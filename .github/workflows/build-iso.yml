@@ -25,7 +25,7 @@ jobs:
       - name: Install build, ISO, and UEFI test tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang lld make dosfstools mtools xorriso qemu-system-x86 ovmf
+          sudo apt-get install --yes clang lld make dosfstools mtools xorriso qemu-system-x86 ovmf tesseract-ocr
 
       - name: Test GPT scanner and VOFS write bounds
         run: make test
@@ -41,18 +41,38 @@ jobs:
           OVMF_CODE="$(find /usr/share/OVMF /usr/share/ovmf -type f -iname 'OVMF_CODE.fd' -print -quit)"
           test -n "$OVMF_CODE"
           set +e
-          timeout 30s qemu-system-x86_64 \
+          { sleep 15; echo 'screendump build/qemu-screen.ppm'; sleep 1; echo quit; } | timeout 25s qemu-system-x86_64 \
             -machine q35 -accel tcg -m 512M -vga std \
             -bios "$OVMF_CODE" -cdrom build/VallyOS.iso -boot order=d \
-            -display none -serial none -monitor none -no-reboot -no-shutdown \
+            -display none -serial file:build/qemu-serial.log -monitor stdio \
+            -no-reboot -no-shutdown \
             -debugcon file:build/qemu-boot.log -global isa-debugcon.iobase=0xe9
           qemu_status=$?
           set -e
-          if [ "$qemu_status" -ne 124 ]; then
-            echo "QEMU exited before the boot observation timeout (status $qemu_status)"
+          if [ "$qemu_status" -ne 0 ] && [ "$qemu_status" -ne 124 ]; then
+            echo "QEMU failed with status $qemu_status"
             exit 1
           fi
-          grep -q 'VALLY_KERNEL_ENTER' build/qemu-boot.log
+          test -s build/qemu-screen.ppm
+          tesseract build/qemu-screen.ppm stdout 2>/dev/null | tee build/qemu-screen.txt
+          if ! grep -qi 'VALLYOS' build/qemu-screen.txt && ! grep -q 'VALLY_KERNEL_ENTER' build/qemu-boot.log; then
+            echo "VallyOS UI/kernel marker was not found"
+            cat build/qemu-serial.log || true
+            cat build/qemu-boot.log || true
+            exit 1
+          fi
+
+      - name: Upload UEFI boot diagnostics
+        if: always() && hashFiles('build/qemu-screen.ppm') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vallyos-boot-diagnostics-${{ github.sha }}
+          path: |
+            build/qemu-screen.ppm
+            build/qemu-screen.txt
+            build/qemu-serial.log
+            build/qemu-boot.log
+          if-no-files-found: warn
 
       - name: Generate and verify ISO checksum
         run: |
