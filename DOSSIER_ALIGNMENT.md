@@ -26,6 +26,9 @@ Questo documento confronta il codice presente nel branch `codex/kernel-foundatio
 
 ## Dipendenze e autonomia
 
+La risposta HTTP del browser rifiuta framing ambiguo (`Content-Length` duplicato o combinato con `Transfer-Encoding`) e limita il download a 128 KiB; una risposta dichiarata più grande può essere mostrata come testo parziale solo se TLS è rimasto verificato e il buffer si è riempito. La ricerca usa l’HTML statico di Google; non esegue JavaScript e non supera challenge anti-bot. Queste modifiche sono implementate nel prototipo ma non ancora compilate o provate in avvio.
+
+
 BearSSL è una dipendenza di compilazione esterna, non un servizio remoto richiesto durante l’uso. La revisione è fissata nel Makefile, ma il build la scarica da un host GitHub e non ne verifica ancora un hash locale. Per TLS e X.509 non verrà sostituita con crittografia fatta in casa: prima servono una valutazione di sicurezza, requisiti e verifiche indipendenti. Le parti Vally-specifiche (driver PCnet, stack IP/TCP, browser, filesystem e UI) restano codice del progetto. Una successiva decisione può ridurre la dipendenza di build vendorizzando una revisione verificata e rispettandone la licenza.
 
 ## Ordine di lavoro proposto
