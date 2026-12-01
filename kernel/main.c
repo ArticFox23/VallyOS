@@ -1519,13 +1519,21 @@ static vally_u32 log_append_pair(char *out,vally_u32 pos,vally_u32 value){
     if(value<10)out[pos++]='0';
     return append_value(out,pos,value);
 }
+static const char *ui_page_name(vally_u32 page){
+    static const char *names[]={"DESKTOP","APPEARANCE","SYSTEM_INFO","LOGIN","USER_SETUP","ABOUT",
+        "SETTINGS","TASK_MANAGER","START_MENU","DOCUMENTS","DATE_TIME","POWER_MENU","NETWORK",
+        "COMMAND_PROMPT","MEDIA_PLAYER","CALENDAR","CALCULATOR","NOTEPAD","QUICK_SETTINGS",
+        "USER_SELECT","USER_MANAGER","PASSWORD_CHANGE","SYSTEM_LOGS","WEB_BROWSER"};
+    return page<sizeof(names)/sizeof(names[0])?names[page]:"UNKNOWN";
+}
 static void append_ui_transition(vally_u32 from,vally_u32 to,vally_u32 key){
-    char line[192]="UI_TRANSITION uptime_ms=";vally_u32 pos=24;
-    pos=append_value(line,pos,timer_milliseconds());pos=log_append_text(line,pos," from=");pos=append_value(line,pos,from);
-    pos=log_append_text(line,pos," to=");pos=append_value(line,pos,to);
-    pos=log_append_text(line,pos," key=");pos=append_value(line,pos,key);
-    pos=log_append_text(line,pos," mouse=");pos=append_value(line,pos,mouse_state.x);
-    line[pos++]=',';pos=append_value(line,pos,mouse_state.y);line[pos++]=',';pos=append_value(line,pos,mouse_state.buttons);
+    char line[256]="UI_TRANSITION uptime_ms=";vally_u32 pos=24;
+    pos=append_value(line,pos,timer_milliseconds());pos=log_append_text(line,pos," from=");
+    pos=log_append_text(line,pos,ui_page_name(from));pos=log_append_text(line,pos," to=");
+    pos=log_append_text(line,pos,ui_page_name(to));pos=log_append_text(line,pos," key=");
+    pos=append_value(line,pos,key);pos=log_append_text(line,pos," mouse=");
+    pos=append_value(line,pos,mouse_state.x);line[pos++]=',';pos=append_value(line,pos,mouse_state.y);
+    line[pos++]=',';pos=append_value(line,pos,mouse_state.buttons);
     pos=log_append_text(line,pos," ram_free_pages=");pos=append_value(line,pos,memory_available_pages());
     pos=log_append_text(line,pos," fs_read=");pos=append_value(line,pos,fs_bytes_read());
     pos=log_append_text(line,pos," fs_written=");pos=append_value(line,pos,fs_bytes_written());
