@@ -8,7 +8,7 @@ KERNEL_DIR = kernel
 BUILD_DIR = build
 ISO_ROOT = $(BUILD_DIR)/iso
 ISO_IMAGE = $(BUILD_DIR)/VallyOS.iso
-EFI_BOOT_IMAGE = $(ISO_ROOT)/boot/efiboot.img
+EFI_BOOT_IMAGE = $(BUILD_DIR)/efiboot.img
 EFI_DIR = $(BUILD_DIR)/EFI/BOOT
 KERNEL_EFI_DIR = $(BUILD_DIR)/EFI/VALLYOS
 
