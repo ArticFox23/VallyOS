@@ -2014,7 +2014,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                             if(mouse_state.x>=visible_x[i]&&mouse_state.x<visible_x[i]+visible_width[i]&&
                                mouse_state.y>=visible_y[i]&&mouse_state.y<visible_y[i]+visible_height[i]){
                                 visible_swap_active(i,&page,&app_window_x,&app_window_y,&app_window_width,&app_window_height);
-                                app_window_maximized=0;window_focus_changed=1;background_selected=1;
+                                window_focus_changed=1;background_selected=1;
                                 RENDER_ACTIVE_WINDOW();break;
                             }
                         }
