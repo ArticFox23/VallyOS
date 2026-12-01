@@ -143,7 +143,7 @@ static int read_response(const char *host,const char *path,vally_u32 *status,
     vally_u32 length=0;int result=tls_https_get(ip,host,path,response,sizeof(response),&length);
     if(!result){
         vally_u32 failure=tls_last_status();
-        static const char *messages[]={"HTTPS RESPONSE EMPTY","TCP CONNECT FAILED","UEFI CLOCK INVALID","TLS HANDSHAKE FAILED","HTTPS SEND FAILED","TLS CLOSED BEFORE HTTP RESPONSE","TLS RECEIVE FAILED","TLS RESPONSE INCOMPLETE"};
+        static const char *messages[]={"HTTPS RESPONSE EMPTY","TCP CONNECT FAILED","UEFI CLOCK INVALID","TLS HANDSHAKE FAILED","HTTPS SEND FAILED","TLS CLOSED BEFORE HTTP RESPONSE","TLS RECEIVE FAILED","TLS RESPONSE INCOMPLETE","HTTPS TIMEOUT - SITE DID NOT RESPOND","HTTPS CANCELLED - PRESS ESC TO CLOSE"};
         if(failure==TLS_STATUS_WRITE&&tls_last_certificate_date_error())
             copy_string(status_text,"TLS CERTIFICATE DATE INVALID - CHECK UEFI CLOCK",sizeof(status_text));
         else copy_string(status_text,failure<sizeof(messages)/sizeof(messages[0])?messages[failure]:"HTTPS FAILED",sizeof(status_text));
