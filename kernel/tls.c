@@ -32,6 +32,10 @@ static vally_u32 tls_log_number(char *out,vally_u32 pos,vally_u32 cap,vally_u64 
     do{digits[n++]=(char)('0'+value%10U);value/=10U;}while(value&&n<sizeof(digits));
     while(n&&pos+1<cap)out[pos++]=digits[--n];out[pos]=0;return pos;
 }
+static vally_u32 tls_log_signed(char *out,vally_u32 pos,vally_u32 cap,short value){
+    if(value<0){if(pos+1<cap)out[pos++]='-';return tls_log_number(out,pos,cap,(vally_u32)(-(int)value));}
+    return tls_log_number(out,pos,cap,(vally_u32)value);
+}
 static vally_u32 tls_log_ip(char *out,vally_u32 pos,vally_u32 cap,vally_u32 ip){
     for(vally_u32 i=0;i<4;++i){if(i&&pos+1<cap)out[pos++]='.';pos=tls_log_number(out,pos,cap,(ip>>(24-i*8))&255U);}
     return pos;
@@ -65,7 +69,9 @@ static void tls_log_event(const char *stage,const char *host,vally_u32 ip,
         if(p+1<sizeof(line))line[p++]='T';p=tls_log_number(line,p,sizeof(line),tls_clock_snapshot.hour);
         if(p+1<sizeof(line))line[p++]=':';p=tls_log_number(line,p,sizeof(line),tls_clock_snapshot.minute);
         if(p+1<sizeof(line))line[p++]=':';p=tls_log_number(line,p,sizeof(line),tls_clock_snapshot.second);
-        p=tls_log_text(line,p,sizeof(line)," tz_raw=");p=tls_log_number(line,p,sizeof(line),(vally_u32)(vally_u16)tls_clock_snapshot.timezone);
+        p=tls_log_text(line,p,sizeof(line)," tz_min=");
+        if(tls_clock_snapshot.timezone==2047)p=tls_log_text(line,p,sizeof(line),"UNSPECIFIED");
+        else p=tls_log_signed(line,p,sizeof(line),tls_clock_snapshot.timezone);
         p=tls_log_text(line,p,sizeof(line)," daylight=");p=tls_log_number(line,p,sizeof(line),tls_clock_snapshot.daylight);
         p=tls_log_text(line,p,sizeof(line)," utc_adjusted=");p=tls_log_number(line,p,sizeof(line),tls_clock_utc_adjusted);
     }
