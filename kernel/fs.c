@@ -1,5 +1,6 @@
 #include "fs.h"
 #include "ide_disk.h"
+#include "partition.h"
 
 #define FS_MAX_ENTRIES 16
 #define FS_DATA_CAPACITY 4096
@@ -38,6 +39,20 @@ static fs_node nodes[FS_MAX_ENTRIES];
 static char fs_merge_buffer[FS_DATA_CAPACITY];
 static vally_u64 bytes_read, bytes_written;
 static vally_u32 disk_backed;
+static vally_u64 fs_disk_base;
+static vally_u64 fs_disk_sector_count;
+static vally_u32 fs_partition_mode;
+static int fs_translate_lba(vally_u32 lba,vally_u32 *absolute){
+    vally_u64 relative=lba;
+    if(fs_partition_mode){
+        if(lba<FS_SUPER_LBA||lba>=FS_REQUIRED_SECTORS)return 0;
+        relative=(vally_u64)lba-FS_SUPER_LBA;
+    }
+    if(relative>=fs_disk_sector_count||fs_disk_base+relative>=ide_disk_sectors())return 0;
+    *absolute=(vally_u32)(fs_disk_base+relative);return 1;
+}
+static int fs_disk_read(vally_u32 lba,void *sector){vally_u32 absolute;return sector&&fs_translate_lba(lba,&absolute)&&ide_disk_read_sector(absolute,sector);}
+static int fs_disk_write(vally_u32 lba,const void *sector){vally_u32 absolute;return sector&&fs_translate_lba(lba,&absolute)&&ide_disk_write_sector(absolute,sector);}
 
 static int string_equal(const char *a,const char *b) {
     vally_u32 i=0;
@@ -66,13 +81,13 @@ static int save_metadata(void) {
         entry->size=nodes[i].size;entry->used=nodes[i].used;entry->directory=nodes[i].directory;
     }
     for(vally_u32 i=0;i<FS_META_SECTORS;++i)
-        if(!ide_disk_write_sector(FS_META_LBA+i,&meta.bytes[i*FS_SECTOR_SIZE]))return 0;
+        if(!fs_disk_write(FS_META_LBA+i,&meta.bytes[i*FS_SECTOR_SIZE]))return 0;
     return 1;
 }
 static int load_metadata(void) {
     fs_metadata meta={0};
     for(vally_u32 i=0;i<FS_META_SECTORS;++i)
-        if(!ide_disk_read_sector(FS_META_LBA+i,&meta.bytes[i*FS_SECTOR_SIZE]))return 0;
+        if(!fs_disk_read(FS_META_LBA+i,&meta.bytes[i*FS_SECTOR_SIZE]))return 0;
     for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i){
         fs_disk_entry *entry=&meta.entries[i];
         if(entry->used>1||entry->directory>1||entry->size>FS_DATA_CAPACITY||
@@ -92,18 +107,26 @@ static int region_is_blank(void) {
     vally_u16 words[256];
     vally_u8 *bytes=(vally_u8 *)words;
     for(vally_u32 lba=FS_SUPER_LBA;lba<FS_REQUIRED_SECTORS;++lba){
-        if(!ide_disk_read_sector(lba,bytes))return 0;
+        if(!fs_disk_read(lba,bytes))return 0;
         for(vally_u32 i=0;i<FS_SECTOR_SIZE;++i)if(bytes[i])return 0;
     }
     return 1;
 }
 static int prepare_disk(void) {
-    if(ide_disk_sectors()<FS_REQUIRED_SECTORS)return 0;
-    vally_u16 first[256];
-    if(!ide_disk_read_sector(0,first)||!partition_table_empty((const vally_u8 *)first))return 0;
+    vally_partition partition;
+    if(partition_find_vally_data(&partition)){
+        if(partition.sector_count<(FS_REQUIRED_SECTORS-FS_SUPER_LBA))return 0;
+        fs_disk_base=partition.first_lba;fs_disk_sector_count=partition.sector_count;fs_partition_mode=1;
+    }else{
+        /* Legacy raw-disk mode: only accept an empty MBR and blank VallyFS area. */
+        fs_disk_base=0;fs_disk_sector_count=ide_disk_sectors();fs_partition_mode=0;
+        if(ide_disk_sectors()<FS_REQUIRED_SECTORS)return 0;
+        vally_u16 first[256];
+        if(!fs_disk_read(0,first)||!partition_table_empty((const vally_u8 *)first))return 0;
+    }
 
     vally_u16 super[256];
-    if(!ide_disk_read_sector(FS_SUPER_LBA,super))return 0;
+    if(!fs_disk_read(FS_SUPER_LBA,super))return 0;
     static const vally_u8 magic[8]={'V','A','L','L','Y','F','S','1'};
     vally_u8 *sb=(vally_u8 *)super;
     int valid=1;
@@ -115,7 +138,7 @@ static int prepare_disk(void) {
     for(vally_u32 i=0;i<8;++i)sb[i]=magic[i];
     fields[0]=1;fields[1]=FS_MAX_ENTRIES;
     for(vally_u32 i=16;i<FS_SECTOR_SIZE;++i)sb[i]=0;
-    if(!ide_disk_write_sector(FS_SUPER_LBA,super))return 0;
+    if(!fs_disk_write(FS_SUPER_LBA,super))return 0;
     for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i){nodes[i].used=0;nodes[i].size=0;nodes[i].directory=0;nodes[i].parent[0]=0;nodes[i].name[0]=0;}
     return save_metadata();
 }
@@ -139,7 +162,8 @@ static int create_node(const char *parent,const char *name,vally_u32 directory) 
 }
 int fs_init(void) {
     for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i)nodes[i].used=0;
-    bytes_read=bytes_written=0;disk_backed=0;
+    bytes_read=bytes_written=0;disk_backed=0;fs_disk_base=0;fs_disk_sector_count=ide_disk_sectors();fs_partition_mode=0;
+    (void)partition_scan();
     disk_backed=(vally_u32)prepare_disk();
     if(!disk_backed){
         for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i){nodes[i].size=0;nodes[i].directory=0;nodes[i].parent[0]=0;nodes[i].name[0]=0;}
@@ -184,7 +208,7 @@ vally_u32 fs_read(const char *directory,const char *name,char *buffer,vally_u32 
         vally_u32 done=0;
         while(done<length){
             vally_u32 part=length-done;if(part>FS_SECTOR_SIZE)part=FS_SECTOR_SIZE;
-            if(!ide_disk_read_sector(FS_DATA_LBA+(vally_u32)index*FS_FILE_SECTORS+done/FS_SECTOR_SIZE,bytes))return done;
+            if(!fs_disk_read(FS_DATA_LBA+(vally_u32)index*FS_FILE_SECTORS+done/FS_SECTOR_SIZE,bytes))return done;
             for(vally_u32 i=0;i<part;++i)buffer[done+i]=(char)bytes[i];
             done+=part;
         }
@@ -208,14 +232,14 @@ vally_u32 fs_write(const char *directory,const char *name,const char *buffer,val
             vally_u32 part=length-done;if(part>FS_SECTOR_SIZE)part=FS_SECTOR_SIZE;
             for(vally_u32 i=0;i<FS_SECTOR_SIZE;++i)bytes[i]=0;
             for(vally_u32 i=0;i<part;++i)bytes[i]=(vally_u8)buffer[done+i];
-            if(!ide_disk_write_sector(FS_DATA_LBA+(vally_u32)index*FS_FILE_SECTORS+done/FS_SECTOR_SIZE,bytes))return 0;
+            if(!fs_disk_write(FS_DATA_LBA+(vally_u32)index*FS_FILE_SECTORS+done/FS_SECTOR_SIZE,bytes))return 0;
             done+=part;
         }
         if(previous_size>length){
             vally_u16 zero_sector[256]={0};
             vally_u32 first_unused=(length+FS_SECTOR_SIZE-1)/FS_SECTOR_SIZE;
             for(vally_u32 sector=first_unused;sector<FS_FILE_SECTORS;++sector)
-                if(!ide_disk_write_sector(FS_DATA_LBA+(vally_u32)index*FS_FILE_SECTORS+sector,zero_sector))return 0;
+                if(!fs_disk_write(FS_DATA_LBA+(vally_u32)index*FS_FILE_SECTORS+sector,zero_sector))return 0;
         }
     }else{
         for(vally_u32 i=0;i<length;++i)nodes[index].data[i]=buffer[i];
@@ -256,7 +280,7 @@ int fs_delete(const char *directory,const char *name){
     }else if(disk_backed){
         vally_u16 zero_sector[256]={0};
         for(vally_u32 sector=0;sector<FS_FILE_SECTORS;++sector)
-            if(!ide_disk_write_sector(FS_DATA_LBA+(vally_u32)index*FS_FILE_SECTORS+sector,zero_sector))return 0;
+            if(!fs_disk_write(FS_DATA_LBA+(vally_u32)index*FS_FILE_SECTORS+sector,zero_sector))return 0;
     }else{
         for(vally_u32 i=0;i<FS_DATA_CAPACITY;++i)nodes[index].data[i]=0;
     }
