@@ -21,6 +21,7 @@ static char page_text[WEB_TEXT_CAP],status_text[96],current_url[WEB_URL_CAP];
 static char links[WEB_LINK_LIMIT][WEB_URL_CAP];
 static char history[WEB_HISTORY_LIMIT][WEB_URL_CAP];
 static vally_u32 link_count,history_count,history_pos;
+static int response_truncated;
 
 static vally_u32 log_text(char *out,vally_u32 pos,vally_u32 cap,const char *text){
     while(text&&*text&&pos+1<cap)out[pos++]=*text++;
@@ -117,7 +118,7 @@ static vally_u32 parse_decimal(const unsigned char *p,vally_u32 n,int *ok){
     vally_u32 v=0;*ok=0;if(!n)return 0;
     for(vally_u32 i=0;i<n;++i){if(p[i]<'0'||p[i]>'9'||v>(0xffffffffU-(p[i]-'0'))/10U)return 0;v=v*10U+(p[i]-'0');}*ok=1;return v;
 }
-static int decode_chunked(const unsigned char *src,vally_u32 n,vally_u32 *outlen){
+static int decode_chunked(const unsigned char *src,vally_u32 n,vally_u32 *outlen,int allow_partial){
     vally_u32 i=0,o=0;
     while(i<n){
         vally_u32 size=0,digits=0;
@@ -125,19 +126,32 @@ static int decode_chunked(const unsigned char *src,vally_u32 n,vally_u32 *outlen
             unsigned char c=src[i++];vally_u32 v=c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:c>='A'&&c<='F'?c-'A'+10:16;
             if(v>15||size>(0xffffffffU-v)/16U)return 0;size=size*16U+v;++digits;
         }
-        if(!digits||i>=n)return 0;
-        while(i<n&&src[i]!='\r')++i;
-        if(i+1>=n||src[i]!='\r'||src[i+1]!='\n')return 0;i+=2;
+        if(!digits){if(allow_partial&&i==n){*outlen=o;return 2;}return 0;}
+        if(i<n&&src[i]==';'){while(i<n&&src[i]!='\r')++i;}
+        if(i+1>=n||src[i]!='\r'||src[i+1]!='\n'){
+            if(allow_partial){*outlen=o;return 2;}return 0;
+        }
+        i+=2;
         if(!size){*outlen=o;return 1;}
-        if(size>n-i||o+size>sizeof(body))return 0;
+        vally_u32 available=n-i,room=sizeof(body)-o;
+        if(size>available||size>room){
+            if(!allow_partial)return 0;
+            vally_u32 take=available<size?available:size;if(take>room)take=room;
+            for(vally_u32 j=0;j<take;++j)body[o++]=src[i+j];
+            *outlen=o;return 2;
+        }
         for(vally_u32 j=0;j<size;++j)body[o++]=src[i+j];i+=size;
-        if(i+1>=n||src[i]!='\r'||src[i+1]!='\n')return 0;i+=2;
+        if(i+1>=n||src[i]!='\r'||src[i+1]!='\n'){
+            if(allow_partial){*outlen=o;return 2;}return 0;
+        }
+        i+=2;
     }
+    if(allow_partial){*outlen=o;return 2;}
     return 0;
 }
 static int read_response(const char *host,const char *path,vally_u32 *status,
                          unsigned char **payload,vally_u32 *payload_len,int *clean,vally_u32 *header_length){
-    vally_u32 ip=0;
+    vally_u32 ip=0;response_truncated=0;
     if(!parse_ipv4(host,&ip)&&!network_dns_resolve(host,&ip)){copy_string(status_text,"DNS LOOKUP FAILED",sizeof(status_text));log_web_event("DNS_FAIL",host,0,0,0);return 0;}
     log_web_event("DNS_OK",host,ip,0,0);
     vally_u32 length=0;int result=tls_https_get(ip,host,path,response,sizeof(response),&length);
@@ -172,12 +186,17 @@ static int read_response(const char *host,const char *path,vally_u32 *status,
     }
     if(chunked&&have_length){copy_string(status_text,"AMBIGUOUS HTTP FRAMING",sizeof(status_text));log_web_event("HTTP_FRAMING_REJECT",host,ip,*status,length);return 0;}
     vally_u32 raw_len=length-header_end;
-    if(chunked){if(!decode_chunked(response+header_end,raw_len,payload_len))return 0;*payload=body;}
+    if(chunked){
+        int chunk_result=decode_chunked(response+header_end,raw_len,payload_len,result==2&&length==sizeof(response));
+        if(!chunk_result)return 0;
+        if(chunk_result==2){response_truncated=1;*clean=0;log_web_event("HTTP_CHUNKED_TRUNCATED",host,ip,*status,*payload_len);}
+        *payload=body;
+    }
     else{if(raw_len>sizeof(body))return 0;for(vally_u32 i=0;i<raw_len;++i)body[i]=response[header_end+i];*payload_len=raw_len;*payload=body;}
     *clean=result==1;
     if(have_length&&*payload_len!=content_length){
         if(result!=2||length!=sizeof(response)||content_length<*payload_len){copy_string(status_text,"HTTP BODY INCOMPLETE",sizeof(status_text));log_web_event("HTTP_LENGTH_MISMATCH",host,ip,content_length,*payload_len);return 0;}
-        *clean=0;log_web_event("HTTP_BODY_TRUNCATED",host,ip,content_length,*payload_len);
+        *clean=0;response_truncated=1;log_web_event("HTTP_BODY_TRUNCATED",host,ip,content_length,*payload_len);
     }
     if(!have_length&&!chunked&&!*clean){copy_string(status_text,"HTTP CONNECTION ENDED EARLY",sizeof(status_text));log_web_event("HTTP_INCOMPLETE",host,ip,*status,*payload_len);return 0;}
     copy_string(status_text,"HTTP RESPONSE RECEIVED",sizeof(status_text));log_web_event("HTTP_RESPONSE",host,ip,*status,*payload_len);
@@ -311,7 +330,7 @@ static int fetch_url(const char *url,char *final_url){
 int web_navigate(const char *url){
     char final_url[WEB_URL_CAP];copy_string(status_text,"CONNECTING HTTPS",sizeof(status_text));
     if(!fetch_url(url,final_url)){if(equal_ci(status_text,"CONNECTING HTTPS"))copy_string(status_text,"HTTPS LOAD FAILED",sizeof(status_text));return 0;}
-    copy_string(current_url,final_url,sizeof(current_url));copy_string(status_text,"SECURE HTTPS",sizeof(status_text));
+    copy_string(current_url,final_url,sizeof(current_url));copy_string(status_text,response_truncated?"SECURE HTTPS - PAGE PARTIAL":"SECURE HTTPS",sizeof(status_text));
     if(history_count&&history_pos+1<history_count)history_count=history_pos+1;
     if(history_count==WEB_HISTORY_LIMIT){for(vally_u32 i=1;i<history_count;++i)copy_string(history[i-1],history[i],sizeof(history[i-1]));--history_count;}
     copy_string(history[history_count],current_url,sizeof(history[history_count]));history_pos=history_count++;
@@ -323,7 +342,7 @@ static int history_go(int delta){
     char target[WEB_URL_CAP];copy_string(target,history[history_pos],sizeof(target));char final_url[WEB_URL_CAP];
     copy_string(status_text,"CONNECTING HTTPS",sizeof(status_text));
     if(!fetch_url(target,final_url)){if(equal_ci(status_text,"CONNECTING HTTPS"))copy_string(status_text,"HTTPS LOAD FAILED",sizeof(status_text));return 0;}
-    copy_string(current_url,final_url,sizeof(current_url));copy_string(status_text,"SECURE HTTPS",sizeof(status_text));return 1;
+    copy_string(current_url,final_url,sizeof(current_url));copy_string(status_text,response_truncated?"SECURE HTTPS - PAGE PARTIAL":"SECURE HTTPS",sizeof(status_text));return 1;
 }
 int web_back(void){return history_go(-1);}
 int web_forward(void){return history_go(1);}
