@@ -38,8 +38,9 @@ jobs:
 
       - name: Boot ISO with OVMF in QEMU
         run: |
-          OVMF_CODE="$(find /usr/share/OVMF /usr/share/ovmf -type f -iname 'OVMF_CODE.fd' -print -quit)"
+          OVMF_CODE="$(find /usr/share -type f -iname 'OVMF_CODE*.fd' ! -iname '*secboot*' -print -quit)"
           test -n "$OVMF_CODE"
+          echo "Using OVMF firmware: $OVMF_CODE"
           timeout 30s qemu-system-x86_64 \
             -machine q35 -accel tcg -m 512M -vga std \
             -bios "$OVMF_CODE" -cdrom build/VallyOS.iso -boot order=d \
