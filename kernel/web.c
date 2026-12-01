@@ -7,7 +7,7 @@
 
 extern int efi_get_time(vally_system_time *time);
 
-#define WEB_RESPONSE_CAP 32768U
+#define WEB_RESPONSE_CAP 131072U
 #define WEB_TEXT_CAP 8192U
 #define WEB_URL_CAP 256U
 #define WEB_HOST_CAP 128U
@@ -163,17 +163,22 @@ static int read_response(const char *host,const char *path,vally_u32 *status,
             vally_u32 value=colon+1;while(value<end&&(response[value]==' '||response[value]=='\t'))++value;
             vally_u32 keylen=colon-p,vlen=end-value;
             if(keylen==14&&starts_ci((const char *)response+p,"Content-Length")){
+                if(have_length)return 0;
                 int ok=0;content_length=parse_decimal(response+value,vlen,&ok);if(!ok)return 0;have_length=1;
             }else if(keylen==17&&starts_ci((const char *)response+p,"Transfer-Encoding")&&starts_ci((const char *)response+value,"chunked"))chunked=1;
             else if(keylen==16&&starts_ci((const char *)response+p,"Content-Encoding")&&!starts_ci((const char *)response+value,"identity"))return 0;
         }
         p=end+2;
     }
+    if(chunked&&have_length){copy_string(status_text,"AMBIGUOUS HTTP FRAMING",sizeof(status_text));log_web_event("HTTP_FRAMING_REJECT",host,ip,*status,length);return 0;}
     vally_u32 raw_len=length-header_end;
     if(chunked){if(!decode_chunked(response+header_end,raw_len,payload_len))return 0;*payload=body;}
     else{if(raw_len>sizeof(body))return 0;for(vally_u32 i=0;i<raw_len;++i)body[i]=response[header_end+i];*payload_len=raw_len;*payload=body;}
     *clean=result==1;
-    if(have_length&&*payload_len!=content_length){copy_string(status_text,"HTTP BODY INCOMPLETE",sizeof(status_text));log_web_event("HTTP_LENGTH_MISMATCH",host,ip,content_length,*payload_len);return 0;}
+    if(have_length&&*payload_len!=content_length){
+        if(result!=2||length!=sizeof(response)||content_length<*payload_len){copy_string(status_text,"HTTP BODY INCOMPLETE",sizeof(status_text));log_web_event("HTTP_LENGTH_MISMATCH",host,ip,content_length,*payload_len);return 0;}
+        *clean=0;log_web_event("HTTP_BODY_TRUNCATED",host,ip,content_length,*payload_len);
+    }
     if(!have_length&&!chunked&&!*clean){copy_string(status_text,"HTTP CONNECTION ENDED EARLY",sizeof(status_text));log_web_event("HTTP_INCOMPLETE",host,ip,*status,*payload_len);return 0;}
     copy_string(status_text,"HTTP RESPONSE RECEIVED",sizeof(status_text));log_web_event("HTTP_RESPONSE",host,ip,*status,*payload_len);
     return 1;
@@ -260,7 +265,7 @@ static int fetch_url(const char *url,char *final_url){
         int looks_like_host=0,has_space=0;
         for(vally_u32 i=0;url[i];++i){if(url[i]=='.'||url[i]=='/'||url[i]==':')looks_like_host=1;if(url[i]==' ')has_space=1;}
         if(!looks_like_host||has_space){
-            static const char search_prefix[]="https://html.duckduckgo.com/html/?q=";
+            static const char search_prefix[]="https://www.google.com/search?gbv=1&q=";
             static const char hex[]="0123456789ABCDEF";
             vally_u32 n=0;
             for(vally_u32 i=0;i<sizeof(search_prefix)-1;++i)if(!append_char(working,&n,sizeof(working),search_prefix[i]))return 0;
