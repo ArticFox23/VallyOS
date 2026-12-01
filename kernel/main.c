@@ -1075,11 +1075,11 @@ static int activate_taskbar_window(vally_u32 mouse_x,vally_u32 screen_width,vall
         tab_x+=58;
     }
     for(vally_u32 i=0;i<visible_count;++i,tab_x+=58){
-        if(tab_x+54>=screen_width-134)break;
+        if(tab_x+54>=screen_width-76)break;
         if(mouse_x>=tab_x&&mouse_x<tab_x+54){visible_swap_active(i,page,x,y,width,height);return 1;}
     }
     for(vally_u32 i=0;i<minimized_count;++i,tab_x+=58){
-        if(tab_x+54>=screen_width-134)break;
+        if(tab_x+54>=screen_width-76)break;
         if(mouse_x>=tab_x&&mouse_x<tab_x+54){activate_minimized_window(i,page);return 1;}
     }
     return 0;
@@ -1108,20 +1108,18 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
         framebuffer_draw_text(boot,next_x+3,y+8,1,window_short_name(page),theme->background);
         next_x+=58;
     }
-    for(vally_u32 i=0;i<visible_count&&next_x+58<fb->width-134;++i){
+    for(vally_u32 i=0;i<visible_count&&next_x+58<fb->width-76;++i){
         framebuffer_fill_rect(boot,next_x,y+3,54,16,theme->foreground);
         framebuffer_fill_rect(boot,next_x+1,y+4,52,14,theme->background);
         framebuffer_draw_text(boot,next_x+3,y+8,1,window_short_name(visible_pages[i]),theme->foreground);
         next_x+=58;
     }
-    for(vally_u32 i=0;i<minimized_count&&next_x+58<fb->width-134;++i){
+    for(vally_u32 i=0;i<minimized_count&&next_x+58<fb->width-76;++i){
         framebuffer_fill_rect(boot,next_x,y+3,54,16,theme->foreground);
         framebuffer_fill_rect(boot,next_x+1,y+4,52,14,theme->background);
         framebuffer_draw_text(boot,next_x+3,y+8,1,window_short_name(minimized_pages[i]),theme->foreground);
         next_x+=58;
     }
-    framebuffer_fill_rect(boot,fb->width-126,y+2,54,18,theme->accent);
-    framebuffer_draw_text(boot,fb->width-111,y+8,1,"LOCK",theme->background);
     framebuffer_fill_rect(boot,fb->width-68,y+2,60,18,theme->accent);
     framebuffer_draw_text(boot,fb->width-56,y+8,1,ui_text("START","START"),theme->background);
     framebuffer_draw_text(boot,44,y+8,1,keyboard_caps_lock_enabled()?"CAPS+":"CAPS-",keyboard_caps_lock_enabled()?theme->accent:theme->foreground);
@@ -1574,6 +1572,11 @@ static void draw_login(const vally_boot_info *boot, const vally_graphics_theme *
     draw_field_contents(boot, theme, field_x, top + 56, field_width, 22,
                         "", password_length, 1);
     draw_text_cursor(boot,field_x+7+login_text_cursor*12,top+63,theme->foreground,1);
+    vally_u32 submit_x=field_x+field_width+8;
+    if(submit_x+50<fb->width-8){
+        framebuffer_fill_rect(boot,submit_x,top+56,50,22,theme->accent);
+        framebuffer_draw_text(boot,submit_x+10,top+64,1,"ENTER",theme->background);
+    }
     draw_login_status(boot, theme, top, status);
     draw_centered_text(boot,top+99,keyboard_caps_lock_enabled()?"CAPS LOCK ON":"CAPS LOCK OFF",keyboard_caps_lock_enabled()?theme->accent:theme->foreground);
     vally_u32 button_y=fb->height-38,button_w=(fb->width-30)/2;
@@ -1995,7 +1998,9 @@ void kernel_main(const vally_boot_info *boot_info) {
             if(mouse_pressed){
                 if(page==3){
                     vally_u32 login_top=(boot_info->framebuffer.height-118)/2,login_x=(boot_info->framebuffer.width-260)/2;
-                    if(mouse_state.y>=login_top+56&&mouse_state.y<login_top+78&&mouse_state.x>=login_x+6){
+                    if(mouse_state.y>=login_top+56&&mouse_state.y<login_top+78&&mouse_state.x>=login_x+268&&mouse_state.x<login_x+318){
+                        key=VALLY_KEY_ENTER;
+                    }else if(mouse_state.y>=login_top+56&&mouse_state.y<login_top+78&&mouse_state.x>=login_x+6&&mouse_state.x<login_x+260){
                         vally_u32 click=(mouse_state.x-(login_x+10))/12;login_text_cursor=click<login_length?click:login_length;
                     }
                 }else if(page==4&&mouse_state.y>=((boot_info->framebuffer.height-134)/2)+23&&mouse_state.y<((boot_info->framebuffer.height-134)/2)+93){
@@ -2023,9 +2028,6 @@ void kernel_main(const vally_boot_info *boot_info) {
                 }else if(page==0){
                     if(mouse_state.y>=bar_y&&mouse_state.x>=boot_info->framebuffer.width-68){
                         page_before_start=page;page=8;start_menu_page=0;start_selected=0;RENDER_ACTIVE_WINDOW();
-                    }else if(mouse_state.y>=bar_y&&mouse_state.x>=boot_info->framebuffer.width-126&&mouse_state.x<boot_info->framebuffer.width-70){
-                        if(is_window_app(page)){remember_window_geometry(page);visible_store(page,app_window_x,app_window_y,app_window_width,app_window_height);}
-                        page=3;login_length=0;login_text_cursor=0;login_password[0]=0;login_status=0;
                     }else if(mouse_state.y>=bar_y&&activate_taskbar_window(mouse_state.x,boot_info->framebuffer.width,&page,&app_window_x,&app_window_y,&app_window_width,&app_window_height)){
                         window_focus_changed=page_before_input!=page;RENDER_ACTIVE_WINDOW();
                     }else{
@@ -2112,14 +2114,12 @@ void kernel_main(const vally_boot_info *boot_info) {
                         }else{
                             app_window_x=restore_window_x;app_window_y=restore_window_y;app_window_width=restore_window_width;app_window_height=restore_window_height;app_window_maximized=0;
                         }
+                        remember_window_geometry(page);
                         RENDER_ACTIVE_WINDOW();
                     }else if(mouse_state.y>=bar_y&&activate_taskbar_window(mouse_state.x,boot_info->framebuffer.width,&page,&app_window_x,&app_window_y,&app_window_width,&app_window_height)){
                         window_focus_changed=page_before_input!=page;RENDER_ACTIVE_WINDOW();
                     }else if(mouse_state.y>=bar_y&&mouse_state.x>=boot_info->framebuffer.width-68){
                         page_before_start=page;page=8;start_menu_page=0;start_selected=0;RENDER_ACTIVE_WINDOW();
-                    }else if(mouse_state.y>=bar_y&&mouse_state.x>=boot_info->framebuffer.width-126&&mouse_state.x<boot_info->framebuffer.width-70){
-                        if(is_window_app(page)){remember_window_geometry(page);visible_store(page,app_window_x,app_window_y,app_window_width,app_window_height);}
-                        page=3;login_length=0;login_text_cursor=0;login_password[0]=0;login_status=0;
                     }else if(page==23&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+app_window_height){
                         vally_u32 local_y=mouse_state.y-(app_window_y+25);browser_editing=local_y>=30&&local_y<50;
                         if(!browser_editing&&local_y>=74){
@@ -2286,6 +2286,12 @@ void kernel_main(const vally_boot_info *boot_info) {
                 draw_window_chrome(boot_info,&kernel_themes[theme_index],page);
                 draw_taskbar(boot_info,&kernel_themes[theme_index],page);
             }
+        }
+        if(key==VALLY_KEY_LOCK&&(page==0||is_window_app(page)||page==8)){
+            if(page==8){page=page_before_start;page_before_start=0;}
+            if(is_window_app(page)){remember_window_geometry(page);visible_store(page,app_window_x,app_window_y,app_window_width,app_window_height);}
+            page=3;login_length=0;login_text_cursor=0;login_password[0]=0;login_status=0;
+            append_ui_transition(page_before_input,page,key);draw_login(boot_info,&kernel_themes[theme_index],saved_user.username,login_length,login_status,first_screen_ticks);continue;
         }
         if(key==VALLY_KEY_START&&(page==0||is_window_app(page))){
             page_before_start=page;page=8;start_menu_page=0;start_selected=0;
