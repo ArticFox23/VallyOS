@@ -39,7 +39,7 @@ BEARSSL_SOURCES = $(shell find $(BEARSSL_DIR)/src -type f -name '*.c' ! -name 's
 BEARSSL_OBJECTS = $(patsubst $(BEARSSL_DIR)/src/%.c,$(BUILD_DIR)/bearssl/%.obj,$(BEARSSL_SOURCES))
 endif
 
-.PHONY: all clean iso
+.PHONY: all clean iso test
 ifeq ($(MAKECMDGOALS),clean)
 all: $(BOOT_OUTPUT) $(KERNEL_OUTPUT)
 else ifeq ($(wildcard $(BEARSSL_DIR)/inc/bearssl.h),)
@@ -130,6 +130,10 @@ $(BOOT_OUTPUT): $(BOOT_OBJECTS) | $(EFI_DIR)
 
 $(KERNEL_OUTPUT): $(KERNEL_OBJECTS) | $(KERNEL_EFI_DIR)
 	$(LD) $(LDFLAGS) -entry:efi_main -out:$@ $(KERNEL_OBJECTS)
+
+test: | $(BUILD_DIR)
+	$(CC) -std=c11 -Wall -Wextra -I$(KERNEL_DIR) tests/storage_partition_test.c $(KERNEL_DIR)/partition.c $(KERNEL_DIR)/fs.c -o $(BUILD_DIR)/storage_partition_test
+	$(BUILD_DIR)/storage_partition_test
 
 iso: all
 	@command -v dd >/dev/null 2>&1 || { echo "Missing ISO tool: dd"; exit 1; }
