@@ -91,7 +91,7 @@ static int load_metadata(void) {
     for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i){
         fs_disk_entry *entry=&meta.entries[i];
         if(entry->used>1||entry->directory>1||entry->size>FS_DATA_CAPACITY||
-           !entry->parent[VALLY_FS_NAME_CAPACITY-1]||!entry->name[VALLY_FS_NAME_CAPACITY-1])return 0;
+           entry->parent[VALLY_FS_NAME_CAPACITY-1]||entry->name[VALLY_FS_NAME_CAPACITY-1])return 0;
         nodes[i].used=entry->used;nodes[i].directory=entry->directory;nodes[i].size=entry->size;
         if(!string_copy(nodes[i].parent,entry->parent,sizeof(nodes[i].parent))||
            !string_copy(nodes[i].name,entry->name,sizeof(nodes[i].name)))return 0;
