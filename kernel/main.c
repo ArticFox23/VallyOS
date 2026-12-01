@@ -1800,6 +1800,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING FILE SYSTEM",76);
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_STORAGE);
     fs_init();
+    if(fs_is_disk_backed())kernel_debug_marker("VALLY_VOFS_DISK_READY");
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
     append_pending_crash();
     append_session_start(boot_info);
