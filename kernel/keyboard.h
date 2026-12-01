@@ -21,6 +21,7 @@ typedef enum {
 } vally_key;
 
 vally_key keyboard_poll(char *character);
+int keyboard_cancel_requested(void);
 int keyboard_caps_lock_enabled(void);
 
 #endif
