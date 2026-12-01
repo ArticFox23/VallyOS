@@ -40,15 +40,28 @@ static int read_gpt(void){
 vally_partition_scan_result partition_scan(void){
     partition_total=0;scan_result=VALLY_PARTITION_SCAN_NONE;vally_u32 sectors=ide_disk_sectors();vally_u8 mbr[SECTOR_SIZE];
     if(sectors<2||!ide_disk_read_sector(0,mbr)||mbr[510]!=0x55||mbr[511]!=0xaa){scan_result=VALLY_PARTITION_SCAN_ERROR;return scan_result;}
-    int protective=0;for(vally_u32 i=0;i<4;++i)if(mbr[446+i*16+4]==0xee)protective=1;
-    if(protective)scan_result=read_gpt()?VALLY_PARTITION_SCAN_GPT:VALLY_PARTITION_SCAN_ERROR;
+    int protective=0,hybrid=0;
+    for(vally_u32 i=0;i<4;++i){
+        const vally_u8*entry=mbr+446+i*16;vally_u8 type=entry[4];
+        if(type==0xee){
+            if(protective||r32(entry+8)!=1||r32(entry+12)!=sectors-1)hybrid=1;
+            protective=1;
+        }else if(type!=0)hybrid=1;
+    }
+    if(hybrid){scan_result=VALLY_PARTITION_SCAN_ERROR;return scan_result;}
+    if(protective){
+        if(read_gpt())scan_result=VALLY_PARTITION_SCAN_GPT;
+        else{partition_total=0;scan_result=VALLY_PARTITION_SCAN_ERROR;}
+    }
     return scan_result;
 }
 vally_u32 partition_count(void){return partition_total;}
-int partition_get(vally_u32 i,vally_partition*out){if(!out||i>=partition_total)return 0;*out=partitions[i];return 1;}
+int partition_get(vally_u32 i,vally_partition*out){if(scan_result!=VALLY_PARTITION_SCAN_GPT||!out||i>=partition_total)return 0;*out=partitions[i];return 1;}
 int partition_find_vally_data(vally_partition*out){
     /* 7c6f4d11-2a56-4f41-9d56-56414c4c5946 in GPT byte order. */
     static const vally_u8 guid[16]={0x11,0x4d,0x6f,0x7c,0x56,0x2a,0x41,0x4f,0x9d,0x56,0x56,0x41,0x4c,0x4c,0x59,0x46};
-    for(vally_u32 i=0;i<partition_total;++i){vally_u32 j=0;while(j<16&&partitions[i].type_guid[j]==guid[j])++j;if(j==16)return partition_get(i,out);}
-    return 0;
+    if(scan_result!=VALLY_PARTITION_SCAN_GPT)return 0;
+    vally_u32 found=~0U;
+    for(vally_u32 i=0;i<partition_total;++i){vally_u32 j=0;while(j<16&&partitions[i].type_guid[j]==guid[j])++j;if(j==16){if(found!=~0U)return 0;found=i;}}
+    return found!=~0U&&partition_get(found,out);
 }
