@@ -36,7 +36,16 @@ static void set_partition(vally_u8*entry,const vally_u8*type,vally_u64 first,val
     memcpy(entry,type,16);entry[16]=1;put64(entry+32,first);put64(entry+40,last);
 }
 static void refresh_gpt_crcs(void){
-    vally_u8*entries=disk[2];put32(disk[1]+88,crc32(entries,512));put32(disk[1]+16,0);put32(disk[1]+16,crc32(disk[1],92));
+    vally_u8*entries=disk[2];
+    put32(disk[1]+88,crc32(entries,512));
+    put32(disk[1]+16,0);put32(disk[1]+16,crc32(disk[1],92));
+    memcpy(disk[TEST_SECTORS-2],entries,512);
+    memcpy(disk[TEST_SECTORS-1],disk[1],SECTOR_SIZE);
+    put64(disk[TEST_SECTORS-1]+24,TEST_SECTORS-1);
+    put64(disk[TEST_SECTORS-1]+32,1);
+    put64(disk[TEST_SECTORS-1]+72,TEST_SECTORS-2);
+    put32(disk[TEST_SECTORS-1]+16,0);
+    put32(disk[TEST_SECTORS-1]+16,crc32(disk[TEST_SECTORS-1],92));
 }
 static void build_gpt(int overlapping,int duplicate_vally,int hybrid_mbr){
     memset(disk,0,sizeof(disk));writes=0;writes_outside_vally=0;
@@ -49,7 +58,7 @@ static void build_gpt(int overlapping,int duplicate_vally,int hybrid_mbr){
     set_partition(entries+128,duplicate_vally?vally_guid:other_guid,
                   overlapping?TEST_VALLY_FIRST+100:3200,overlapping?TEST_VALLY_FIRST+200:3500);
     vally_u8*h=disk[1];memcpy(h,"EFI PART",8);put32(h+8,0x00010000);put32(h+12,92);
-    put64(h+24,1);put64(h+32,TEST_SECTORS-1);put64(h+40,34);put64(h+48,TEST_SECTORS-2);
+    put64(h+24,1);put64(h+32,TEST_SECTORS-1);put64(h+40,34);put64(h+48,TEST_SECTORS-34);
     put64(h+72,2);put32(h+80,4);put32(h+84,128);refresh_gpt_crcs();
 }
 static void test_valid_volume_is_confined_and_persistent(void){
@@ -74,6 +83,21 @@ static void test_rejects_bad_crc_without_writes(void){
     assert(fs_init()&&!fs_is_disk_backed());
     assert(writes==before);
 }
+static void test_rejects_bad_backup_gpt_without_writes(void){
+    build_gpt(0,0,0);disk[TEST_SECTORS-1][16]^=1;
+    assert(partition_scan()==VALLY_PARTITION_SCAN_ERROR);
+    vally_u32 before=writes;
+    assert(fs_init()&&!fs_is_disk_backed());
+    assert(writes==before);
+}
+static void test_rejects_divergent_backup_entries(void){
+    build_gpt(0,0,0);disk[TEST_SECTORS-2][0]^=1;
+    /* Refreshing its CRC proves the rejection is due to divergence, not corruption. */
+    put32(disk[TEST_SECTORS-1]+88,crc32(disk[TEST_SECTORS-2],512));
+    put32(disk[TEST_SECTORS-1]+16,0);
+    put32(disk[TEST_SECTORS-1]+16,crc32(disk[TEST_SECTORS-1],92));
+    assert(partition_scan()==VALLY_PARTITION_SCAN_ERROR);
+}
 static void test_rejects_hybrid_and_overlapping_tables(void){
     build_gpt(0,0,1);assert(partition_scan()==VALLY_PARTITION_SCAN_ERROR);
     build_gpt(1,0,0);assert(partition_scan()==VALLY_PARTITION_SCAN_ERROR);
@@ -85,6 +109,8 @@ static void test_rejects_ambiguous_data_partitions(void){
 int main(void){
     test_valid_volume_is_confined_and_persistent();
     test_rejects_bad_crc_without_writes();
+    test_rejects_bad_backup_gpt_without_writes();
+    test_rejects_divergent_backup_entries();
     test_rejects_hybrid_and_overlapping_tables();
     test_rejects_ambiguous_data_partitions();
     puts("GPT/VOFS safety checks passed");
