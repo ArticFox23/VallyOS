@@ -1,6 +1,9 @@
 #ifndef VALLY_FRAMEBUFFER_H
 #define VALLY_FRAMEBUFFER_H
 #include "boot_info.h"
+void framebuffer_begin_frame(const vally_boot_info *boot);
+void framebuffer_end_frame(const vally_boot_info *boot);
+vally_u32 framebuffer_get_pixel(const vally_boot_info *boot,vally_u32 x,vally_u32 y);
 void framebuffer_put_pixel(const vally_boot_info *boot, vally_u32 x, vally_u32 y, vally_u32 color);
 void framebuffer_fill_rect(const vally_boot_info *boot, vally_u32 x, vally_u32 y, vally_u32 width, vally_u32 height, vally_u32 color);
 void framebuffer_draw_text(const vally_boot_info *boot, vally_u32 x, vally_u32 y, vally_u32 scale, const char *text, vally_u32 color);
