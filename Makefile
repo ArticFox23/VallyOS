@@ -6,6 +6,9 @@ RMDIR = rm -rf
 SOURCE_DIR = boot/uefi
 KERNEL_DIR = kernel
 BUILD_DIR = build
+ISO_ROOT = $(BUILD_DIR)/iso
+ISO_IMAGE = $(BUILD_DIR)/VallyOS.iso
+EFI_BOOT_IMAGE = $(ISO_ROOT)/boot/efiboot.img
 EFI_DIR = $(BUILD_DIR)/EFI/BOOT
 KERNEL_EFI_DIR = $(BUILD_DIR)/EFI/VALLYOS
 
@@ -22,7 +25,7 @@ CFLAGS = --target=x86_64-pc-win32-coff \
 LDFLAGS = -subsystem:efi_application -nodefaultlib
 
 BOOT_OBJECTS = $(BUILD_DIR)/boot.obj $(BUILD_DIR)/console.obj $(BUILD_DIR)/loader.obj
-KERNEL_OBJECTS = $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/interrupts.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/memory_utils.obj $(BUILD_DIR)/ide_disk.obj $(BUILD_DIR)/pcnet.obj $(BUILD_DIR)/network.obj $(BUILD_DIR)/framebuffer.obj $(BUILD_DIR)/keyboard.obj $(BUILD_DIR)/mouse.obj $(BUILD_DIR)/fs.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/gop.obj $(BUILD_DIR)/ca_roots.obj $(BUILD_DIR)/tls.obj $(BUILD_DIR)/web.obj $(BUILD_DIR)/github_logs.obj $(BEARSSL_OBJECTS)
+KERNEL_OBJECTS = $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/interrupts.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/memory_utils.obj $(BUILD_DIR)/ide_disk.obj $(BUILD_DIR)/partition.obj $(BUILD_DIR)/pcnet.obj $(BUILD_DIR)/network.obj $(BUILD_DIR)/framebuffer.obj $(BUILD_DIR)/keyboard.obj $(BUILD_DIR)/mouse.obj $(BUILD_DIR)/fs.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/gop.obj $(BUILD_DIR)/ca_roots.obj $(BUILD_DIR)/tls.obj $(BUILD_DIR)/web.obj $(BUILD_DIR)/github_logs.obj $(BEARSSL_OBJECTS)
 BOOT_OUTPUT = $(EFI_DIR)/BOOTX64.EFI
 KERNEL_OUTPUT = $(KERNEL_EFI_DIR)/KERNEL.EFI
 BEARSSL_DIR = third_party/bearssl
@@ -36,7 +39,7 @@ BEARSSL_SOURCES = $(shell find $(BEARSSL_DIR)/src -type f -name '*.c' ! -name 's
 BEARSSL_OBJECTS = $(patsubst $(BEARSSL_DIR)/src/%.c,$(BUILD_DIR)/bearssl/%.obj,$(BEARSSL_SOURCES))
 endif
 
-.PHONY: all clean
+.PHONY: all clean iso
 ifeq ($(MAKECMDGOALS),clean)
 all: $(BOOT_OUTPUT) $(KERNEL_OUTPUT)
 else ifeq ($(wildcard $(BEARSSL_DIR)/inc/bearssl.h),)
@@ -80,6 +83,9 @@ $(BUILD_DIR)/memory_utils.obj: $(KERNEL_DIR)/memory_utils.c $(KERNEL_DIR)/memory
 $(BUILD_DIR)/ide_disk.obj: $(KERNEL_DIR)/ide_disk.c $(KERNEL_DIR)/ide_disk.h $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
+$(BUILD_DIR)/partition.obj: $(KERNEL_DIR)/partition.c $(KERNEL_DIR)/partition.h $(KERNEL_DIR)/ide_disk.h $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
+
 $(BUILD_DIR)/pcnet.obj: $(KERNEL_DIR)/pcnet.c $(KERNEL_DIR)/pcnet.h $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
@@ -113,7 +119,7 @@ $(BUILD_DIR)/keyboard.obj: $(KERNEL_DIR)/keyboard.c $(KERNEL_DIR)/keyboard.h | $
 $(BUILD_DIR)/mouse.obj: $(KERNEL_DIR)/mouse.c $(KERNEL_DIR)/mouse.h $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
-$(BUILD_DIR)/fs.obj: $(KERNEL_DIR)/fs.c $(KERNEL_DIR)/fs.h $(KERNEL_DIR)/boot_info.h $(KERNEL_DIR)/ide_disk.h | $(BUILD_DIR)
+$(BUILD_DIR)/fs.obj: $(KERNEL_DIR)/fs.c $(KERNEL_DIR)/fs.h $(KERNEL_DIR)/boot_info.h $(KERNEL_DIR)/ide_disk.h $(KERNEL_DIR)/partition.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
 $(BUILD_DIR)/kernel_entry.obj: $(KERNEL_DIR)/efi_entry.c $(KERNEL_DIR)/boot_info.h $(SOURCE_DIR)/gop.h $(SOURCE_DIR)/console.h | $(BUILD_DIR)
@@ -124,6 +130,21 @@ $(BOOT_OUTPUT): $(BOOT_OBJECTS) | $(EFI_DIR)
 
 $(KERNEL_OUTPUT): $(KERNEL_OBJECTS) | $(KERNEL_EFI_DIR)
 	$(LD) $(LDFLAGS) -entry:efi_main -out:$@ $(KERNEL_OBJECTS)
+
+iso: all
+	@for tool in dd mkfs.fat mmd mcopy xorriso; do command -v $tool >/dev/null 2>&1 || { echo "Missing ISO tool: $tool"; exit 1; }; done
+	@mkdir -p $(ISO_ROOT)/boot $(ISO_ROOT)/EFI/BOOT $(ISO_ROOT)/EFI/VALLYOS
+	@dd if=/dev/zero of=$(EFI_BOOT_IMAGE) bs=1M count=64 status=none
+	@mkfs.fat -F 32 $(EFI_BOOT_IMAGE)
+	@mmd -i $(EFI_BOOT_IMAGE) ::/EFI
+	@mmd -i $(EFI_BOOT_IMAGE) ::/EFI/BOOT ::/EFI/VALLYOS
+	@mcopy -i $(EFI_BOOT_IMAGE) $(BOOT_OUTPUT) ::/EFI/BOOT/BOOTX64.EFI
+	@mcopy -i $(EFI_BOOT_IMAGE) $(KERNEL_OUTPUT) ::/EFI/VALLYOS/KERNEL.EFI
+	@cp $(EFI_BOOT_IMAGE) $(ISO_ROOT)/boot/efiboot.img
+	@cp $(BOOT_OUTPUT) $(ISO_ROOT)/EFI/BOOT/BOOTX64.EFI
+	@cp $(KERNEL_OUTPUT) $(ISO_ROOT)/EFI/VALLYOS/KERNEL.EFI
+	@xorriso -as mkisofs -R -J -V VALLYOS -o $(ISO_IMAGE) -eltorito-alt-boot -e boot/efiboot.img -no-emul-boot $(ISO_ROOT)
+	@echo "Created $(ISO_IMAGE)"
 
 clean:
 	$(RMDIR) $(BUILD_DIR)
