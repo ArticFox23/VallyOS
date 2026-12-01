@@ -132,7 +132,11 @@ $(KERNEL_OUTPUT): $(KERNEL_OBJECTS) | $(KERNEL_EFI_DIR)
 	$(LD) $(LDFLAGS) -entry:efi_main -out:$@ $(KERNEL_OBJECTS)
 
 iso: all
-	@for tool in dd mkfs.fat mmd mcopy xorriso; do command -v $tool >/dev/null 2>&1 || { echo "Missing ISO tool: $tool"; exit 1; }; done
+	@command -v dd >/dev/null 2>&1 || { echo "Missing ISO tool: dd"; exit 1; }
+	@command -v mkfs.fat >/dev/null 2>&1 || { echo "Missing ISO tool: mkfs.fat"; exit 1; }
+	@command -v mmd >/dev/null 2>&1 || { echo "Missing ISO tool: mmd"; exit 1; }
+	@command -v mcopy >/dev/null 2>&1 || { echo "Missing ISO tool: mcopy"; exit 1; }
+	@command -v xorriso >/dev/null 2>&1 || { echo "Missing ISO tool: xorriso"; exit 1; }
 	@mkdir -p $(ISO_ROOT)/boot $(ISO_ROOT)/EFI/BOOT $(ISO_ROOT)/EFI/VALLYOS
 	@dd if=/dev/zero of=$(EFI_BOOT_IMAGE) bs=1M count=64 status=none
 	@mkfs.fat -F 32 $(EFI_BOOT_IMAGE)
