@@ -62,7 +62,7 @@ static char shifted_symbol(char ch) {
 }
 
 vally_key keyboard_poll(char *character) {
-    static int extended, released, scan_set, left_shift, right_shift;
+    static int extended, released, scan_set, left_shift, right_shift, windows_key_down;
     static vally_key held_key = VALLY_KEY_NONE;
     if (character) *character = 0;
 
@@ -94,6 +94,9 @@ vally_key keyboard_poll(char *character) {
     vally_key key = VALLY_KEY_NONE;
     char typed = 0;
     if (extended) {
+        if((scan_set==2&&(code==0x1f||code==0x27))||(scan_set!=2&&(code==0x5b||code==0x5c))){
+            windows_key_down=!is_release;extended=0;return VALLY_KEY_NONE;
+        }
         switch (code) {
             case 0x4b:key=VALLY_KEY_LEFT;scan_set=1;break;
             case 0x6b:key=VALLY_KEY_LEFT;scan_set=2;break;
@@ -134,6 +137,7 @@ vally_key keyboard_poll(char *character) {
     }
     extended=0;
 
+    if (key==VALLY_KEY_NONE&&typed=='l'&&windows_key_down&&!is_release){key=VALLY_KEY_LOCK;typed=0;}
     if (key==VALLY_KEY_NONE&&typed&&!is_release) {
         int upper=left_shift||right_shift;
         if ((typed>='a'&&typed<='z') && (upper!=caps_lock_state))
