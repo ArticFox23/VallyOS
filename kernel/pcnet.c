@@ -51,6 +51,7 @@ static vally_u8 station_address[6];
 static vally_u16 adapter_port;
 static vally_u8 pci_device, pci_function;
 static vally_u32 receive_index, transmit_index, initialized;
+static vally_u32 transmit_busy_count,transmit_error_count;
 
 static void pci_write_address(vally_u32 address) {
     __asm__ volatile ("outl %0, %1" : : "a"(address), "Nd"((vally_u16)PCI_CONFIG_ADDRESS));
@@ -173,7 +174,10 @@ int pcnet_init(void) {
 int pcnet_send(const void *frame,vally_u32 length) {
     if(!initialized||!frame||length<14||length>PCNET_MAX_FRAME)return 0;
     pcnet_descriptor *descriptor=&transmit_ring[transmit_index];
-    if(descriptor->status&DESC_OWN)return 0;
+    for(vally_u32 spin=0;spin<100000U&&(descriptor->status&DESC_OWN);++spin)
+        __asm__ volatile ("pause");
+    if(descriptor->status&DESC_OWN){++transmit_busy_count;return 0;}
+    if(descriptor->status&DESC_ERR)++transmit_error_count;
     vally_u8 *target=transmit_buffers[transmit_index];
     const vally_u8 *source=(const vally_u8 *)frame;
     for(vally_u32 i=0;i<length;++i)target[i]=source[i];
@@ -209,3 +213,5 @@ int pcnet_receive(void *frame,vally_u32 capacity,vally_u32 *length) {
     return valid?1:-1;
 }
 const vally_u8 *pcnet_mac_address(void) { return station_address; }
+vally_u32 pcnet_transmit_busy_count(void){return transmit_busy_count;}
+vally_u32 pcnet_transmit_error_count(void){return transmit_error_count;}
