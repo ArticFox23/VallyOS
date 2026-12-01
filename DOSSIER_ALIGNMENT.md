@@ -1,0 +1,40 @@
+# Verifica di allineamento al Dossier tecnico VallyOS
+
+Questo documento confronta il codice presente nel branch `codex/kernel-foundation` con gli obiettivi del dossier. È una fotografia iniziale, non una dichiarazione di conformità. Gli stati descrivono ciò che il prototipo fa oggi; ogni passaggio a “implementato” richiede codice e una verifica appropriata.
+
+## Principi e costituzione
+
+| Requisito | Stato iniziale | Evidenza / lavoro necessario |
+|---|---|---|
+| Controllo dell’utente, privacy predefinita e aggiornamenti non invasivi | Parziale | Accesso e impostazioni esistono; non ci sono ancora permessi per-processo, isolamento o un aggiornamento che chieda consenso. |
+| Sicurezza prioritaria e spiegazioni comprensibili | Parziale | La verifica TLS usa BearSSL; la gestione utenti e il kernel sono prototipali. I messaggi di errore e i log vanno resi coerenti tra i moduli. |
+| Efficienza, compatibilità con hardware non recente e semplicità | Parziale | UEFI x86-64, input PS/2 e PCnet sono supportati; il profilo timer cambia la frequenza dei tick, non il consumo o la frequenza CPU. |
+| Codice leggibile, documentato e verificabile | Da migliorare | Mancano contratti e confini stabili fra kernel, servizi, driver e applicazioni; questo registro avvia la verifica per componenti. |
+
+## Architettura e componenti
+
+| Area del dossier | Stato iniziale | Evidenza / lavoro necessario |
+|---|---|---|
+| Kernel ibrido, nucleo protetto e moduli separati | Non raggiunto | Le schermate sono gestite da un unico percorso in `kernel/main.c`; il task manager segnala che non esiste uno scheduler. Servono prima confini di servizio, memoria protetta, IPC e attività pianificate. |
+| Target x86-64/UEFI | Implementato in forma prototipale | Bootloader e kernel EFI sono compilati separatamente. La firma/verifica dell’immagine kernel descritta dal dossier non è ancora una funzione del progetto. |
+| Vally Graphical System (VGS) a livelli | Parziale | Desktop e finestre disegnano direttamente nel framebuffer GOP; compositor, driver grafici modulari e framework applicativo separato sono da realizzare. |
+| Vally Object File System (VOFS) originale | Parziale | Esiste un filesystem proprio con modalità RAM e un percorso IDE di base. Mancano modello a oggetti completo, permessi, versioni, cestino, compressione, cifratura e recupero dopo interruzioni. |
+| Vally Energy Management System (VEMS) | Non raggiunto | Le opzioni “prestazioni” regolano i tick del timer; gestione frequenza CPU, batteria, sospensione e ibernazione non risultano implementate. |
+| Vally Update System (VUS) e aggiornamenti atomici | Non implementato | Non ci sono canali, staging, controlli di compatibilità, punto di ripristino o rollback. Dipende da storage affidabile e rete; la ISO e l’updater restano fasi successive. |
+| Boot Manager e immagine VKI | Parziale | UEFI avvia file EFI separati; il formato `vally.kernel` e la verifica di integrità/firma previsti dal dossier non sono presenti. |
+| Servizi e driver | Parziale | PCnet, DHCP/IPv4, DNS, ICMP, UDP e un TCP minimale sono nel kernel; Wi-Fi e audio non sono disponibili. HTTPS usa BearSSL, sorgente fissata a una revisione nel Makefile. |
+
+## Dipendenze e autonomia
+
+BearSSL è una dipendenza di compilazione esterna, non un servizio remoto richiesto durante l’uso. La revisione è fissata nel Makefile, ma il build la scarica da un host GitHub e non ne verifica ancora un hash locale. Per TLS e X.509 non verrà sostituita con crittografia fatta in casa: prima servono una valutazione di sicurezza, requisiti e verifiche indipendenti. Le parti Vally-specifiche (driver PCnet, stack IP/TCP, browser, filesystem e UI) restano codice del progetto. Una successiva decisione può ridurre la dipendenza di build vendorizzando una revisione verificata e rispettandone la licenza.
+
+## Ordine di lavoro proposto
+
+1. Mantenere il branch compilabile e rendere espliciti gli errori fra moduli (lavoro attuale su TLS e log).
+2. Definire interfacce e ownership per driver, servizi e UI; documentare i limiti prima di introdurre processi.
+3. Costruire memoria protetta, scheduler e IPC, prerequisiti per il kernel ibrido e l’isolamento.
+4. Evolvere VOFS con persistenza, permessi, integrità e recupero, preservando i dati.
+5. Separare VGS e servizi; progettare VEMS con misure reali del dispositivo.
+6. Implementare VUS solo quando rete e storage supportano staging, verifica, rollback e consenso utente.
+
+Ogni modifica deve aggiornare la riga interessata con file, comportamento verificato e limiti rimasti. Non si dichiara una funzione pronta solo perché esistono una schermata, un comando o un nome nel codice.
