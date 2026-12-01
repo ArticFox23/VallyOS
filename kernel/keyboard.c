@@ -99,7 +99,13 @@ vally_key keyboard_poll(char *character) {
             case 0x48:key=VALLY_KEY_UP;scan_set=1;break;
             case 0x75:key=VALLY_KEY_UP;scan_set=2;break;
             case 0x50:key=VALLY_KEY_DOWN;scan_set=1;break;
+            case 0x47:key=VALLY_KEY_HOME;scan_set=1;break;
+            case 0x4f:key=VALLY_KEY_END;scan_set=1;break;
+            case 0x53:key=VALLY_KEY_DELETE;scan_set=1;break;
             case 0x72:key=VALLY_KEY_DOWN;scan_set=2;break;
+            case 0x6c:key=VALLY_KEY_HOME;scan_set=2;break;
+            case 0x69:key=VALLY_KEY_END;scan_set=2;break;
+            case 0x71:key=VALLY_KEY_DELETE;scan_set=2;break;
             default:break;
         }
     } else {
