@@ -144,7 +144,7 @@ static int read_response(const char *host,const char *path,vally_u32 *status,
     if(!result){
         vally_u32 failure=tls_last_status();
         static const char *messages[]={"HTTPS RESPONSE EMPTY","TCP CONNECT FAILED","UEFI CLOCK INVALID","TLS HANDSHAKE FAILED","HTTPS SEND FAILED","TLS CLOSED BEFORE HTTP RESPONSE","TLS RECEIVE FAILED","TLS RESPONSE INCOMPLETE"};
-        if(failure==TLS_STATUS_WRITE&&tls_last_ssl_error()==BR_ERR_X509_EXPIRED)
+        if(failure==TLS_STATUS_WRITE&&tls_last_certificate_date_error())
             copy_string(status_text,"TLS CERTIFICATE DATE INVALID - CHECK UEFI CLOCK",sizeof(status_text));
         else copy_string(status_text,failure<sizeof(messages)/sizeof(messages[0])?messages[failure]:"HTTPS FAILED",sizeof(status_text));
         log_web_event("TLS_TCP_FAIL",host,ip,failure,length);return 0;
