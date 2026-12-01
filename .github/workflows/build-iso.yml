@@ -25,7 +25,7 @@ jobs:
       - name: Install build, ISO, and UEFI test tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang lld make dosfstools mtools xorriso qemu-system-x86 ovmf tesseract-ocr
+          sudo apt-get install --yes clang lld make dosfstools mtools xorriso qemu-system-x86 ovmf
 
       - name: Test GPT scanner and VOFS write bounds
         run: make test
@@ -54,8 +54,7 @@ jobs:
             exit 1
           fi
           test -s build/qemu-screen.ppm
-          tesseract build/qemu-screen.ppm stdout 2>/dev/null | tee build/qemu-screen.txt
-          if ! grep -qi 'VALLYOS' build/qemu-screen.txt && ! grep -q 'VALLY_KERNEL_ENTER' build/qemu-boot.log; then
+          if ! grep -q 'VALLY_KERNEL_ENTER' build/qemu-boot.log; then
             echo "VallyOS UI/kernel marker was not found"
             cat build/qemu-serial.log || true
             cat build/qemu-boot.log || true
@@ -69,7 +68,6 @@ jobs:
           name: vallyos-boot-diagnostics-${{ github.sha }}
           path: |
             build/qemu-screen.ppm
-            build/qemu-screen.txt
             build/qemu-serial.log
             build/qemu-boot.log
           if-no-files-found: warn
