@@ -1,0 +1,986 @@
+From 54ae0f9ec6aa26890a64215b14d202072e4dd455 Mon Sep 17 00:00:00 2001
+From: Claude <claude@example.invalid>
+Date: Thu, 3 Dec 2026 09:57:41 +0000
+Subject: [PATCH] Fix BearSSL build, make log upload configurable, add licence
+ notice, remove empty/obsolete boot files, align names
+
+---
+ .github/workflows/build-iso.yml |   4 +--
+ DOSSIER_ALIGNMENT.md            |   7 +++--
+ LICENSE                         |  13 ++++++++
+ Makefile                        |   2 +-
+ README.md                       |  11 +++++--
+ SECURITY.md                     |   8 +++--
+ boot/menager/loader.c           |   0
+ boot/menager/loader.h           |   0
+ boot/menager/menu.c             |   0
+ boot/menager/menu.h             |   0
+ boot/uefi/Makefile              |  40 ------------------------
+ boot/uefi/boot.c                |   2 +-
+ boot/uefi/boot.h                |   0
+ boot/uefi/config.h              |   0
+ boot/uefi/legacy/start.asm      |  23 --------------
+ boot/uefi/memory.c              |   0
+ boot/uefi/memory.h              |   0
+ boot/uefi/security.c            |   0
+ build/BOOTX64.EFI               | Bin 63337 -> 0 bytes
+ kernel/fs.c                     |   2 +-
+ kernel/github_logs.c            |  53 +++++++++++++++++++++++++++++---
+ kernel/github_logs.h            |   3 ++
+ kernel/main.c                   |  16 +++++++---
+ 23 files changed, 98 insertions(+), 86 deletions(-)
+ create mode 100644 LICENSE
+ delete mode 100644 boot/menager/loader.c
+ delete mode 100644 boot/menager/loader.h
+ delete mode 100644 boot/menager/menu.c
+ delete mode 100644 boot/menager/menu.h
+ delete mode 100644 boot/uefi/Makefile
+ delete mode 100644 boot/uefi/boot.h
+ delete mode 100644 boot/uefi/config.h
+ delete mode 100644 boot/uefi/legacy/start.asm
+ delete mode 100644 boot/uefi/memory.c
+ delete mode 100644 boot/uefi/memory.h
+ delete mode 100644 boot/uefi/security.c
+ delete mode 100644 build/BOOTX64.EFI
+
+diff --git a/.github/workflows/build-iso.yml b/.github/workflows/build-iso.yml
+index 0c936fe..27accd9 100644
+--- a/.github/workflows/build-iso.yml
++++ b/.github/workflows/build-iso.yml
+@@ -2,10 +2,10 @@ name: Build UEFI ISO
+ 
+ on:
+   push:
+-    branches: [codex/kernel-foundation]
++    branches: [main, 'Dev-version-(iso-and-update-implement)', codex/kernel-foundation]
+     tags: ['v*']
+   pull_request:
+-    branches: [codex/kernel-foundation]
++    branches: [main, 'Dev-version-(iso-and-update-implement)', codex/kernel-foundation]
+   workflow_dispatch:
+ 
+ permissions:
+diff --git a/DOSSIER_ALIGNMENT.md b/DOSSIER_ALIGNMENT.md
+index 4cc5df6..b323dac 100644
+--- a/DOSSIER_ALIGNMENT.md
++++ b/DOSSIER_ALIGNMENT.md
+@@ -1,6 +1,6 @@
+ # Verifica di allineamento al Dossier tecnico VallyOS
+ 
+-Questo documento confronta il codice presente nel branch `codex/kernel-foundation` con gli obiettivi del dossier. È una verifica incrementale, non una dichiarazione di conformità. Gli stati descrivono ciò che il prototipo fa oggi; ogni passaggio a “implementato” richiede codice e una verifica appropriata.
++Questo documento confronta il codice presente nel ramo di sviluppo `Dev-version-(iso-and-update-implement)` con gli obiettivi del dossier. È una verifica incrementale, non una dichiarazione di conformità. Gli stati descrivono ciò che il prototipo fa oggi; ogni passaggio a “implementato” richiede codice e una verifica appropriata.
+ 
+ ## Principi e costituzione
+ 
+@@ -20,8 +20,9 @@ Questo documento confronta il codice presente nel branch `codex/kernel-foundatio
+ | Vally Graphical System (VGS) a livelli | Parziale | Il window manager in `kernel/main.c` mantiene finestre visibili/minimizzate e snap; lo stack Z è esplicito e Start si sovrappone alle finestre aperte. Il percorso di ridisegno completo usa ora un back buffer, che limita il flicker durante spostamento e resize; manca ancora un compositor con danni parziali e sincronizzazione col refresh. Driver grafici modulari e framework applicativo separato sono da realizzare. |
+ | Vally Object File System (VOFS) originale | Parziale | `kernel/partition.c` valida GPT in sola lettura (signature, CRC di header/entries primaria e di backup, puntatori reciproci, GUID disco, uguaglianza delle entry, limiti e overlap) e riconosce un GUID tipo partizione VallyOS dedicato. I test CI rifiutano CRC backup errato e copie divergenti prima di qualsiasi scrittura VOFS. VOFS può usare quell'intervallo e controlla ogni LBA rispetto ai limiti della partizione; mantiene anche il percorso legacy su disco grezzo con MBR vuoto e area riservata vuota. Nessuna tabella partizioni esistente viene modificata. In assenza di partizione compatibile si usa RAM; file e cartelle si perdono al riavvio e solo `DOCUMENTS/NOTE.TXT` ha una copia UEFI speciale. La UI non crea/ridimensiona partizioni; mancano journal, transazioni atomiche, permessi e recupero dopo interruzioni. |
+ | Vally Energy Management System (VEMS) | Non raggiunto | Le opzioni “prestazioni” regolano i tick del timer; gestione frequenza CPU, batteria, sospensione e ibernazione non risultano implementate. |
+-| Vally Update System (VUS) e aggiornamenti atomici | Non implementato | Mancano updater, manifest firmato, staging nell'inactive slot, verifica al boot, commit/rollback e pagina Windows Update in Impostazioni. Il prossimo disegno deve usare slot A/B e verifica crittografica offline della firma, con consenso prima del riavvio; non deve sovrascrivere l'immagine in uso. Richiede storage affidabile e boot manager capace di selezionare/ripristinare lo slot. |
+-| Boot Manager e immagine VKI | Parziale | UEFI avvia file EFI separati; il formato `vally.kernel`, la verifica immagine firmata e la selezione/rollback A/B previsti dal dossier non sono presenti. Il target `make iso` prepara una ISO El Torito UEFI con ESP FAT; richiede `mkfs.fat`, mtools e `xorriso`. Il run GitHub Actions 21 ha verificato il boot con QEMU/OVMF fino al marker della prima schermata di accesso/configurazione; l'hardware fisico non è verificato. |
++| Vally Update System (VUS) e aggiornamenti atomici | Non implementato | Mancano updater, manifest firmato, staging nell'inactive slot, verifica al boot, commit/rollback e pagina aggiornamenti (VUS) in Impostazioni. Il prossimo disegno deve usare slot A/B e verifica crittografica offline della firma, con consenso prima del riavvio; non deve sovrascrivere l'immagine in uso. Richiede storage affidabile e boot manager capace di selezionare/ripristinare lo slot. |
++| Boot Manager e immagine VKI | Parziale | Il bootloader (solo C, `boot/uefi`) si presenta come "Vally Boot Manager" nella schermata di errore; non c'è ancora codice Assembly di avvio, né menu di avvio (Normale/Recupero/Diagnostica), né Vally Sistema Fenice. I file vuoti e lo stub BIOS sono stati rimossi: si reintroducono solo con codice reale. |
++| Boot Manager e immagine VKI (dettaglio) | Parziale | UEFI avvia file EFI separati; il formato `vally.kernel`, la verifica immagine firmata e la selezione/rollback A/B previsti dal dossier non sono presenti. Il target `make iso` prepara una ISO El Torito UEFI con ESP FAT; richiede `mkfs.fat`, mtools e `xorriso`. Il run GitHub Actions 21 ha verificato il boot con QEMU/OVMF fino al marker della prima schermata di accesso/configurazione; l'hardware fisico non è verificato. |
+ | Servizi e driver | Parziale | PCnet, DHCP/IPv4, DNS, ICMP, UDP e un TCP minimale sono nel kernel; Wi-Fi e audio non sono disponibili. Il browser estrae testo e link da HTML, supporta query web e TLS; le risposte HTTP con framing ambiguo sono rifiutate e i corpi chunked o Content-Length troncati possono essere mostrati in modo parziale se TLS è rimasto verificato e il buffer si è riempito. Lo stack non implementa layout/CSS/JavaScript; siti grandi o dinamici possono fallire o risultare incompleti. La conversione dell’orologio usa l’epoca richiesta da BearSSL. HTTPS usa BearSSL, sorgente fissata a una revisione nel Makefile. |
+ 
+ ## Dipendenze e autonomia
+diff --git a/LICENSE b/LICENSE
+new file mode 100644
+index 0000000..05323e5
+--- /dev/null
++++ b/LICENSE
+@@ -0,0 +1,13 @@
++VallyOS - Principato di Eisverna
++Copyright (c) the VallyOS project. All rights reserved.
++
++VallyOS is NOT open source software. As stated in the technical dossier
++(licence: "Non open source"), no permission is granted to copy, modify,
++distribute or use this code, in whole or in part, without the written
++permission of the copyright holder.
++
++The code is visible on GitHub for development and review only.
++
++Third-party components keep their own licences: BearSSL (third_party/bearssl)
++is distributed under its own MIT-style licence, which must accompany any
++distribution of the compiled binaries.
+diff --git a/Makefile b/Makefile
+index 014ab74..b545911 100644
+--- a/Makefile
++++ b/Makefile
+@@ -30,7 +30,7 @@ BOOT_OUTPUT = $(EFI_DIR)/BOOTX64.EFI
+ KERNEL_OUTPUT = $(KERNEL_EFI_DIR)/KERNEL.EFI
+ BEARSSL_DIR = third_party/bearssl
+ BEARSSL_COMMIT = 3c040368f6791553610e362401db1efff4b4c5b8
+-BEARSSL_CFLAGS = -DBR_MSC=0 -DBR_USE_WIN32_TIME=0 -DBR_USE_WIN32_RAND=0 -DBR_USE_UNIX_TIME=0 -DBR_USE_URANDOM=0 -DBR_USE_GETENTROPY=0
++BEARSSL_CFLAGS = -DBR_MSC=0 -DBR_USE_WIN32_TIME=0 -DBR_USE_WIN32_RAND=0 -DBR_USE_UNIX_TIME=0 -DBR_USE_URANDOM=0 -DBR_USE_GETENTROPY=0 -DBR_AES_X86NI=0
+ ifeq ($(wildcard $(BEARSSL_DIR)/inc/bearssl.h),)
+ BEARSSL_SOURCES =
+ BEARSSL_OBJECTS =
+diff --git a/README.md b/README.md
+index 9f2a697..ad0bb0a 100644
+--- a/README.md
++++ b/README.md
+@@ -19,7 +19,7 @@ The implementation status against the full technical dossier is tracked in [DOSS
+ - **First boot:** Tab moves between fields; Enter advances or saves.
+ - **Sign-in/setup:** F2 opens a limited options page with Appearance, Restart, and Shut Down. Appearance changes the theme; full Settings are available after sign-in.
+ - **Desktop:** Click icons or Start with a PS/2 mouse; Start is at the right of the taskbar. Apps open in movable windows. Drag a title bar to move it, drag the bottom-right corner to resize, use the minimize, maximize/restore, and close buttons, and click a taskbar tab to restore a minimized app. Up to seven prototype app screens can stay open (four visible and three minimized). New apps open in a cascade without rearranging existing windows. Drag a title bar to a screen edge to snap left or right, or to a corner to snap into a quarter. Click a window or its taskbar tab to focus it. Up/Down and Enter also open desktop icons. Escape signs out.
+-- **Settings:** Up/Down or mouse selects Appearance, Language, Date and Time, Region, Performance, User Accounts, About This PC, System Logs, Task Manager, Network, or File Explorer; Enter opens or changes the selected item. From System Logs, press U to upload the current logs to the configured GitHub repository. This action requires a token entered with `LOGTOKEN` in the prompt; it is user-triggered and the token is kept in RAM. The clock editor uses Left/Right to choose a field, Up/Down to adjust it, and Enter to save.
++- **Settings:** Up/Down or mouse selects Appearance, Language, Date and Time, Region, Performance, User Accounts, About This PC, System Logs, Task Manager, Network, or File Explorer; Enter opens or changes the selected item. From System Logs, press U to upload the current logs to the configured GitHub repository. This action requires a token entered with `LOGTOKEN` and a target repository entered with `LOGREPO owner/name` in the prompt (optionally `LOGBRANCH name`; no repository is built in); it is user-triggered and the token is kept in RAM. The clock editor uses Left/Right to choose a field, Up/Down to adjust it, and Enter to save.
+ - **Appearance:** Left/Right previews themes; Enter saves; Escape returns to Settings.
+ - **Calculator:** Type up to nine digits per value; Tab selects the second value; Up/Down changes the operation; Enter calculates. **Calendar** shows the firmware date and time.
+ 
+@@ -44,8 +44,13 @@ Copy these files to the matching paths on a FAT-formatted EFI System Partition,
+ 
+ ## Project status and safety
+ 
+-VallyOS is an educational prototype. VOFS can mount a dedicated GPT partition with type GUID `7c6f4d11-2a56-4f41-9d56-56414c4c5946`, after read-only GPT CRC, bounds, and overlap checks; writes are bounded to that partition. It retains a legacy blank raw-disk path. Partition creation/resizing UI, journaling, and crash recovery are not implemented. Without a supported target the filesystem remains in RAM. The latest note is backed up in UEFI NVRAM; this does not preserve other files. The Windows-style updater is not implemented. `make iso` creates a UEFI ISO when packaging tools are installed. GitHub Actions verifies it under QEMU/OVMF through the first sign-in/setup screen; physical hardware remains unverified. VallyOS still lacks production-ready storage, networking, audio playback, scheduler, paging, and memory protection. TLS verification requires a correct firmware clock. The saved password check is a small non-cryptographic fingerprint, not secure password storage. Use only a throwaway test password.
++VallyOS is an educational prototype. VOFS can mount a dedicated GPT partition with type GUID `7c6f4d11-2a56-4f41-9d56-56414c4c5946`, after read-only GPT CRC, bounds, and overlap checks; writes are bounded to that partition. It retains a legacy blank raw-disk path. Partition creation/resizing UI, journaling, and crash recovery are not implemented. Without a supported target the filesystem remains in RAM. The latest note is backed up in UEFI NVRAM; this does not preserve other files. The Vally Update System (VUS) is not implemented. `make iso` creates a UEFI ISO when packaging tools are installed. GitHub Actions verifies it under QEMU/OVMF through the first sign-in/setup screen; physical hardware remains unverified. VallyOS still lacks production-ready storage, networking, audio playback, scheduler, paging, and memory protection. TLS verification requires a correct firmware clock. The saved password check is a small non-cryptographic fingerprint, not secure password storage. Use only a throwaway test password.
+ 
+ ## Italiano
+ 
+-VallyOS è un sistema operativo x86-64 sperimentale, costruito da zero nel Principato di Eisverna. Si avvia tramite UEFI e include registrazione, accesso, un desktop con Start e taskbar, impostazioni e informazioni di sistema. Prima dell'accesso F2 mostra solo Aspetto, Riavvia e Spegni; dopo l'accesso sono disponibili le impostazioni complete. Documents mantiene il file system in RAM e conserva l'ultima nota in una variabile UEFI non volatile: la nota sopravvive al riavvio, ma non viene scritta nel VDI. Il Task Manager mostra CPU stimata, memoria, letture/scritture del file system RAM e modalità video GOP. La rete include driver PCnet, DHCP/IPv4, DNS, ping, UDP, un client TCP minimale, TLS BearSSL e un browser HTTPS testuale; il TCP e la gestione HTTP sono ancora incompleti e possono fallire con server moderni. Wi-Fi non è implementato. La navigazione TLS dipende da un orologio firmware corretto, convertito in UTC se UEFI fornisce il fuso; la data passata a BearSSL usa giorni dall’anno 0 come richiesto dalla sua API. La persistenza su disco e la lettura del carico GPU restano limitate. All'avvio viene mostrato il logo VallyOS durante una breve attesa, poi si apre la schermata di accesso. Dopo il login il desktop mostra solo file e cartelle presenti nella directory VOFS `DESKTOP`; le icone di sistema si aprono da Start. Aprendo Start le finestre già aperte restano visibili dietro il menu. Le app si aprono in finestre spostabili e ridimensionabili: trascina la barra del titolo o l'angolo in basso a destra; **M** massimizza/ripristina e **X** chiude. Aprendo app da Start, le finestre esistenti restano nella loro posizione e la nuova si apre in cascata; clicca una finestra o la sua scheda taskbar per attivarla; l’ultima finestra attivata resta sopra le altre. Trascina la barra del titolo verso un bordo laterale per occupare metà schermo o verso un angolo per occupare un quarto. Start include Blocco Note, Esplora file, Impostazioni, Calendario, Calcolatrice, Browser e Lettore multimediale. Gestione attività, Rete, Questo PC/Esplora file e Log di sistema sono raggiungibili da Impostazioni. Sugli schermi bassi, Browser e Lettore multimediale sono nella seconda pagina Start. Puoi tenere aperte fino a sette schermate app: quattro visibili e tre minimizzate. Blocco Note scrive nella RAM e salva una copia dell'ultima nota nella memoria non volatile UEFI, non sul disco virtuale. Il browser accetta URL o parole di ricerca, mostra il testo HTML estratto e permette di spostare il cursore con frecce/Home/Fine; prompt, Blocco Note e campi di accesso/registrazione permettono l'inserimento nel mezzo. Le lettere minuscole hanno glifi distinti; Shift e Caps Lock cambiano il caso e la barra mostra lo stato Caps. Il tasto Windows apre Start; il pulsante LOCK nella barra torna all'accesso senza chiudere le finestre. Durante spostamento e resize il compositore usa un back buffer, con presentazione ancora limitata dal framebuffer GOP. Il lettore multimediale è una schermata segnaposto finché non esiste un driver audio. VallyOS Prompt supporta HELP, WHOAMI, RAM, FILES, VERIFY, DOWNLOAD, NET, DISK, UPTIME, TIME, CLEAR, VER, REBOOT e OFF. VERIFY mostra un checksum non crittografico dei documenti RAM; DOWNLOAD segnala che mancano il driver PCnet e lo stack di rete. La navigazione internet resta parziale: il browser estrae testo e link da HTML ma non esegue CSS o JavaScript; HTTPS richiede l'orologio UEFI corretto e una catena certificati valida. VOFS può usare un disco grezzo vuoto compatibile oppure una partizione GPT dedicata con tipo `7c6f4d11-2a56-4f41-9d56-56414c4c5946`; la tabella GPT viene verificata in sola lettura e il filesystem resta confinato alla partizione VallyOS. La creazione e il ridimensionamento delle partizioni dall'interfaccia non sono ancora implementati. Senza una partizione riconosciuta il sistema passa a RAM e i file si perdono al riavvio. Il Wi-Fi non è implementato. La sola nota ha una copia UEFI speciale. I log si possono inviare manualmente a GitHub dalla schermata Log con U dopo aver configurato LOGTOKEN nel prompt. Per creare una ISO UEFI usa `make iso` dopo aver installato dd, mkfs.fat, mtools e xorriso. GitHub Actions verifica il boot con QEMU/OVMF fino alla prima schermata di accesso/configurazione; l'avvio su hardware fisico resta da verificare. L'aggiornamento dalle Impostazioni non è ancora implementato. È un progetto didattico, non un sistema pronto per l'uso quotidiano.
++VallyOS è un sistema operativo x86-64 sperimentale, costruito da zero nel Principato di Eisverna. Si avvia tramite UEFI e include registrazione, accesso, un desktop con Start e taskbar, impostazioni e informazioni di sistema. Prima dell'accesso F2 mostra solo Aspetto, Riavvia e Spegni; dopo l'accesso sono disponibili le impostazioni complete. Documents mantiene il file system in RAM e conserva l'ultima nota in una variabile UEFI non volatile: la nota sopravvive al riavvio, ma non viene scritta nel VDI. Il Task Manager mostra CPU stimata, memoria, letture/scritture del file system RAM e modalità video GOP. La rete include driver PCnet, DHCP/IPv4, DNS, ping, UDP, un client TCP minimale, TLS BearSSL e un browser HTTPS testuale; il TCP e la gestione HTTP sono ancora incompleti e possono fallire con server moderni. Wi-Fi non è implementato. La navigazione TLS dipende da un orologio firmware corretto, convertito in UTC se UEFI fornisce il fuso; la data passata a BearSSL usa giorni dall’anno 0 come richiesto dalla sua API. La persistenza su disco e la lettura del carico GPU restano limitate. All'avvio viene mostrato il logo VallyOS durante una breve attesa, poi si apre la schermata di accesso. Dopo il login il desktop mostra solo file e cartelle presenti nella directory VOFS `DESKTOP`; le icone di sistema si aprono da Start. Aprendo Start le finestre già aperte restano visibili dietro il menu. Le app si aprono in finestre spostabili e ridimensionabili: trascina la barra del titolo o l'angolo in basso a destra; **M** massimizza/ripristina e **X** chiude. Aprendo app da Start, le finestre esistenti restano nella loro posizione e la nuova si apre in cascata; clicca una finestra o la sua scheda taskbar per attivarla; l’ultima finestra attivata resta sopra le altre. Trascina la barra del titolo verso un bordo laterale per occupare metà schermo o verso un angolo per occupare un quarto. Start include Blocco Note, Esplora file, Impostazioni, Calendario, Calcolatrice, Browser e Lettore multimediale. Gestione attività, Rete, Questo PC/Esplora file e Log di sistema sono raggiungibili da Impostazioni. Sugli schermi bassi, Browser e Lettore multimediale sono nella seconda pagina Start. Puoi tenere aperte fino a sette schermate app: quattro visibili e tre minimizzate. Blocco Note scrive nella RAM e salva una copia dell'ultima nota nella memoria non volatile UEFI, non sul disco virtuale. Il browser accetta URL o parole di ricerca, mostra il testo HTML estratto e permette di spostare il cursore con frecce/Home/Fine; prompt, Blocco Note e campi di accesso/registrazione permettono l'inserimento nel mezzo. Le lettere minuscole hanno glifi distinti; Shift e Caps Lock cambiano il caso e la barra mostra lo stato Caps. Il tasto Windows apre Start; il pulsante LOCK nella barra torna all'accesso senza chiudere le finestre. Durante spostamento e resize il compositore usa un back buffer, con presentazione ancora limitata dal framebuffer GOP. Il lettore multimediale è una schermata segnaposto finché non esiste un driver audio. VallyOS Prompt supporta HELP, WHOAMI, RAM, FILES, VERIFY, DOWNLOAD, NET, DISK, UPTIME, TIME, CLEAR, VER, REBOOT e OFF. VERIFY mostra un checksum non crittografico dei documenti RAM; DOWNLOAD segnala che mancano il driver PCnet e lo stack di rete. La navigazione internet resta parziale: il browser estrae testo e link da HTML ma non esegue CSS o JavaScript; HTTPS richiede l'orologio UEFI corretto e una catena certificati valida. VOFS può usare un disco grezzo vuoto compatibile oppure una partizione GPT dedicata con tipo `7c6f4d11-2a56-4f41-9d56-56414c4c5946`; la tabella GPT viene verificata in sola lettura e il filesystem resta confinato alla partizione VallyOS. La creazione e il ridimensionamento delle partizioni dall'interfaccia non sono ancora implementati. Senza una partizione riconosciuta il sistema passa a RAM e i file si perdono al riavvio. Il Wi-Fi non è implementato. La sola nota ha una copia UEFI speciale. I log si possono inviare manualmente a GitHub dalla schermata Log con U dopo aver configurato LOGTOKEN e LOGREPO nel prompt. Per creare una ISO UEFI usa `make iso` dopo aver installato dd, mkfs.fat, mtools e xorriso. GitHub Actions verifica il boot con QEMU/OVMF fino alla prima schermata di accesso/configurazione; l'avvio su hardware fisico resta da verificare. Il Vally Update System (VUS) non è ancora implementato. È un progetto didattico, non un sistema pronto per l'uso quotidiano.
++
++
++## Licence / Licenza
++
++VallyOS is not open source: see [LICENSE](LICENSE). VallyOS non è open source: vedi [LICENSE](LICENSE).
+diff --git a/SECURITY.md b/SECURITY.md
+index 5c4810d..22c5cfb 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -1,14 +1,16 @@
+ # Sicurezza di VallyOS
+ 
+-VallyOS è un prototipo didattico in fase di sviluppo. La branch `codex/kernel-foundation` non è pronta per proteggere dati sensibili e non deve essere presentata come un sistema operativo “bunker” o sicuro per la distribuzione a utenti.
++VallyOS è un prototipo didattico in fase di sviluppo. Questo ramo di sviluppo non è pronto per proteggere dati sensibili e non deve essere presentata come un sistema operativo “bunker” o sicuro per la distribuzione a utenti.
+ 
+ ## Stato attuale e limiti
+ 
+ - L’accesso usa un singolo account salvato in una variabile UEFI. Non esistono selezione multiutente, ruoli amministrativi o isolamento tra utenti.
+ - Il verificatore della password è un hash FNV-1a a 64 bit senza salt: non resiste agli attacchi offline. I dati dell’account non sono cifrati.
+-- VallyFS salva file in chiaro. La cancellazione sovrascrive il contenuto allocato quando possibile, ma non è una cancellazione forense garantita e non sostituisce la cifratura del disco.
++- VOFS salva file in chiaro. La cancellazione sovrascrive il contenuto allocato quando possibile, ma non è una cancellazione forense garantita e non sostituisce la cifratura del disco.
+ - Il kernel e le applicazioni non hanno ancora separazione di privilegi o un modello di processi isolati.
+-- Il probe PCnet rileva e resetta la scheda; non trasmette/riceve pacchetti e non offre DHCP, DNS o accesso Internet.
++- Il driver PCnet, DHCP, DNS e un client TCP minimale sono presenti, ma sono prototipi non verificati con pacchetti malformati: la rete va considerata non sicura.
++- Il caricamento del kernel (`KERNEL.EFI`) non controlla alcuna firma: il dossier prevede un'immagine `vally.kernel` con firma sempre verificata, non ancora implementata.
++- I log possono essere inviati a un repository GitHub solo su richiesta esplicita dell'utente, con `LOGTOKEN` e `LOGREPO` impostati a mano; il token resta solo in RAM e nessun repository è scritto nel codice.
+ - L’avvio sicuro, la verifica degli aggiornamenti, la cifratura del VDI e una revisione indipendente della sicurezza non sono implementati.
+ 
+ ## Condizioni minime prima di distribuire una ISO come sistema sicuro
+diff --git a/boot/menager/loader.c b/boot/menager/loader.c
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/boot/menager/loader.h b/boot/menager/loader.h
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/boot/menager/menu.c b/boot/menager/menu.c
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/boot/menager/menu.h b/boot/menager/menu.h
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/boot/uefi/Makefile b/boot/uefi/Makefile
+deleted file mode 100644
+index aa1d2b9..0000000
+--- a/boot/uefi/Makefile
++++ /dev/null
+@@ -1,40 +0,0 @@
+-# =============================================================================
+-# Vally OS - UEFI Boot Manager
+-# Versione 0.0.1 Seed
+-# =============================================================================
+-
+-CC = clang
+-
+-EFI_PATH = /usr
+-
+-BUILD = ../../build
+-
+-CFLAGS = \
+-	-fpic \
+-	-fshort-wchar \
+-	-mno-red-zone \
+-	-ffreestanding \
+-	-I$(EFI_PATH)/include/efi \
+-	-I$(EFI_PATH)/include/efi/x86_64
+-
+-LDFLAGS = \
+-	-nostdlib \
+-	-L$(EFI_PATH)/lib \
+-	-lefi
+-
+-
+-SOURCES = \
+-	boot.c \
+-	console.c
+-
+-
+-all: $(BUILD)/BOOTX64.EFI
+-
+-
+-$(BUILD)/BOOTX64.EFI: $(SOURCES)
+-	mkdir -p $(BUILD)
+-	$(CC) $(CFLAGS) $(SOURCES) -o $(BUILD)/BOOTX64.EFI $(LDFLAGS)
+-
+-
+-clean:
+-	rm -rf $(BUILD)
+\ No newline at end of file
+diff --git a/boot/uefi/boot.c b/boot/uefi/boot.c
+index 8048796..52eae89 100644
+--- a/boot/uefi/boot.c
++++ b/boot/uefi/boot.c
+@@ -16,7 +16,7 @@ static void show_error(efi_system_table *st) {
+     static const vally_theme theme = { .foreground = 0x0f, .background = 0x01 };
+     console_apply_theme(st, &theme);
+     console_clear(st);
+-    console_write(st, L"\r\n  V A L L Y O S\r\n\r\n");
++    console_write(st, L"\r\n  V A L L Y O S  -  Vally Boot Manager\r\n\r\n");
+     console_write(st, L"  The kernel could not start. Check EFI/VALLYOS/KERNEL.EFI.\r\n");
+     console_write(st, L"  Press any key to return to firmware.\r\n");
+     wait_for_key(st);
+diff --git a/boot/uefi/boot.h b/boot/uefi/boot.h
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/boot/uefi/config.h b/boot/uefi/config.h
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/boot/uefi/legacy/start.asm b/boot/uefi/legacy/start.asm
+deleted file mode 100644
+index 403f62c..0000000
+--- a/boot/uefi/legacy/start.asm
++++ /dev/null
+@@ -1,23 +0,0 @@
+-; =============================================================================
+-; Project : Vally OS
+-; File    : start.asm
+-; Module  : Vally Boot Manager
+-; Author  : Vally Project
+-; Version : 0.0.1 Seed
+-; License : MIT
+-; =============================================================================
+-
+-BITS 64
+-
+-section .text
+-global _start
+-
+-_start:
+-
+-    ; Il codice arriverà qui nelle prossime versioni.
+-
+-.loop:
+-    jmp .loop
+-
+-; Riservato al futuro percorso di avvio legacy BIOS.
+-; VallyOS usa UEFI come percorso principale.
+\ No newline at end of file
+diff --git a/boot/uefi/memory.c b/boot/uefi/memory.c
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/boot/uefi/memory.h b/boot/uefi/memory.h
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/boot/uefi/security.c b/boot/uefi/security.c
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/build/BOOTX64.EFI b/build/BOOTX64.EFI
+deleted file mode 100644
+index 2938110d13cd3366cdccaeef03c6240ac12fddb5..0000000000000000000000000000000000000000
+GIT binary patch
+literal 0
+HcmV?d00001
+
+literal 63337
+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
+YM7I#h9T11FR<hk2qlVG8h!*Yq7vnKN8~^|S
+
+diff --git a/kernel/fs.c b/kernel/fs.c
+index febb9ae..f4d4f0f 100644
+--- a/kernel/fs.c
++++ b/kernel/fs.c
+@@ -118,7 +118,7 @@ static int prepare_disk(void) {
+         if(partition.sector_count<(FS_REQUIRED_SECTORS-FS_SUPER_LBA))return 0;
+         fs_disk_base=partition.first_lba;fs_disk_sector_count=partition.sector_count;fs_partition_mode=1;
+     }else{
+-        /* Legacy raw-disk mode: only accept an empty MBR and blank VallyFS area. */
++        /* Legacy raw-disk mode: only accept an empty MBR and blank VOFS area. */
+         fs_disk_base=0;fs_disk_sector_count=ide_disk_sectors();fs_partition_mode=0;
+         if(ide_disk_sectors()<FS_REQUIRED_SECTORS)return 0;
+         vally_u16 first[256];
+diff --git a/kernel/github_logs.c b/kernel/github_logs.c
+index 25ba353..b98b7ec 100644
+--- a/kernel/github_logs.c
++++ b/kernel/github_logs.c
+@@ -11,6 +11,8 @@ extern int efi_get_time(vally_system_time *time);
+ #define LOG_JSON_CAP 11264U
+ 
+ static char github_token[128];
++static char log_repository[96];
++static char log_branch[96];
+ static char log_path[192];
+ static unsigned char snapshot[LOG_SNAPSHOT_CAP];
+ static char json_body[LOG_JSON_CAP];
+@@ -42,7 +44,42 @@ int github_logs_set_token(const char *token){
+     for(vally_u32 i=0;i<n;++i)github_token[i]=token[i];
+     github_token[n]=0;return 1;
+ }
+-int github_logs_configured(void){return github_token[0]!=0;}
++static void clear_text(char *buffer,vally_u32 size){for(vally_u32 i=0;i<size;++i)buffer[i]=0;}
++static int off_text(const char *s){return s[0]=='O'&&s[1]=='F'&&s[2]=='F'&&!s[3];}
++
++/* Repository as owner/name: exactly one slash, letters, digits, dot, dash, underscore. */
++int github_logs_set_repository(const char *repository){
++    if(!repository)return 0;
++    if(off_text(repository)){clear_text(log_repository,sizeof(log_repository));return 1;}
++    vally_u32 n=text_size(repository),slashes=0;
++    if(n<3||n>=sizeof(log_repository))return 0;
++    for(vally_u32 i=0;i<n;++i){
++        char c=repository[i];
++        if(c=='/'){if(i==0||i==n-1||++slashes>1)return 0;}
++        else if(!token_character(c)&&c!='.')return 0;
++    }
++    if(slashes!=1)return 0;
++    for(vally_u32 i=0;i<n;++i)log_repository[i]=repository[i];
++    log_repository[n]=0;return 1;
++}
++
++/* Branch is optional; empty or OFF means the repository default branch. */
++int github_logs_set_branch(const char *branch){
++    if(!branch)return 0;
++    if(!branch[0]||off_text(branch)){clear_text(log_branch,sizeof(log_branch));return 1;}
++    vally_u32 n=text_size(branch);
++    if(n>=sizeof(log_branch))return 0;
++    for(vally_u32 i=0;i<n;++i){
++        char c=branch[i];
++        if(c<=0x20||c>=0x7f||c=='"'||c=='\\')return 0;
++    }
++    for(vally_u32 i=0;i<n;++i)log_branch[i]=branch[i];
++    log_branch[n]=0;return 1;
++}
++
++/* Upload needs both a token and a target repository: nothing is built in. */
++int github_logs_configured(void){return github_token[0]!=0&&log_repository[0]!=0;}
++int github_logs_has_token(void){return github_token[0]!=0;}
+ 
+ static int append_base64(const unsigned char *src,vally_u32 length,vally_u32 *used){
+     static const char alphabet[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+@@ -60,7 +97,10 @@ static int append_base64(const unsigned char *src,vally_u32 length,vally_u32 *us
+ }
+ static int build_path(void){
+     vally_system_time now={0};vally_u32 n=0;
+-    if(!append_text(log_path,&n,sizeof(log_path),"/repos/ArticFox23/VallyOS/contents/logs/vallyos-"))return 0;
++    if(!log_repository[0])return 0;
++    if(!append_text(log_path,&n,sizeof(log_path),"/repos/")||
++       !append_text(log_path,&n,sizeof(log_path),log_repository)||
++       !append_text(log_path,&n,sizeof(log_path),"/contents/logs/vallyos-"))return 0;
+     if(efi_get_time(&now)){
+         if(!append_number(log_path,&n,sizeof(log_path),now.year))return 0;
+         if(now.month<10&&!append_text(log_path,&n,sizeof(log_path),"0"))return 0;
+@@ -80,7 +120,7 @@ static int build_path(void){
+            append_text(log_path,&n,sizeof(log_path),".json");
+ }
+ int github_logs_upload(void){
+-    if(!github_token[0])return 0;
++    if(!github_logs_configured())return 0;
+     vally_u32 system_len=fs_read("","SYSTEM.LOG",(char *)snapshot,LOG_PART_CAP);
+     if(system_len>LOG_PART_CAP)system_len=LOG_PART_CAP;
+     vally_u32 used=system_len;
+@@ -90,7 +130,12 @@ int github_logs_upload(void){
+     if(perf_len>sizeof(snapshot)-used)perf_len=sizeof(snapshot)-used;
+     used+=perf_len;
+     vally_u32 json_used=0;
+-    if(!append_text(json_body,&json_used,sizeof(json_body),"{\"message\":\"VallyOS automatic system logs\",\"branch\":\"codex/kernel-foundation\",\"content\":\"")||
++    /* The upload is always requested by the user (U in Logs or LOGUPLOAD). */
++    if(!append_text(json_body,&json_used,sizeof(json_body),"{\"message\":\"VallyOS system logs (upload requested by the user)\""))return 0;
++    if(log_branch[0]&&(!append_text(json_body,&json_used,sizeof(json_body),",\"branch\":\"")||
++       !append_text(json_body,&json_used,sizeof(json_body),log_branch)||
++       !append_text(json_body,&json_used,sizeof(json_body),"\"")))return 0;
++    if(!append_text(json_body,&json_used,sizeof(json_body),",\"content\":\"")||
+        !append_base64(snapshot,used,&json_used)||
+        !append_text(json_body,&json_used,sizeof(json_body),"\"}"))return 0;
+     if(!build_path())return 0;
+diff --git a/kernel/github_logs.h b/kernel/github_logs.h
+index 17fcd22..49990c6 100644
+--- a/kernel/github_logs.h
++++ b/kernel/github_logs.h
+@@ -1,6 +1,9 @@
+ #ifndef VALLY_GITHUB_LOGS_H
+ #define VALLY_GITHUB_LOGS_H
+ int github_logs_set_token(const char *token);
++int github_logs_set_repository(const char *repository);
++int github_logs_set_branch(const char *branch);
++int github_logs_has_token(void);
+ int github_logs_configured(void);
+ int github_logs_upload(void);
+ #endif
+diff --git a/kernel/main.c b/kernel/main.c
+index 8eda8bf..915c757 100644
+--- a/kernel/main.c
++++ b/kernel/main.c
+@@ -483,7 +483,7 @@ static void prompt_history_recall(int direction,char *line,vally_u32 *length,val
+ static void execute_prompt_command(const char *command,const char *username,char *directory,char *output,vally_u32 cap){
+     output[0]=0;
+     const char *arg;
+-    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS UDPSEND UDPRECV TCPSEND LOGTOKEN LOGUPLOAD TIME REBOOT SHUTDOWN",cap);
++    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS UDPSEND UDPRECV TCPSEND LOGTOKEN LOGREPO LOGBRANCH LOGUPLOAD TIME REBOOT SHUTDOWN",cap);
+     else if(command_equal(command,"WHOAMI"))copy_text(output,username,cap);
+     else if(command_equal(command,"RAM")){
+         vally_u32 n=0;copy_text(output,"FREE RAM MB: ",cap);
+@@ -541,10 +541,16 @@ static void execute_prompt_command(const char *command,const char *username,char
+         append_value(output,p,hash);while(output[p])++p;output[p++]=' ';append_value(output,p,checked);
+     }else if((arg=prompt_argument(command,"LOGTOKEN"))!=0){
+         if(!github_logs_set_token(arg))copy_text(output,"TOKEN INVALID; USE LOGTOKEN OFF TO CLEAR",cap);
+-        else if(!github_logs_configured()){github_log_due_ms=~0ULL;copy_text(output,"GITHUB LOG UPLOAD DISABLED",cap);}
++        else if(!github_logs_configured()){github_log_due_ms=~0ULL;copy_text(output,github_logs_has_token()?"TOKEN IN RAM; NOW SET LOGREPO OWNER/NAME":"GITHUB LOG UPLOAD DISABLED",cap);}
+         else{github_log_due_ms=~0ULL;copy_text(output,"TOKEN IN RAM; PRESS U IN LOGS OR LOGUPLOAD",cap);}
++    }else if((arg=prompt_argument(command,"LOGREPO"))!=0){
++        if(!github_logs_set_repository(arg))copy_text(output,"REPOSITORY INVALID; USE OWNER/NAME OR OFF",cap);
++        else{github_log_due_ms=~0ULL;copy_text(output,github_logs_configured()?"LOG REPOSITORY SET; PRESS U IN LOGS OR LOGUPLOAD":"LOG REPOSITORY CLEARED OR TOKEN MISSING",cap);}
++    }else if((arg=prompt_argument(command,"LOGBRANCH"))!=0){
++        if(!github_logs_set_branch(arg))copy_text(output,"BRANCH INVALID; USE A NAME OR OFF",cap);
++        else copy_text(output,"LOG BRANCH SET (EMPTY OR OFF = DEFAULT BRANCH)",cap);
+     }else if(command_equal(command,"LOGUPLOAD")){
+-        if(!github_logs_configured())copy_text(output,"SET A TOKEN FIRST WITH LOGTOKEN",cap);
++        if(!github_logs_configured())copy_text(output,"SET LOGTOKEN AND LOGREPO FIRST",cap);
+         else{github_log_due_ms=timer_milliseconds();copy_text(output,"LOG UPLOAD QUEUED",cap);}
+     }else if((arg=prompt_argument(command,"PING"))!=0){
+         vally_u32 target=0,count=4,replies=0,total_ms=0;
+@@ -657,7 +663,7 @@ static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics
+     (void)output;
+     framebuffer_clear(boot,theme->background);
+     framebuffer_fill_rect(boot,0,0,boot->framebuffer.width,26,theme->accent);
+-    framebuffer_draw_text(boot,10,38,1,"HELP DNS UDP TCP LOGTOKEN LOGUPLOAD",theme->foreground);
++    framebuffer_draw_text(boot,10,38,1,"HELP DNS UDP TCP LOGTOKEN LOGREPO LOGUPLOAD",theme->foreground);
+     vally_u32 input_y=boot->framebuffer.height>42?boot->framebuffer.height-30:12;
+     vally_u32 rows=input_y>58?(input_y-58)/22:1;
+     vally_u32 count=prompt_history_count<rows?prompt_history_count:rows;
+@@ -867,7 +873,7 @@ static void draw_logs(const vally_boot_info *boot,const vally_graphics_theme *th
+     if(github_upload_status)draw_centered_text(boot,fb->height-25,
+         github_upload_status==1?ui_text("LOGS UPLOADED TO GITHUB","LOG INVIATI A GITHUB"):
+         github_upload_status==2?ui_text("GITHUB UPLOAD FAILED","INVIO GITHUB NON RIUSCITO"):
+-                               ui_text("SET TOKEN WITH PROMPT LOGTOKEN","IMPOSTA TOKEN CON LOGTOKEN"),
++                               ui_text("SET LOGTOKEN AND LOGREPO IN PROMPT","IMPOSTA LOGTOKEN E LOGREPO NEL PROMPT"),
+         github_upload_status==1?theme->accent:theme->error);
+     draw_centered_text(boot,fb->height-13,ui_text("LEFT RIGHT FILE UP DOWN SCROLL U UPLOAD ESC BACK","SX DX FILE SU GIU SCORRI U INVIA ESC INDIETRO"),theme->foreground);
+ }
+-- 
+2.43.0
+
