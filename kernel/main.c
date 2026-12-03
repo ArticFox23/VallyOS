@@ -483,7 +483,7 @@ static void prompt_history_recall(int direction,char *line,vally_u32 *length,val
 static void execute_prompt_command(const char *command,const char *username,char *directory,char *output,vally_u32 cap){
     output[0]=0;
     const char *arg;
-    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS UDPSEND UDPRECV TCPSEND LOGTOKEN LOGUPLOAD TIME REBOOT SHUTDOWN",cap);
+    if(command_equal(command,"HELP"))copy_text(output,"HELP DIR CD TYPE ECHO WRITE DEL COPY MOVE WHOAMI RAM NET DNS UDPSEND UDPRECV TCPSEND LOGTOKEN LOGREPO LOGBRANCH LOGUPLOAD TIME REBOOT SHUTDOWN",cap);
     else if(command_equal(command,"WHOAMI"))copy_text(output,username,cap);
     else if(command_equal(command,"RAM")){
         vally_u32 n=0;copy_text(output,"FREE RAM MB: ",cap);
@@ -541,10 +541,16 @@ static void execute_prompt_command(const char *command,const char *username,char
         append_value(output,p,hash);while(output[p])++p;output[p++]=' ';append_value(output,p,checked);
     }else if((arg=prompt_argument(command,"LOGTOKEN"))!=0){
         if(!github_logs_set_token(arg))copy_text(output,"TOKEN INVALID; USE LOGTOKEN OFF TO CLEAR",cap);
-        else if(!github_logs_configured()){github_log_due_ms=~0ULL;copy_text(output,"GITHUB LOG UPLOAD DISABLED",cap);}
+        else if(!github_logs_configured()){github_log_due_ms=~0ULL;copy_text(output,github_logs_has_token()?"TOKEN IN RAM; NOW SET LOGREPO OWNER/NAME":"GITHUB LOG UPLOAD DISABLED",cap);}
         else{github_log_due_ms=~0ULL;copy_text(output,"TOKEN IN RAM; PRESS U IN LOGS OR LOGUPLOAD",cap);}
+    }else if((arg=prompt_argument(command,"LOGREPO"))!=0){
+        if(!github_logs_set_repository(arg))copy_text(output,"REPOSITORY INVALID; USE OWNER/NAME OR OFF",cap);
+        else{github_log_due_ms=~0ULL;copy_text(output,github_logs_configured()?"LOG REPOSITORY SET; PRESS U IN LOGS OR LOGUPLOAD":"LOG REPOSITORY CLEARED OR TOKEN MISSING",cap);}
+    }else if((arg=prompt_argument(command,"LOGBRANCH"))!=0){
+        if(!github_logs_set_branch(arg))copy_text(output,"BRANCH INVALID; USE A NAME OR OFF",cap);
+        else copy_text(output,"LOG BRANCH SET (EMPTY OR OFF = DEFAULT BRANCH)",cap);
     }else if(command_equal(command,"LOGUPLOAD")){
-        if(!github_logs_configured())copy_text(output,"SET A TOKEN FIRST WITH LOGTOKEN",cap);
+        if(!github_logs_configured())copy_text(output,"SET LOGTOKEN AND LOGREPO FIRST",cap);
         else{github_log_due_ms=timer_milliseconds();copy_text(output,"LOG UPLOAD QUEUED",cap);}
     }else if((arg=prompt_argument(command,"PING"))!=0){
         vally_u32 target=0,count=4,replies=0,total_ms=0;
@@ -657,7 +663,7 @@ static void draw_command_prompt(const vally_boot_info *boot,const vally_graphics
     (void)output;
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,boot->framebuffer.width,26,theme->accent);
-    framebuffer_draw_text(boot,10,38,1,"HELP DNS UDP TCP LOGTOKEN LOGUPLOAD",theme->foreground);
+    framebuffer_draw_text(boot,10,38,1,"HELP DNS UDP TCP LOGTOKEN LOGREPO LOGUPLOAD",theme->foreground);
     vally_u32 input_y=boot->framebuffer.height>42?boot->framebuffer.height-30:12;
     vally_u32 rows=input_y>58?(input_y-58)/22:1;
     vally_u32 count=prompt_history_count<rows?prompt_history_count:rows;
@@ -867,7 +873,7 @@ static void draw_logs(const vally_boot_info *boot,const vally_graphics_theme *th
     if(github_upload_status)draw_centered_text(boot,fb->height-25,
         github_upload_status==1?ui_text("LOGS UPLOADED TO GITHUB","LOG INVIATI A GITHUB"):
         github_upload_status==2?ui_text("GITHUB UPLOAD FAILED","INVIO GITHUB NON RIUSCITO"):
-                               ui_text("SET TOKEN WITH PROMPT LOGTOKEN","IMPOSTA TOKEN CON LOGTOKEN"),
+                               ui_text("SET LOGTOKEN AND LOGREPO IN PROMPT","IMPOSTA LOGTOKEN E LOGREPO NEL PROMPT"),
         github_upload_status==1?theme->accent:theme->error);
     draw_centered_text(boot,fb->height-13,ui_text("LEFT RIGHT FILE UP DOWN SCROLL U UPLOAD ESC BACK","SX DX FILE SU GIU SCORRI U INVIA ESC INDIETRO"),theme->foreground);
 }

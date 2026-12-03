@@ -1,14 +1,16 @@
 # Sicurezza di VallyOS
 
-VallyOS è un prototipo didattico in fase di sviluppo. La branch `codex/kernel-foundation` non è pronta per proteggere dati sensibili e non deve essere presentata come un sistema operativo “bunker” o sicuro per la distribuzione a utenti.
+VallyOS è un prototipo didattico in fase di sviluppo. Questo ramo di sviluppo non è pronto per proteggere dati sensibili e non deve essere presentata come un sistema operativo “bunker” o sicuro per la distribuzione a utenti.
 
 ## Stato attuale e limiti
 
 - L’accesso usa un singolo account salvato in una variabile UEFI. Non esistono selezione multiutente, ruoli amministrativi o isolamento tra utenti.
 - Il verificatore della password è un hash FNV-1a a 64 bit senza salt: non resiste agli attacchi offline. I dati dell’account non sono cifrati.
-- VallyFS salva file in chiaro. La cancellazione sovrascrive il contenuto allocato quando possibile, ma non è una cancellazione forense garantita e non sostituisce la cifratura del disco.
+- VOFS salva file in chiaro. La cancellazione sovrascrive il contenuto allocato quando possibile, ma non è una cancellazione forense garantita e non sostituisce la cifratura del disco.
 - Il kernel e le applicazioni non hanno ancora separazione di privilegi o un modello di processi isolati.
-- Il probe PCnet rileva e resetta la scheda; non trasmette/riceve pacchetti e non offre DHCP, DNS o accesso Internet.
+- Il driver PCnet, DHCP, DNS e un client TCP minimale sono presenti, ma sono prototipi non verificati con pacchetti malformati: la rete va considerata non sicura.
+- Il caricamento del kernel (`KERNEL.EFI`) non controlla alcuna firma: il dossier prevede un'immagine `vally.kernel` con firma sempre verificata, non ancora implementata.
+- I log possono essere inviati a un repository GitHub solo su richiesta esplicita dell'utente, con `LOGTOKEN` e `LOGREPO` impostati a mano; il token resta solo in RAM e nessun repository è scritto nel codice.
 - L’avvio sicuro, la verifica degli aggiornamenti, la cifratura del VDI e una revisione indipendente della sicurezza non sono implementati.
 
 ## Condizioni minime prima di distribuire una ISO come sistema sicuro

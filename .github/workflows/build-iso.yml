@@ -2,10 +2,10 @@ name: Build UEFI ISO
 
 on:
   push:
-    branches: [codex/kernel-foundation]
+    branches: [main, 'Dev-version-(iso-and-update-implement)', codex/kernel-foundation]
     tags: ['v*']
   pull_request:
-    branches: [codex/kernel-foundation]
+    branches: [main, 'Dev-version-(iso-and-update-implement)', codex/kernel-foundation]
   workflow_dispatch:
 
 permissions:

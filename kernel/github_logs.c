@@ -11,6 +11,8 @@ extern int efi_get_time(vally_system_time *time);
 #define LOG_JSON_CAP 11264U
 
 static char github_token[128];
+static char log_repository[96];
+static char log_branch[96];
 static char log_path[192];
 static unsigned char snapshot[LOG_SNAPSHOT_CAP];
 static char json_body[LOG_JSON_CAP];
@@ -42,7 +44,42 @@ int github_logs_set_token(const char *token){
     for(vally_u32 i=0;i<n;++i)github_token[i]=token[i];
     github_token[n]=0;return 1;
 }
-int github_logs_configured(void){return github_token[0]!=0;}
+static void clear_text(char *buffer,vally_u32 size){for(vally_u32 i=0;i<size;++i)buffer[i]=0;}
+static int off_text(const char *s){return s[0]=='O'&&s[1]=='F'&&s[2]=='F'&&!s[3];}
+
+/* Repository as owner/name: exactly one slash, letters, digits, dot, dash, underscore. */
+int github_logs_set_repository(const char *repository){
+    if(!repository)return 0;
+    if(off_text(repository)){clear_text(log_repository,sizeof(log_repository));return 1;}
+    vally_u32 n=text_size(repository),slashes=0;
+    if(n<3||n>=sizeof(log_repository))return 0;
+    for(vally_u32 i=0;i<n;++i){
+        char c=repository[i];
+        if(c=='/'){if(i==0||i==n-1||++slashes>1)return 0;}
+        else if(!token_character(c)&&c!='.')return 0;
+    }
+    if(slashes!=1)return 0;
+    for(vally_u32 i=0;i<n;++i)log_repository[i]=repository[i];
+    log_repository[n]=0;return 1;
+}
+
+/* Branch is optional; empty or OFF means the repository default branch. */
+int github_logs_set_branch(const char *branch){
+    if(!branch)return 0;
+    if(!branch[0]||off_text(branch)){clear_text(log_branch,sizeof(log_branch));return 1;}
+    vally_u32 n=text_size(branch);
+    if(n>=sizeof(log_branch))return 0;
+    for(vally_u32 i=0;i<n;++i){
+        char c=branch[i];
+        if(c<=0x20||c>=0x7f||c=='"'||c=='\\')return 0;
+    }
+    for(vally_u32 i=0;i<n;++i)log_branch[i]=branch[i];
+    log_branch[n]=0;return 1;
+}
+
+/* Upload needs both a token and a target repository: nothing is built in. */
+int github_logs_configured(void){return github_token[0]!=0&&log_repository[0]!=0;}
+int github_logs_has_token(void){return github_token[0]!=0;}
 
 static int append_base64(const unsigned char *src,vally_u32 length,vally_u32 *used){
     static const char alphabet[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -60,7 +97,10 @@ static int append_base64(const unsigned char *src,vally_u32 length,vally_u32 *us
 }
 static int build_path(void){
     vally_system_time now={0};vally_u32 n=0;
-    if(!append_text(log_path,&n,sizeof(log_path),"/repos/ArticFox23/VallyOS/contents/logs/vallyos-"))return 0;
+    if(!log_repository[0])return 0;
+    if(!append_text(log_path,&n,sizeof(log_path),"/repos/")||
+       !append_text(log_path,&n,sizeof(log_path),log_repository)||
+       !append_text(log_path,&n,sizeof(log_path),"/contents/logs/vallyos-"))return 0;
     if(efi_get_time(&now)){
         if(!append_number(log_path,&n,sizeof(log_path),now.year))return 0;
         if(now.month<10&&!append_text(log_path,&n,sizeof(log_path),"0"))return 0;
@@ -80,7 +120,7 @@ static int build_path(void){
            append_text(log_path,&n,sizeof(log_path),".json");
 }
 int github_logs_upload(void){
-    if(!github_token[0])return 0;
+    if(!github_logs_configured())return 0;
     vally_u32 system_len=fs_read("","SYSTEM.LOG",(char *)snapshot,LOG_PART_CAP);
     if(system_len>LOG_PART_CAP)system_len=LOG_PART_CAP;
     vally_u32 used=system_len;
@@ -90,7 +130,12 @@ int github_logs_upload(void){
     if(perf_len>sizeof(snapshot)-used)perf_len=sizeof(snapshot)-used;
     used+=perf_len;
     vally_u32 json_used=0;
-    if(!append_text(json_body,&json_used,sizeof(json_body),"{\"message\":\"VallyOS automatic system logs\",\"branch\":\"codex/kernel-foundation\",\"content\":\"")||
+    /* The upload is always requested by the user (U in Logs or LOGUPLOAD). */
+    if(!append_text(json_body,&json_used,sizeof(json_body),"{\"message\":\"VallyOS system logs (upload requested by the user)\""))return 0;
+    if(log_branch[0]&&(!append_text(json_body,&json_used,sizeof(json_body),",\"branch\":\"")||
+       !append_text(json_body,&json_used,sizeof(json_body),log_branch)||
+       !append_text(json_body,&json_used,sizeof(json_body),"\"")))return 0;
+    if(!append_text(json_body,&json_used,sizeof(json_body),",\"content\":\"")||
        !append_base64(snapshot,used,&json_used)||
        !append_text(json_body,&json_used,sizeof(json_body),"\"}"))return 0;
     if(!build_path())return 0;

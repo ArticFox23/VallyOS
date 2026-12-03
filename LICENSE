@@ -1,0 +1,13 @@
+VallyOS - Principato di Eisverna
+Copyright (c) the VallyOS project. All rights reserved.
+
+VallyOS is NOT open source software. As stated in the technical dossier
+(licence: "Non open source"), no permission is granted to copy, modify,
+distribute or use this code, in whole or in part, without the written
+permission of the copyright holder.
+
+The code is visible on GitHub for development and review only.
+
+Third-party components keep their own licences: BearSSL (third_party/bearssl)
+is distributed under its own MIT-style licence, which must accompany any
+distribution of the compiled binaries.

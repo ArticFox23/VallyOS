@@ -118,7 +118,7 @@ static int prepare_disk(void) {
         if(partition.sector_count<(FS_REQUIRED_SECTORS-FS_SUPER_LBA))return 0;
         fs_disk_base=partition.first_lba;fs_disk_sector_count=partition.sector_count;fs_partition_mode=1;
     }else{
-        /* Legacy raw-disk mode: only accept an empty MBR and blank VallyFS area. */
+        /* Legacy raw-disk mode: only accept an empty MBR and blank VOFS area. */
         fs_disk_base=0;fs_disk_sector_count=ide_disk_sectors();fs_partition_mode=0;
         if(ide_disk_sectors()<FS_REQUIRED_SECTORS)return 0;
         vally_u16 first[256];
