@@ -1474,7 +1474,13 @@ static void draw_task_manager(const vally_boot_info *boot,const vally_graphics_t
         n=0;label=ui_text("UPTIME ","TEMPO ATTIVO ");while(*label)line[n++]=*label++;
         n=append_value(line,n,uptime);line[n++]=' ';line[n++]='s';line[n]=0;
         framebuffer_draw_text(boot,12,80,1,line,theme->foreground);
-        if(h>=125)framebuffer_draw_text(boot,12,96,1,
+        if(h>=125){
+            framebuffer_draw_text(boot,12,96,1,cpu_model_name(),theme->foreground);
+            n=0;label=ui_text("LOGICAL CPUS ","CPU LOGICHE ");while(*label)line[n++]=*label++;
+            n=append_value(line,n,cpu_logical_processors());line[n]=0;
+            framebuffer_draw_text(boot,12,108,1,line,theme->foreground);
+        }
+        if(h>=145)framebuffer_draw_text(boot,12,120,1,
             fs_is_disk_backed()?ui_text("STORAGE: DISK","ARCHIVIO: DISCO"):ui_text("STORAGE: RAM","ARCHIVIO: RAM"),theme->foreground);
         draw_centered_text(boot,h-12,ui_text("TAB: WINDOWS   ESC: BACK","TAB: FINESTRE   ESC: INDIETRO"),theme->foreground);
         return;
