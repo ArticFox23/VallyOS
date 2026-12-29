@@ -1,30 +1,28 @@
 # Stato rispetto al dossier tecnico VallyOS
 
-Riferimento di progetto: Vally_OS_Dossier_Tecnico.pdf, sezioni 2–9. Questa è una verifica incrementale del ramo di sviluppo. Le funzioni sperimentali non equivalgono a conformità completa.
+Verifica incrementale del ramo Dev-version. Le funzioni elencate come parziali richiedono ulteriore lavoro e verifica su hardware.
 
-| Area | Stato | Evidenza e lavoro restante |
+| Area | Stato | Implementato e lavoro restante |
 |---|---|---|
-| Costituzione | Parziale | Accesso locale, impostazioni e controllo degli invii manuali. Mancano isolamento completo dei servizi, permessi, aggiornamenti controllati e una valutazione di sicurezza indipendente. |
-| Core ibrido x86-64/UEFI | Parziale | Boot EFI e kernel separati. `kernel/process.c` e `process_entry.S` introducono spazi virtuali separati, ring 3, preemption da timer, syscall limitate e messaggi a una posizione. Solo due programmi dimostrativi incorporati. Driver e UI restano nel kernel. Servono caricamento eseguibili, gestione completa delle risorse e IPC generalizzato. |
-| Memoria | Parziale | Allocatore di pagine e mapping separati per codice, dati e stack dei worker. Pagine codice in sola lettura, dati e stack non eseguibili; pagina di guardia. Manca memoria virtuale generale, allocazione dinamica per processo e politica adattiva. |
-| VGS | Parziale | Desktop singolo, finestre, snap, temi e animazioni leggere. Corretto il ripristino dopo massimizzazione tramite snap o resize. Mancano framework separato, compositing completo e adattamento misurato all'hardware. |
-| VOFS | Parziale | File e directory su RAM o volume compatibile, controllo limiti GPT. Mancano cronologia, cestino, cifratura dati, compressione adattiva, journal e lettura FAT32/exFAT/NTFS. |
-| VEMS | Iniziale | Profili che cambiano la frequenza del timer. Mancano misure energetiche reali, controllo CPU, batteria e ibernazione. |
-| VUS | Non implementato | Servono manifest firmati, staging, verifica, consenso, slot di ripristino e rollback automatico. |
-| Boot Manager / VKI | Parziale | Avvio UEFI di due immagini EFI. Mancano formato VKI firmato, verifica obbligatoria e modalità recupero/diagnostica complete. |
-| Servizi e driver | Parziale | PCnet, DHCP, DNS, TCP e TLS prototipali. Browser testuale sincrono. Wi-Fi, audio e isolamento dei driver restano da realizzare. |
+| Costituzione | Parziale | Accesso locale e impostazioni. Servono permessi per servizi e applicazioni, gestione delle chiavi e revisione indipendente della sicurezza. |
+| Core ibrido x86-64/UEFI | Parziale | Processi ring 3, preemption, VEX1, IPC con capacità e Blocco note isolato. Restano syscall generali, servizi separati e limiti dinamici. |
+| Memoria | Parziale | Allocatore di pagine, mapping per processo e protezione NX. Restano memoria virtuale generale e allocazione dinamica per processo. |
+| VGS | Parziale | Finestre, temi, menu contestuali personalizzabili e accesso ai file dal desktop. Restano compositing completo, accessibilità e misure di fluidità. |
+| VOFS | Parziale | VOFS2 con dati binari, metadati con checksum, cestino e una versione precedente. Restano cifratura, compressione e lettura FAT32/exFAT/NTFS. |
+| VEMS | Iniziale | Profili della frequenza del timer. Restano misure energetiche, gestione CPU, batteria e ibernazione. |
+| VUS | Non implementato | Servono manifest firmati, staging, verifica e rollback. |
+| Boot Manager / VKI | Parziale | Avvio UEFI di immagini EFI. Restano formato VKI firmato e recupero verificato. |
+| Servizi e driver | Parziale | PCnet, rete prototipale, AC'97 e HD Audio sperimentale. Fotocamera con assemblatore UVC YUY2 e salvataggio BMP, senza trasporto USB host. Restano USB/xHCI, Wi-Fi, isolamento dei driver e robustezza di rete. |
 | Assistente | Non implementato | Previsto opzionale e sotto controllo dell'utente. |
 
-## Prossime priorità
+## Priorità
 
-1. Consolidare la separazione dei processi con caricamento di programmi, validazione degli argomenti delle syscall, limiti di risorse e test di fault.
-2. Separare servizi UI e applicazioni dal kernel tramite IPC; mantenere i driver critici nel nucleo.
-3. Rendere VOFS recuperabile dopo interruzioni e progettare la cifratura dei dati personali con gestione delle chiavi.
-4. Implementare verifica VKI e aggiornamenti atomici VUS con rollback.
-5. Misurare consumi e prestazioni prima di estendere VEMS e gli effetti grafici.
+1. Verificare audio in VirtualBox con controller e input/output abilitati, aggiungendo diagnostica per codec e dispositivi.
+2. Implementare USB host e collegare il trasporto UVC all'assemblatore YUY2.
+3. Estendere syscall, permessi e IPC per spostare servizi fuori dal kernel.
+4. Progettare cifratura VOFS e gestione delle chiavi, poi aggiornamenti firmati VUS e rollback VKI.
+5. Misurare latenza grafica, memoria e consumi prima di estendere VEMS e VGS.
 
-## Dimostrazione processi
+## Verifiche
 
-In Impostazioni → Gestione attività → Processi, avviare la demo. Due worker condividono gli indirizzi virtuali ma usano pagine fisiche distinte. Il primo invia messaggi al secondo. Il secondo tenta infine una scrittura nella propria pagina di codice e viene terminato per fault. È una prova limitata di isolamento, non un ambiente per eseguire programmi arbitrari.
-
-La demo richiede paging a quattro livelli e supporto NX. Il kernel usa FXSAVE per lo stato x87/SSE, con estensioni non salvate disabilitate. Il test QEMU in CI verifica avvio, scambio IPC, uscita e fault di scrittura. Non sostituisce una verifica di sicurezza o di hardware fisico.
+La CI esegue test ospitati VOFS e fotocamera e prove QEMU di processi e audio emulato. La prova della fotocamera usa pacchetti sintetici, senza dispositivo USB. Il dispositivo audio fisico e la configurazione dell'host richiedono verifiche dedicate.
