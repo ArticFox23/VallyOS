@@ -4,8 +4,9 @@ VallyOS è un prototipo didattico in fase di sviluppo. Questo ramo di sviluppo n
 
 ## Stato attuale e limiti
 
-- L’accesso usa un singolo account salvato in una variabile UEFI. Non esistono selezione multiutente, ruoli amministrativi o isolamento tra utenti.
-- Il verificatore della password è un hash FNV-1a a 64 bit senza salt: non resiste agli attacchi offline. I dati dell’account non sono cifrati.
+- Gli account sono salvati in variabili UEFI. La selezione multiutente è disponibile, ma non esiste isolamento tra utenti.
+- Le nuove password usano PBKDF2-HMAC-SHA256 con 600.000 iterazioni, sale casuale di 16 byte e verificatore di 32 byte. La casualità proviene dal protocollo RNG UEFI o da RDRAND quando disponibile. Senza una sorgente valida non è possibile creare o aggiornare password.
+- Gli account FNV-1a precedenti vengono aggiornati dopo un accesso riuscito. L’accesso viene bloccato se l’aggiornamento non può essere salvato. Gli account non ancora aggiornati conservano il vecchio verificatore. Le variabili UEFI non sono cifrate né protette da modifiche o ripristini da parte di un soggetto con accesso al firmware.
 - VOFS salva file in chiaro. La cancellazione sovrascrive il contenuto allocato quando possibile, ma non è una cancellazione forense garantita e non sostituisce la cifratura del disco.
 - Il kernel e le applicazioni non hanno ancora separazione di privilegi o un modello di processi isolati.
 - Il driver PCnet, DHCP, DNS e un client TCP minimale sono presenti, ma sono prototipi non verificati con pacchetti malformati: la rete va considerata non sicura.
@@ -16,7 +17,7 @@ VallyOS è un prototipo didattico in fase di sviluppo. Questo ramo di sviluppo n
 ## Condizioni minime prima di distribuire una ISO come sistema sicuro
 
 1. Definire il modello di minaccia e la procedura di recovery delle chiavi.
-2. Sostituire il verificatore password con una derivazione lenta e salata, usando sale generato da una sorgente crittografica; migrare gli account esistenti senza trasformare il vecchio hash in credenziale valida.
+2. Verificare indipendentemente la derivazione delle password e la migrazione degli account su hardware e firmware differenti.
 3. Implementare cifratura autenticata del volume e gestire chiavi, backup e reset senza memorizzarle insieme ai dati cifrati.
 4. Aggiungere isolamento memoria/processi, controlli di accesso e una superficie d’attacco ridotta.
 5. Completare il driver DMA PCnet e lo stack con parsing limitato e verificato; aggiungere test di pacchetti malformati prima di abilitare la rete.

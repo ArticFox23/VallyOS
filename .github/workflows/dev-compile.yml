@@ -1,0 +1,19 @@
+name: Dev compile
+on:
+  push:
+    branches: [Dev-version-iso-and-update-implement]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Install compiler
+        run: sudo apt-get update && sudo apt-get install -y clang lld make
+      - name: Compile EFI binaries
+        run: make all

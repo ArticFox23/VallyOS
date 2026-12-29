@@ -29,14 +29,20 @@ typedef struct {
 #define VALLY_THEME_COUNT 4
 #define VALLY_USER_NAME_CAPACITY 16
 #define VALLY_USER_MAGIC 0x56555352U
-#define VALLY_USER_VERSION 1
+#define VALLY_USER_VERSION 2
+#define VALLY_PASSWORD_SALT_SIZE 16
+#define VALLY_PASSWORD_HASH_SIZE 32
+#define VALLY_PASSWORD_ITERATIONS 600000U
 #define VALLY_USER_LIMIT 8
 
 typedef struct {
     vally_u32 magic;
     vally_u32 version;
     char username[VALLY_USER_NAME_CAPACITY];
-    vally_u64 password_hash;
+    vally_u64 password_hash; /* Legacy v1 only, cleared after upgrade. */
+    vally_u8 salt[VALLY_PASSWORD_SALT_SIZE];
+    vally_u8 derived[VALLY_PASSWORD_HASH_SIZE];
+    vally_u32 iterations, reserved;
 } vally_user_record;
 
 typedef struct {
@@ -85,8 +91,6 @@ int efi_suspend_system(void);
 int efi_save_crash_record(const vally_crash_record *record);
 int efi_load_crash_record(vally_crash_record *record);
 int efi_clear_crash_record(void);
-int efi_load_user(vally_user_record *user);
-int efi_save_user(const vally_user_record *user);
 vally_u32 efi_load_users(vally_user_record *users,vally_u32 capacity);
 int efi_save_users(const vally_user_record *users,vally_u32 count);
 vally_u32 efi_load_note(char *buffer,vally_u32 capacity);

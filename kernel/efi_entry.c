@@ -1,4 +1,5 @@
 #include "boot_info.h"
+#include "password.h"
 #include "../boot/uefi/gop.h"
 
 #define EFI_BUFFER_TOO_SMALL 0x8000000000000005ULL
@@ -189,63 +190,80 @@ static efi_guid user_guid = {
 };
 static efi_char16 user_variable_name[] = L"VallyOSUser";
 
-int efi_load_user(vally_user_record *user) {
-    if (!user || !runtime_services || !runtime_services->get_variable) return 0;
-    usize size = sizeof(*user);
-    efi_status status = runtime_services->get_variable(
-        user_variable_name, &user_guid, 0, &size, user);
-    return status == 0 && size == sizeof(*user) &&
-           user->magic == VALLY_USER_MAGIC && user->version == VALLY_USER_VERSION &&
-           user->username[0] && user->username[VALLY_USER_NAME_CAPACITY - 1] == '\0';
-}
-
-int efi_save_user(const vally_user_record *user) {
-    if (!user || !runtime_services || !runtime_services->set_variable ||
-        user->magic != VALLY_USER_MAGIC || user->version != VALLY_USER_VERSION ||
-        !user->username[0] || user->username[VALLY_USER_NAME_CAPACITY - 1] != '\0')
-        return 0;
-    return runtime_services->set_variable(user_variable_name, &user_guid, EFI_VARIABLE_FLAGS,
-                                          sizeof(*user), (void *)user) == 0;
-}
-
+#define EFI_NOT_FOUND 0x800000000000000EULL
 #define VALLY_USER_DATABASE_MAGIC 0x56555344U
+typedef struct {
+    vally_u32 magic,version;
+    char username[VALLY_USER_NAME_CAPACITY];
+    vally_u64 password_hash;
+} legacy_user_record;
+typedef struct {
+    vally_u32 magic,version,count;
+    legacy_user_record users[VALLY_USER_LIMIT];
+} legacy_user_database;
 typedef struct {
     vally_u32 magic,version,count;
     vally_user_record users[VALLY_USER_LIMIT];
 } vally_user_database;
 static efi_char16 users_variable_name[] = L"VallyOSUsers";
+static efi_char16 users_v2_variable_name[] = L"VallyOSUsersV2";
 
-static int valid_user_record(const vally_user_record *user){
-    return user->magic==VALLY_USER_MAGIC&&user->version==VALLY_USER_VERSION&&
-           user->username[0]&&user->username[VALLY_USER_NAME_CAPACITY-1]=='\0';
+static int valid_user_record(const vally_user_record *u){
+    if(u->magic!=VALLY_USER_MAGIC||!u->username[0]||
+       u->username[VALLY_USER_NAME_CAPACITY-1])return 0;
+    return u->version==1||(u->version==VALLY_USER_VERSION&&
+           u->iterations==VALLY_PASSWORD_ITERATIONS&&u->reserved==0&&u->password_hash==0);
 }
+static int import_legacy(vally_user_record *out,const legacy_user_record *old){
+    if(old->magic!=VALLY_USER_MAGIC||old->version!=1||!old->username[0]||
+       old->username[VALLY_USER_NAME_CAPACITY-1])return 0;
+    *out=(vally_user_record){.magic=VALLY_USER_MAGIC,.version=1,.password_hash=old->password_hash};
+    for(vally_u32 i=0;i<VALLY_USER_NAME_CAPACITY;++i)out->username[i]=old->username[i];
+    return 1;
+}
+/* A count above the limit signals an unreadable database. Never offer setup in that case. */
 vally_u32 efi_load_users(vally_user_record *users,vally_u32 capacity){
-    if(!users||!capacity||!runtime_services||!runtime_services->get_variable)return 0;
-    vally_user_database database={0};
-    usize size=sizeof(database);
-    efi_status status=runtime_services->get_variable(users_variable_name,&user_guid,0,&size,&database);
-    if(status==0&&size==sizeof(database)&&database.magic==VALLY_USER_DATABASE_MAGIC&&
-       database.version==VALLY_USER_VERSION&&database.count&&database.count<=VALLY_USER_LIMIT&&
-       database.count<=capacity){
-        for(vally_u32 i=0;i<database.count;++i){
-            if(!valid_user_record(&database.users[i]))return 0;
-            users[i]=database.users[i];
+    if(!users||!capacity||!runtime_services||!runtime_services->get_variable)return VALLY_USER_LIMIT+1;
+    vally_user_database db={0};usize size=sizeof(db);
+    efi_status status=runtime_services->get_variable(users_v2_variable_name,&user_guid,0,&size,&db);
+    if(status==0){
+        if(size!=sizeof(db)||db.magic!=VALLY_USER_DATABASE_MAGIC||db.version!=VALLY_USER_VERSION||
+           !db.count||db.count>VALLY_USER_LIMIT||db.count>capacity)return VALLY_USER_LIMIT+1;
+        for(vally_u32 i=0;i<db.count;++i){
+            if(!valid_user_record(&db.users[i]))return VALLY_USER_LIMIT+1;
+            users[i]=db.users[i];
         }
-        return database.count;
+        return db.count;
     }
-    vally_user_record legacy={0};
-    if(efi_load_user(&legacy)){users[0]=legacy;return 1;}
-    return 0;
+    if(status!=EFI_NOT_FOUND)return VALLY_USER_LIMIT+1;
+    legacy_user_database old={0};size=sizeof(old);
+    status=runtime_services->get_variable(users_variable_name,&user_guid,0,&size,&old);
+    if(status==0){
+        if(size!=sizeof(old)||old.magic!=VALLY_USER_DATABASE_MAGIC||old.version!=1||
+           !old.count||old.count>VALLY_USER_LIMIT||old.count>capacity)return VALLY_USER_LIMIT+1;
+        for(vally_u32 i=0;i<old.count;++i)
+            if(!import_legacy(&users[i],&old.users[i]))return VALLY_USER_LIMIT+1;
+        return old.count;
+    }
+    if(status!=EFI_NOT_FOUND)return VALLY_USER_LIMIT+1;
+    legacy_user_record single={0};size=sizeof(single);
+    status=runtime_services->get_variable(user_variable_name,&user_guid,0,&size,&single);
+    if(status==EFI_NOT_FOUND)return 0;
+    if(status!=0||size!=sizeof(single)||!import_legacy(users,&single))return VALLY_USER_LIMIT+1;
+    return 1;
 }
 int efi_save_users(const vally_user_record *users,vally_u32 count){
     if(!users||!count||count>VALLY_USER_LIMIT||!runtime_services||!runtime_services->set_variable)return 0;
-    vally_user_database database={.magic=VALLY_USER_DATABASE_MAGIC,.version=VALLY_USER_VERSION,.count=count};
+    vally_user_database db={.magic=VALLY_USER_DATABASE_MAGIC,.version=VALLY_USER_VERSION,.count=count};
     for(vally_u32 i=0;i<count;++i){
         if(!valid_user_record(&users[i]))return 0;
-        database.users[i]=users[i];
+        db.users[i]=users[i];
     }
-    return runtime_services->set_variable(users_variable_name,&user_guid,EFI_VARIABLE_FLAGS,
-                                          sizeof(database),&database)==0;
+    if(runtime_services->set_variable(users_v2_variable_name,&user_guid,EFI_VARIABLE_FLAGS,sizeof(db),&db)!=0)return 0;
+    /* Remove old copies only after the new database has been saved. */
+    (void)runtime_services->set_variable(users_variable_name,&user_guid,0,0,0);
+    (void)runtime_services->set_variable(user_variable_name,&user_guid,0,0,0);
+    return 1;
 }
 
 static void halt_cpu(void) {
@@ -290,8 +308,38 @@ static void boot_debug_marker(void) {
     }
 }
 
+typedef struct efi_rng_protocol efi_rng_protocol;
+struct efi_rng_protocol {
+    void *get_info;
+    efi_status (EFIAPI *get_rng)(efi_rng_protocol *,efi_guid *,usize,u8 *);
+};
+static int hardware_seed(u8 *seed){
+    u32 a,b,c,d;
+    __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1),"c"(0));
+    if(!(c&(1U<<30)))return 0;
+    for(u32 i=0;i<4;++i){
+        u64 value=0;unsigned char ok=0;
+        for(u32 attempt=0;attempt<10&&!ok;++attempt)
+            __asm__ volatile("rdrand %0; setc %1":"=r"(value),"=qm"(ok));
+        if(!ok)return 0;
+        for(u32 j=0;j<8;++j)seed[i*8+j]=(u8)(value>>(j*8));
+    }
+    return 1;
+}
+static void initialize_password_random(efi_system_table *st){
+    static efi_guid rng_guid={0x3152bca5,0xeade,0x433d,{0x86,0x2e,0xc0,0x1c,0xdc,0x29,0x1f,0x44}};
+    efi_rng_protocol *rng=0;u8 seed[32]={0};int ready=0;
+    if(st&&st->boot_services&&st->boot_services->locate_protocol&&
+       st->boot_services->locate_protocol(&rng_guid,0,(void **)&rng)==0&&rng&&rng->get_rng)
+        ready=rng->get_rng(rng,0,sizeof(seed),seed)==0;
+    if(!ready)ready=hardware_seed(seed);
+    if(ready)password_seed(seed,sizeof(seed));
+    password_wipe(seed,sizeof(seed));
+}
+
 efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
     runtime_services = system_table ? system_table->runtime_services : 0;
+    initialize_password_random(system_table);
     efi_graphics_output_protocol *gop = 0;
     efi_status status = efi_locate_gop(system_table, &gop);
     if (status || !gop || !gop->mode || !gop->mode->info) return status ? status : 1;
