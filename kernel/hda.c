@@ -58,11 +58,11 @@ static int command(vally_u32 verb,vally_u32 *response){
             volatile vally_u32 *entry=(volatile vally_u32 *)(rings+1024+rp*8);
             barrier();vally_u32 value=entry[0],ext=entry[1];
             w8(0x5d,1);
-            if((ext&15)!=codec_addr||(ext&16))return 0;
+            if((ext&15)!=codec_addr||(ext&16)){debug("HDA_RESPONSE_FAIL ");return 0;}
             if(response)*response=value;return 1;
         }
     }
-    return 0;
+    debug("HDA_COMMAND_TIMEOUT ");return 0;
 }
 static int verb8(int node,unsigned verb,unsigned value,vally_u32 *response){
     return command(((vally_u32)node<<20)|((vally_u32)verb<<8)|(value&255),response);
@@ -125,20 +125,20 @@ static int configure_path(int *path,int *indices,int count,int input){
     return 1;
 }
 static int discover(void){
-    vally_u32 root;if(!param(0,4,&root))return 0;
+    vally_u32 root;if(!param(0,4,&root)){debug("HDA_ROOT_FAIL ");return 0;}
     int start=(root>>16)&255,count=root&255,afg=-1;
     for(int n=start;n<start+count&&n<128;++n){
-        vally_u32 type;if(!param(n,5,&type))return 0;
+        vally_u32 type;if(!param(n,5,&type)){debug("HDA_AFG_QUERY_FAIL ");return 0;}
         if((type&255)==1){afg=n;break;}
     }
-    if(afg<0||!verb8(afg,0x705,0,0)||!param(afg,4,&root))return 0;
+    if(afg<0||!verb8(afg,0x705,0,0)||!param(afg,4,&root)){debug("HDA_AFG_FAIL ");return 0;}
     first_node=(root>>16)&255;last_node=first_node+(root&255);
-    if(first_node<1||last_node>128||last_node<=first_node)return 0;
+    if(first_node<1||last_node>128||last_node<=first_node){debug("HDA_NODES_FAIL ");return 0;}
     for(int n=first_node;n<last_node;++n){
         widget *w=&nodes[n];w->count=0;w->pincaps=w->config=0;
-        if(!param(n,9,&w->caps)||!load_links(n))return 0;
+        if(!param(n,9,&w->caps)||!load_links(n)){debug("HDA_WIDGET_FAIL ");return 0;}
         if(((w->caps>>20)&15)==4){
-            if(!param(n,0x0c,&w->pincaps)||!verb8(n,0xf1c,0,&w->config))return 0;
+            if(!param(n,0x0c,&w->pincaps)||!verb8(n,0xf1c,0,&w->config)){debug("HDA_PIN_FAIL ");return 0;}
         }
     }
     int path[32],indices[32];unsigned char seen[128];
@@ -156,7 +156,7 @@ static int discover(void){
         int len=route(n,4,path,indices,0,seen);
         if(len&&configure_path(path,indices,len,1))adc=n;
     }
-    return dac>=0||adc>=0;
+    if(dac<0&&adc<0)debug("HDA_NO_ROUTE ");return dac>=0||adc>=0;
 }
 int hda_init(vally_u64 mmio){
     if(!mmio||(mmio&0x3fff)||!mapped(mmio)||!mapped(mmio+0x3fff)){debug("HDA_BAR_UNMAPPED");return 0;}
@@ -178,7 +178,7 @@ int hda_init(vally_u64 mmio){
     w32(0x40,(vally_u32)rings);w32(0x44,(vally_u32)(rings>>32));
     w32(0x50,(vally_u32)(rings+1024));w32(0x54,(vally_u32)((rings+1024)>>32));
     w16(0x4a,0x8000);w16(0x4a,0);w16(0x48,0);w16(0x58,0x8000);
-    w16(0x5a,1);w8(0x5d,5);w8(0x4d,1);w8(0x5c,2);w8(0x4c,2);
+    w16(0x5a,1);w8(0x5d,5);w8(0x4d,1);w8(0x5c,3);w8(0x4c,2);
     wp=rp=0;
     if(!discover()){debug("HDA_CODEC_FAILED");goto fail;}
     debug("HDA_READY");return 1;
