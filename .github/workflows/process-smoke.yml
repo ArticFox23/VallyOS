@@ -17,7 +17,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang lld make qemu-system-x86 ovmf
       - name: Build smoke image
         run: |
-          make EXTRA_CFLAGS=-DVALLY_PROCESS_SELFTEST all
+          make EXTRA_CFLAGS='-DVALLY_PROCESS_SELFTEST -DVALLY_AUDIO_SELFTEST' all
           mkdir -p build/esp/EFI/BOOT build/esp/EFI/VALLYOS
           cp build/EFI/BOOT/BOOTX64.EFI build/esp/EFI/BOOT/
           cp build/EFI/VALLYOS/KERNEL.EFI build/esp/EFI/VALLYOS/
@@ -27,14 +27,18 @@ jobs:
           timeout 70s qemu-system-x86_64 -machine q35 -accel tcg -cpu max -m 512M \
             -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
             -drive if=pflash,format=raw,unit=1,file=build/vars.fd \
-            -drive format=raw,file=fat:rw:build/esp -net none -display none -serial none \
+            -drive format=raw,file=fat:rw:build/esp -net none -audiodev none,id=audio0 -device AC97,audiodev=audio0 -display none -serial none \
             -debugcon file:build/process.log -global isa-debugcon.iobase=0xe9 -no-reboot &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           for i in $(seq 1 65); do
             if grep -q VALLY_PROCESS_WRITE_PROTECTED build/process.log 2>/dev/null &&
                grep -q VALLY_PROCESS_IPC_OK build/process.log &&
-               grep -q VALLY_PROCESS_EXIT build/process.log; then
+               grep -q VALLY_PROCESS_EXIT build/process.log &&
+               grep -q VALLY_EDITOR_OK build/process.log &&
+               grep -q VALLY_VEX_OK build/process.log &&
+               grep -q VALLY_AUDIO_INPUT_OK build/process.log &&
+               grep -q VALLY_AUDIO_OUTPUT_OK build/process.log; then
               cat build/process.log
               exit 0
             fi

@@ -2151,11 +2151,50 @@ void kernel_main(const vally_boot_info *boot_info) {
     password_ui_boot=boot_info;password_set_progress(password_progress);
     kernel_debug_marker("VALLYOS_UI_READY");
 #ifdef VALLY_PROCESS_SELFTEST
+    {
+        char sample[16]="ab";vally_u32 length=2,cursor=2;
+        int id=process_editor_start(sample,length);
+        int ok=id&&process_editor_event(id,4,0,sample,sizeof(sample),&length,&cursor)&&cursor==1&&
+            process_editor_event(id,1,'X',sample,sizeof(sample),&length,&cursor)&&
+            length==3&&cursor==2&&sample[0]=='a'&&sample[1]=='X'&&sample[2]=='b'&&
+            process_editor_event(id,2,0,sample,sizeof(sample),&length,&cursor)&&
+            length==2&&cursor==1&&sample[0]=='a'&&sample[1]=='b';
+        if(id)process_close(id);
+        if(ok)kernel_debug_marker("VALLY_EDITOR_OK");
+        unsigned char image[]={0x56,0x45,0x58,0x31,1,0,0,0,9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+                               0xb8,1,0,0,0,0xcd,0x80,0x0f,0x0b};
+        int pid=process_launch_image(image,sizeof(image),0);
+        if(pid){
+            process_step();vally_process_info info;process_info((vally_u32)pid-1,&info);
+            if(info.state==PROCESS_EXITED)kernel_debug_marker("VALLY_VEX_OK");
+        }
+    }
     if(!process_start_demo())kernel_debug_marker("VALLY_PROCESS_START_FAILED");
+#endif
+#ifdef VALLY_AUDIO_SELFTEST
+    static const unsigned char test_wav[44+1920]={
+        'R','I','F','F',0xa4,0x07,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,
+        1,0,2,0,0x80,0xbb,0,0,0x00,0xee,0x02,0,4,0,16,0,'d','a','t','a',0x80,0x07,0,0
+    };
+    static int audio_test_phase;
+    vally_u64 audio_test_start=timer_milliseconds();
+    if(fs_write("DOCUMENTS","AUDIOCHK.WAV",(const char *)test_wav,sizeof(test_wav))==sizeof(test_wav)&&audio_record())
+        audio_test_phase=1;
 #endif
     for (;;) {
         process_step();
         int audio_before=audio_state();audio_poll();
+#ifdef VALLY_AUDIO_SELFTEST
+        if(audio_test_phase==1&&timer_milliseconds()-audio_test_start>=250){
+            audio_stop();
+            if(audio_state()==AUDIO_READY){
+                kernel_debug_marker("VALLY_AUDIO_INPUT_OK");
+                if(audio_play("DOCUMENTS","AUDIOCHK.WAV"))audio_test_phase=2;else audio_test_phase=0;
+            }else audio_test_phase=0;
+        }else if(audio_test_phase==2&&audio_state()==AUDIO_IDLE){
+            kernel_debug_marker("VALLY_AUDIO_OUTPUT_OK");audio_test_phase=0;
+        }
+#endif
         if(page==14&&audio_before!=audio_state()){media_status=0;RENDER_ACTIVE_WINDOW();}
         password_ui_theme=&kernel_themes[theme_index];
         if(window_animation_active){
