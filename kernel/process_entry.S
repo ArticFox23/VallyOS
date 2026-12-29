@@ -310,3 +310,98 @@ process_user_start:
     int $0x80
     ud2
 process_user_end:
+
+# The editor owns its text buffer in a private, non-executable user page.
+.globl process_editor_code_start
+.globl process_editor_code_end
+process_editor_code_start:
+    movabsq $0x400000001000, %rdi
+editor_loop:
+    movq 16(%rdi), %rax
+    cmpq $1, %rax
+    je editor_insert
+    cmpq $2, %rax
+    je editor_back
+    cmpq $3, %rax
+    je editor_delete
+    cmpq $4, %rax
+    je editor_left
+    cmpq $5, %rax
+    je editor_right
+    cmpq $6, %rax
+    je editor_home
+    cmpq $7, %rax
+    je editor_end
+    jmp editor_wait
+editor_insert:
+    movq (%rdi), %rcx
+    cmpq $4031, %rcx
+    jae editor_done
+    movq 8(%rdi), %rsi
+editor_shift_right:
+    cmpq %rsi, %rcx
+    jbe editor_put
+    movb 63(%rdi,%rcx), %al
+    movb %al, 64(%rdi,%rcx)
+    decq %rcx
+    jmp editor_shift_right
+editor_put:
+    movb 24(%rdi), %al
+    movb %al, 64(%rdi,%rsi)
+    incq 8(%rdi)
+    incq (%rdi)
+    jmp editor_done
+editor_back:
+    cmpq $0, 8(%rdi)
+    je editor_done
+    decq 8(%rdi)
+    jmp editor_delete
+editor_delete:
+    movq 8(%rdi), %rsi
+    movq (%rdi), %rcx
+    cmpq %rcx, %rsi
+    jae editor_done
+editor_shift_left:
+    incq %rsi
+    cmpq %rcx, %rsi
+    jae editor_deleted
+    movb 64(%rdi,%rsi), %al
+    movb %al, 63(%rdi,%rsi)
+    jmp editor_shift_left
+editor_deleted:
+    decq (%rdi)
+    jmp editor_done
+editor_left:
+    cmpq $0, 8(%rdi)
+    je editor_done
+    decq 8(%rdi)
+    jmp editor_done
+editor_right:
+    movq 8(%rdi), %rsi
+    cmpq (%rdi), %rsi
+    jae editor_done
+    incq 8(%rdi)
+    jmp editor_done
+editor_home:
+    cmpq $0, 8(%rdi)
+    je editor_done
+    movq 8(%rdi), %rsi
+    cmpb $10, 63(%rdi,%rsi)
+    je editor_done
+    decq 8(%rdi)
+    jmp editor_home
+editor_end:
+    movq 8(%rdi), %rsi
+    cmpq (%rdi), %rsi
+    jae editor_done
+    cmpb $10, 64(%rdi,%rsi)
+    je editor_done
+    incq 8(%rdi)
+    jmp editor_end
+editor_done:
+    movq $0, 16(%rdi)
+editor_wait:
+    movq $6, %rax
+    int $0x80
+    jmp editor_loop
+process_editor_code_end:

@@ -17,3 +17,5 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang lld make
       - name: Compile EFI binaries
         run: make all
+      - name: Run storage and recovery tests
+        run: make test

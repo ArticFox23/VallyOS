@@ -24,6 +24,8 @@ int ide_disk_write_sector(vally_u32 lba,const void *in){
     if(lba<TEST_VALLY_FIRST||lba>TEST_VALLY_LAST)++writes_outside_vally;
     memcpy(disk[lba],in,SECTOR_SIZE);return 1;
 }
+int ide_disk_write_sector_cached(vally_u32 lba,const void *in){return ide_disk_write_sector(lba,in);}
+int ide_disk_flush(void){return 1;}
 static void put32(vally_u8*p,vally_u32 v){for(int i=0;i<4;++i)p[i]=(vally_u8)(v>>(i*8));}
 static void put64(vally_u8*p,vally_u64 v){put32(p,(vally_u32)v);put32(p+4,(vally_u32)(v>>32));}
 static vally_u32 crc32(const vally_u8*p,vally_u32 n){
@@ -106,8 +108,48 @@ static void test_rejects_ambiguous_data_partitions(void){
     build_gpt(0,1,0);assert(partition_scan()==VALLY_PARTITION_SCAN_GPT);
     vally_partition p;assert(!partition_find_vally_data(&p));
 }
+static void test_vofs2_files_and_recovery(void){
+    build_gpt(0,0,0);
+    assert(fs_init()&&fs_is_disk_backed());
+    static char binary[8192],out[8192];
+    for(unsigned i=0;i<sizeof(binary);++i)binary[i]=(char)(i*37);
+    assert(fs_write("DOCUMENTS","PHOTO.PNG",binary,sizeof(binary))==sizeof(binary));
+    assert(fs_read_at("DOCUMENTS","PHOTO.PNG",4093,out,4099)==4099);
+    assert(!memcmp(out,binary+4093,4099));
+    assert(fs_copy("DOCUMENTS","PHOTO.PNG","DESKTOP","PHOTO.PNG"));
+    assert(fs_move("DESKTOP","PHOTO.PNG","DOWNLOADS"));
+    assert(fs_read("DOWNLOADS","PHOTO.PNG",out,sizeof(out))==sizeof(binary));
+    assert(!memcmp(out,binary,sizeof(binary)));
+    assert(fs_write("DOCUMENTS","PHOTO.PNG","new",3)==3);
+    assert(fs_has_history("DOCUMENTS","PHOTO.PNG"));
+    assert(fs_restore_version("DOCUMENTS","PHOTO.PNG"));
+    assert(fs_read("DOCUMENTS","PHOTO.PNG",out,sizeof(out))==sizeof(binary));
+    assert(!memcmp(out,binary,sizeof(binary)));
+    assert(fs_delete("DOCUMENTS","PHOTO.PNG"));
+    assert(fs_restore("PHOTO.PNG"));
+    assert(fs_create_directory("DOCUMENTS","CHILD"));
+    assert(!fs_move("","DOCUMENTS","CHILD"));
+    assert(fs_init()&&fs_is_disk_backed());
+    assert(fs_read("DOCUMENTS","PHOTO.PNG",out,sizeof(out))==sizeof(binary));
+    assert(writes_outside_vally==0);
+}
+static void test_vofs2_metadata_fallback(void){
+    build_gpt(0,0,0);assert(fs_init()&&fs_is_disk_backed());
+    assert(fs_write("DOCUMENTS","A.TXT","a",1)==1);
+    /* VOFS2 banks start after the 131-sector VOFS1 region. */
+    unsigned first=TEST_VALLY_FIRST+131,second=first+8;
+    unsigned ga=0,gb=0;
+    memcpy(&ga,disk[first]+4,4);memcpy(&gb,disk[second]+4,4);
+    unsigned newest=ga>gb?first:second;
+    disk[newest][8]^=0x80;
+    assert(fs_init()&&fs_is_disk_backed());
+    vally_fs_entry entries[32];unsigned n=fs_list("DOCUMENTS",entries,32);
+    for(unsigned i=0;i<n;++i)assert(strcmp(entries[i].name,"A.TXT"));
+}
 int main(void){
     test_valid_volume_is_confined_and_persistent();
+    test_vofs2_files_and_recovery();
+    test_vofs2_metadata_fallback();
     test_rejects_bad_crc_without_writes();
     test_rejects_bad_backup_gpt_without_writes();
     test_rejects_divergent_backup_entries();

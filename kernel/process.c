@@ -22,7 +22,7 @@ typedef char check_tss_size[sizeof(task_state_segment)==104?1:-1];
 
 typedef struct {
     vally_u64 pages,cr3,wake,mail;
-    vally_u32 state,exception,mail_full;
+    vally_u32 state,exception,mail_full,capabilities,kind;
     process_frame *frame;
     unsigned char fx[512] __attribute__((aligned(16)));
     unsigned char stack[STACK_BYTES] __attribute__((aligned(16)));
@@ -40,7 +40,7 @@ static int available,current=-1;
 static vally_u32 next_task;
 extern void process_enter(process_frame *,vally_u64,const void *);
 extern void process_syscall_entry(void),process_timer_entry(void);
-extern const unsigned char process_user_start[],process_user_end[];
+extern const unsigned char process_user_start[],process_user_end[],process_editor_code_start[],process_editor_code_end[];
 extern void process_exception_0(void);
 extern void process_exception_1(void);
 extern void process_exception_2(void);
@@ -143,13 +143,14 @@ int process_init(void){
 }
 int process_available(void){return available;}
 
-static void release_tasks(void){
-    for(vally_u32 i=0;i<VALLY_PROCESS_COUNT;++i){
-        if(tasks[i].pages)memory_free_pages(tasks[i].pages,TABLE_PAGES);
-        zero(&tasks[i],sizeof(tasks[i]));
-    }
+static void release_task(process *p){
+    if(p->pages)memory_free_pages(p->pages,TABLE_PAGES);
+    zero(p,sizeof(*p));
 }
-static int create_task(process *p,vally_u32 id){
+static int create_task(process *p,const unsigned char *code,vally_u32 length,
+                       const unsigned char *data,vally_u32 data_length,vally_u32 entry,
+                       vally_u32 caps,vally_u32 kind){
+    if(!code||!length||length>PAGE||data_length>PAGE||entry>=length||(!data&&data_length))return 0;
     vally_u64 address=memory_alloc_pages(TABLE_PAGES);
     if(!address)return 0;
     p->pages=address;
@@ -157,7 +158,6 @@ static int create_task(process *p,vally_u32 id){
     vally_u64 *pd=(vally_u64 *)(address+2*PAGE),*pt=(vally_u64 *)(address+3*PAGE);
     vally_u64 *root=(vally_u64 *)(kernel_cr3&ADDRESS_MASK);
     zero((void *)address,TABLE_PAGES*PAGE);
-    /* Restrict every inherited mapping at the top level, even if firmware marked it user-accessible. */
     for(vally_u32 i=0;i<512;++i)pml4[i]=root[i]&~USER;
     pml4[128]=(address+PAGE)|PRESENT|WRITE|USER;
     pdpt[0]=(address+2*PAGE)|PRESENT|WRITE|USER;
@@ -165,31 +165,83 @@ static int create_task(process *p,vally_u32 id){
     pt[0]=(address+4*PAGE)|PRESENT|USER;
     pt[1]=(address+5*PAGE)|PRESENT|WRITE|USER|NX;
     for(vally_u32 i=3;i<7;++i)pt[i]=(address+(i+3)*PAGE)|PRESENT|WRITE|USER|NX;
-    vally_u64 length=(vally_u64)(process_user_end-process_user_start);
-    if(length>PAGE)return 0;
-    unsigned char *code=(unsigned char *)(address+4*PAGE);
-    for(vally_u64 i=0;i<length;++i)code[i]=process_user_start[i];
-    *(vally_u64 *)(address+5*PAGE)=id;
+    for(vally_u32 i=0;i<length;++i)((unsigned char *)(address+4*PAGE))[i]=code[i];
+    for(vally_u32 i=0;i<data_length;++i)((unsigned char *)(address+5*PAGE))[i]=data[i];
     for(vally_u32 i=0;i<512;++i)p->fx[i]=initial_fx[i];
     vally_u64 top=(vally_u64)(p->stack+sizeof(p->stack));
     p->frame=(process_frame *)(top-sizeof(process_frame));
     zero(p->frame,sizeof(*p->frame));
-    p->frame->rip=USER_BASE;p->frame->cs=user_cs;p->frame->ss=user_ss;
+    p->frame->rip=USER_BASE+entry;p->frame->cs=user_cs;p->frame->ss=user_ss;
     p->frame->rsp=USER_BASE+7*PAGE-16;p->frame->rflags=0x202;
-    p->cr3=address;p->state=PROCESS_READY;
+    p->cr3=address;p->state=PROCESS_READY;p->capabilities=caps;p->kind=kind;
     return 1;
+}
+static int free_slot(void){
+    for(int i=2;i<VALLY_PROCESS_COUNT;++i)
+        if(tasks[i].state==PROCESS_EMPTY||tasks[i].state==PROCESS_EXITED||tasks[i].state==PROCESS_FAULTED){
+            release_task(&tasks[i]);return i;
+        }
+    return -1;
+}
+int process_launch_image(const void *image,vally_u32 size,vally_u32 granted){
+    if(!available||current>=0||!image||size<sizeof(vally_executable_header))return 0;
+    const unsigned char *b=image;
+    vally_executable_header h;
+    for(vally_u32 j=0;j<sizeof(h);++j)((unsigned char *)&h)[j]=b[j];
+    if(h.magic!=VALLY_EXEC_MAGIC||h.version!=1||!h.code_size||h.code_size>PAGE||
+       h.data_size>PAGE||h.entry>=h.code_size||(h.capabilities&~VALLY_PROCESS_CAP_IPC)||
+       (h.capabilities&~granted)||size!=sizeof(h)+h.code_size+h.data_size)return 0;
+    int i=free_slot();if(i<0)return 0;
+    return create_task(&tasks[i],b+sizeof(h),h.code_size,b+sizeof(h)+h.code_size,
+                       h.data_size,h.entry,h.capabilities,0)?i+1:0;
+}
+int process_editor_start(const char *text,vally_u32 length){
+    if(!available||current>=0||length>4031||(!text&&length))return 0;
+    int i=free_slot();if(i<0)return 0;
+    if(!create_task(&tasks[i],process_editor_code_start,(vally_u32)(process_editor_code_end-process_editor_code_start),0,0,0,0,1))return 0;
+    unsigned char *data=(unsigned char *)(tasks[i].pages+5*PAGE);
+    *(vally_u64 *)data=length;*(vally_u64 *)(data+8)=length;
+    for(vally_u32 j=0;j<length;++j)data[64+j]=(unsigned char)text[j];
+    return i+1;
+}
+int process_editor_event(vally_u32 id,vally_u32 action,char ch,char *text,vally_u32 capacity,vally_u32 *length,vally_u32 *cursor){
+    if(!available||current>=0||id<3||id>VALLY_PROCESS_COUNT||action<1||action>7||!text||!capacity||!length||!cursor)return 0;
+    process *p=&tasks[id-1];
+    if(p->kind!=1||(p->state!=PROCESS_READY&&p->state!=PROCESS_WAITING))return 0;
+    vally_u64 *data=(vally_u64 *)(p->pages+5*PAGE);
+    data[2]=action;data[3]=(unsigned char)ch;p->state=PROCESS_READY;
+    for(int n=0;n<8&&p->state==PROCESS_READY;++n){
+        current=(int)id-1;tss.rsp[0]=(vally_u64)(p->stack+sizeof(p->stack));
+        process_enter(p->frame,p->cr3,p->fx);current=-1;
+    }
+    if(p->state!=PROCESS_WAITING||data[2]||data[0]>4031||data[1]>data[0]||data[0]>=capacity)return 0;
+    *length=(vally_u32)data[0];*cursor=(vally_u32)data[1];
+    for(vally_u32 j=0;j<*length;++j)text[j]=((char *)data)[64+j];
+    text[*length]=0;return 1;
+}
+void process_close(vally_u32 id){
+    if(current<0&&id>=3&&id<=VALLY_PROCESS_COUNT&&tasks[id-1].kind==1)release_task(&tasks[id-1]);
 }
 int process_start_demo(void){
     if(!available||current>=0)return 0;
-    release_tasks();next_task=0;
-    for(vally_u32 i=0;i<VALLY_PROCESS_COUNT;++i)
-        if(!create_task(&tasks[i],i+1)){release_tasks();return 0;}
+    for(vally_u32 i=0;i<2;++i){
+        release_task(&tasks[i]);
+        if(!create_task(&tasks[i],process_user_start,(vally_u32)(process_user_end-process_user_start),
+                        0,0,0,VALLY_PROCESS_CAP_IPC,0))return 0;
+        *(vally_u64 *)(tasks[i].pages+5*PAGE)=i+1;
+    }
     return 1;
+}
+int process_terminate(vally_u32 id){
+    if(current>=0||!id||id>VALLY_PROCESS_COUNT)return 0;
+    process *p=&tasks[id-1];
+    if(p->state!=PROCESS_READY&&p->state!=PROCESS_SLEEPING&&p->state!=PROCESS_WAITING)return 0;
+    p->state=PROCESS_EXITED;return 1;
 }
 void process_stop_all(void){
     if(current>=0)return;
     for(vally_u32 i=0;i<VALLY_PROCESS_COUNT;++i)
-        if(tasks[i].state==PROCESS_READY||tasks[i].state==PROCESS_SLEEPING)tasks[i].state=PROCESS_EXITED;
+        if(tasks[i].state==PROCESS_READY||tasks[i].state==PROCESS_SLEEPING||tasks[i].state==PROCESS_WAITING)tasks[i].state=PROCESS_EXITED;
 }
 void process_info(vally_u32 index,vally_process_info *out){
     if(!out)return;
@@ -198,7 +250,7 @@ void process_info(vally_u32 index,vally_process_info *out){
     process *p=&tasks[index];out->id=index+1;out->state=p->state;out->exception=p->exception;
     if(p->pages){
         vally_u64 *data=(vally_u64 *)(p->pages+5*PAGE);
-        out->ticks=data[1];out->messages=data[2];
+        if(!p->kind){out->ticks=data[1];out->messages=data[2];}
     }
 }
 void process_step(void){
@@ -248,9 +300,10 @@ process_frame *process_dispatch(process_frame *f){
             vally_u64 delay=f->rdx>60000?60000:f->rdx;
             p->wake=timer_milliseconds()+delay;p->state=PROCESS_SLEEPING;return 0;
         }
+        case 6:p->state=PROCESS_WAITING;return 0;
         case 4:{
             f->rax=1;
-            if(f->rsi>=1&&f->rsi<=VALLY_PROCESS_COUNT&&f->rsi!=(vally_u64)current+1){
+            if((p->capabilities&VALLY_PROCESS_CAP_IPC)&&f->rsi>=1&&f->rsi<=VALLY_PROCESS_COUNT&&f->rsi!=(vally_u64)current+1){
                 process *to=&tasks[f->rsi-1];
                 if((to->state==PROCESS_READY||to->state==PROCESS_SLEEPING)&&!to->mail_full){
                     to->mail=f->rdx;to->mail_full=1;f->rax=0;
@@ -260,7 +313,7 @@ process_frame *process_dispatch(process_frame *f){
         }
         case 5:
             f->rax=1;f->rdx=0;
-            if(p->mail_full){
+            if((p->capabilities&VALLY_PROCESS_CAP_IPC)&&p->mail_full){
                 f->rdx=p->mail;p->mail_full=0;f->rax=0;
 #ifdef VALLY_PROCESS_SELFTEST
                 if(current==1)debug("VALLY_PROCESS_IPC_OK\n");

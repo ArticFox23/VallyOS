@@ -65,7 +65,7 @@ static char shifted_symbol(char ch) {
 }
 
 vally_key keyboard_poll(char *character) {
-    static int extended, released, scan_set, left_shift, right_shift, windows_key_down;
+    static int extended, released, scan_set, left_shift, right_shift, windows_key_down, ctrl;
     static vally_key held_key = VALLY_KEY_NONE;
     if (character) *character = 0;
     if(deferred_event){deferred_event=0;if(character)*character=deferred_character;return deferred_key;}
@@ -80,6 +80,10 @@ vally_key keyboard_poll(char *character) {
     released = 0;
     if (code & 0x80) code &= 0x7f;
 
+    if ((!extended&&((scan_set==2&&code==0x14)||(scan_set!=2&&code==0x1d))) ||
+        (extended&&((scan_set==2&&code==0x14)||(scan_set!=2&&code==0x1d)))) {
+        ctrl=!is_release;extended=0;return VALLY_KEY_NONE;
+    }
     if (!extended) {
         if (scan_set == 2 && (code == 0x12 || code == 0x59)) {
             if (code == 0x12) left_shift = !is_release; else right_shift = !is_release;
@@ -141,6 +145,11 @@ vally_key keyboard_poll(char *character) {
     }
     extended=0;
 
+    if(ctrl&&!is_release&&key==VALLY_KEY_NONE){
+        if(typed=='c')return VALLY_KEY_COPY;
+        if(typed=='x')return VALLY_KEY_CUT;
+        if(typed=='v')return VALLY_KEY_PASTE;
+    }
     if (key==VALLY_KEY_NONE&&typed=='l'&&windows_key_down&&!is_release){key=VALLY_KEY_LOCK;typed=0;}
     if (key==VALLY_KEY_NONE&&typed&&!is_release) {
         int upper=left_shift||right_shift;

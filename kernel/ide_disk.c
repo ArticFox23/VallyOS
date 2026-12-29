@@ -117,7 +117,7 @@ int ide_disk_read_sector(vally_u32 lba, void *sector) {
     return wait_status(ATA_SR_BSY, 0);
 }
 
-int ide_disk_write_sector(vally_u32 lba, const void *sector) {
+int ide_disk_write_sector_cached(vally_u32 lba, const void *sector) {
     if (!sector || !prepare_lba(lba)) return 0;
     out8(IDE_COMMAND, ATA_CMD_WRITE);
     if (!wait_status(ATA_SR_DRQ, ATA_SR_DRQ)) return 0;
@@ -126,7 +126,13 @@ int ide_disk_write_sector(vally_u32 lba, const void *sector) {
         vally_u16 word = (vally_u16)bytes[i * 2] | ((vally_u16)bytes[i * 2 + 1] << 8);
         out16(IDE_DATA, word);
     }
-    if (!wait_status(ATA_SR_BSY, 0)) return 0;
+    return wait_status(ATA_SR_BSY, 0);
+}
+int ide_disk_flush(void) {
+    if (!disk_sector_count || !wait_status(ATA_SR_BSY, 0)) return 0;
     out8(IDE_COMMAND, ATA_CMD_FLUSH);
     return wait_status(ATA_SR_BSY, 0);
+}
+int ide_disk_write_sector(vally_u32 lba, const void *sector) {
+    return ide_disk_write_sector_cached(lba, sector) && ide_disk_flush();
 }
