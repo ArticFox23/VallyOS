@@ -1,5 +1,6 @@
 #include "interrupts.h"
 #include "framebuffer.h"
+#include "process_internal.h"
 
 #define EXCEPTION_COUNT 32
 #define IDT_ENTRY_COUNT 256
@@ -147,12 +148,19 @@ static void io_wait(void) {
     port_out(0x80, 0);
 }
 
-static __attribute__((interrupt)) void timer_interrupt(interrupt_frame *frame) {
-    (void)frame;
+void interrupts_timer_tick(void) {
     ++tick_count;
     millisecond_count += 1000 / active_timer_hz;
     if (cpu_idle) ++idle_tick_count;
     port_out(0x20, 0x20);
+}
+static __attribute__((interrupt)) void timer_interrupt(interrupt_frame *frame) {
+    (void)frame;
+    interrupts_timer_tick();
+}
+
+void process_kernel_exception(vally_u64 vector,vally_u64 error,const void *frame){
+    exception_stop((vally_u32)vector,error,(const interrupt_frame *)frame);
 }
 
 vally_u64 timer_ticks(void) {
@@ -203,6 +211,13 @@ static void start_pit(void) {
     port_out(0x43, 0x36);
     port_out(0x40, (vally_u8)divisor);
     port_out(0x40, (vally_u8)(divisor >> 8));
+}
+
+void interrupts_process_gate(vally_u32 vector,void (*entry)(void),int user){
+    vally_u16 selector;
+    __asm__ volatile("mov %%cs,%0":"=r"(selector));
+    set_gate(vector,entry,selector);
+    if(user)idt[vector].attributes=0xee;
 }
 
 void interrupts_init(const vally_boot_info *boot_info) {

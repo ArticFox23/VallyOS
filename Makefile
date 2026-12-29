@@ -13,7 +13,7 @@ EFI_DIR = $(BUILD_DIR)/EFI/BOOT
 KERNEL_EFI_DIR = $(BUILD_DIR)/EFI/VALLYOS
 
 CFLAGS = --target=x86_64-pc-win32-coff \
-         -ffreestanding \
+         -ffreestanding $(EXTRA_CFLAGS) \
          -fshort-wchar \
          -fno-stack-protector \
          -mno-red-zone \
@@ -25,7 +25,7 @@ CFLAGS = --target=x86_64-pc-win32-coff \
 LDFLAGS = -subsystem:efi_application -nodefaultlib
 
 BOOT_OBJECTS = $(BUILD_DIR)/boot.obj $(BUILD_DIR)/console.obj $(BUILD_DIR)/loader.obj
-KERNEL_OBJECTS = $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/interrupts.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/memory_utils.obj $(BUILD_DIR)/ide_disk.obj $(BUILD_DIR)/partition.obj $(BUILD_DIR)/pcnet.obj $(BUILD_DIR)/network.obj $(BUILD_DIR)/framebuffer.obj $(BUILD_DIR)/keyboard.obj $(BUILD_DIR)/mouse.obj $(BUILD_DIR)/fs.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/password.obj $(BUILD_DIR)/gop.obj $(BUILD_DIR)/ca_roots.obj $(BUILD_DIR)/tls.obj $(BUILD_DIR)/web.obj $(BUILD_DIR)/github_logs.obj $(BEARSSL_OBJECTS)
+KERNEL_OBJECTS = $(BUILD_DIR)/process.obj $(BUILD_DIR)/process_entry.obj $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/interrupts.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/memory_utils.obj $(BUILD_DIR)/ide_disk.obj $(BUILD_DIR)/partition.obj $(BUILD_DIR)/pcnet.obj $(BUILD_DIR)/network.obj $(BUILD_DIR)/framebuffer.obj $(BUILD_DIR)/keyboard.obj $(BUILD_DIR)/mouse.obj $(BUILD_DIR)/fs.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/password.obj $(BUILD_DIR)/gop.obj $(BUILD_DIR)/ca_roots.obj $(BUILD_DIR)/tls.obj $(BUILD_DIR)/web.obj $(BUILD_DIR)/github_logs.obj $(BEARSSL_OBJECTS)
 BOOT_OUTPUT = $(EFI_DIR)/BOOTX64.EFI
 KERNEL_OUTPUT = $(KERNEL_EFI_DIR)/KERNEL.EFI
 BEARSSL_DIR = third_party/bearssl
@@ -68,7 +68,13 @@ $(BUILD_DIR)/loader.obj: $(SOURCE_DIR)/loader.c $(SOURCE_DIR)/loader.h $(SOURCE_
 $(BUILD_DIR)/gop.obj: $(SOURCE_DIR)/gop.c $(SOURCE_DIR)/gop.h $(SOURCE_DIR)/console.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $< -o $@
 
-$(BUILD_DIR)/kernel.obj: $(KERNEL_DIR)/main.c $(KERNEL_DIR)/password.h $(KERNEL_DIR)/boot_info.h $(KERNEL_DIR)/memory.h $(KERNEL_DIR)/framebuffer.h $(KERNEL_DIR)/keyboard.h $(KERNEL_DIR)/mouse.h $(KERNEL_DIR)/fs.h $(KERNEL_DIR)/ide_disk.h $(KERNEL_DIR)/pcnet.h $(KERNEL_DIR)/network.h $(KERNEL_DIR)/web.h $(KERNEL_DIR)/github_logs.h $(KERNEL_DIR)/interrupts.h | $(BUILD_DIR)
+$(BUILD_DIR)/kernel.obj: $(KERNEL_DIR)/main.c $(KERNEL_DIR)/process.h $(KERNEL_DIR)/password.h $(KERNEL_DIR)/boot_info.h $(KERNEL_DIR)/memory.h $(KERNEL_DIR)/framebuffer.h $(KERNEL_DIR)/keyboard.h $(KERNEL_DIR)/mouse.h $(KERNEL_DIR)/fs.h $(KERNEL_DIR)/ide_disk.h $(KERNEL_DIR)/pcnet.h $(KERNEL_DIR)/network.h $(KERNEL_DIR)/web.h $(KERNEL_DIR)/github_logs.h $(KERNEL_DIR)/interrupts.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $< -o $@
+
+$(BUILD_DIR)/process.obj: $(KERNEL_DIR)/process.c $(KERNEL_DIR)/process.h $(KERNEL_DIR)/process_internal.h $(KERNEL_DIR)/memory.h $(KERNEL_DIR)/interrupts.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -mgeneral-regs-only -I$(KERNEL_DIR) $< -o $@
+
+$(BUILD_DIR)/process_entry.obj: $(KERNEL_DIR)/process_entry.S | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $< -o $@
 
 $(BUILD_DIR)/interrupts.obj: $(KERNEL_DIR)/interrupts.c $(KERNEL_DIR)/interrupts.h $(KERNEL_DIR)/framebuffer.h | $(BUILD_DIR)

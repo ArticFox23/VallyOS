@@ -1,47 +1,30 @@
-# Verifica di allineamento al Dossier tecnico VallyOS
+# Stato rispetto al dossier tecnico VallyOS
 
-Questo documento confronta il codice presente nel ramo di sviluppo `Dev-version-(iso-and-update-implement)` con gli obiettivi del dossier. È una verifica incrementale, non una dichiarazione di conformità. Gli stati descrivono ciò che il prototipo fa oggi; ogni passaggio a “implementato” richiede codice e una verifica appropriata.
+Riferimento di progetto: Vally_OS_Dossier_Tecnico.pdf, sezioni 2–9. Questa è una verifica incrementale del ramo di sviluppo. Le funzioni sperimentali non equivalgono a conformità completa.
 
-## Principi e costituzione
-
-| Requisito | Stato iniziale | Evidenza / lavoro necessario |
+| Area | Stato | Evidenza e lavoro restante |
 |---|---|---|
-| Controllo dell’utente, privacy predefinita e aggiornamenti non invasivi | Parziale | Accesso e impostazioni esistono; non ci sono ancora permessi per-processo, isolamento o un aggiornamento che chieda consenso. |
-| Sicurezza prioritaria e spiegazioni comprensibili | Parziale / rischio aperto | TLS usa BearSSL e le risposte HTTP con framing ambiguo vengono rifiutate. ESC annulla l’attesa HTTPS e un limite complessivo interrompe server che non rispondono. L’hash credenziali è ancora FNV-1a non adatto a password: serve migrazione del formato account verso KDF salata standard, senza bloccare gli account esistenti. |
-| Efficienza, compatibilità con hardware non recente e semplicità | Parziale | UEFI x86-64, input PS/2 e PCnet sono supportati; il profilo timer cambia la frequenza dei tick, non il consumo o la frequenza CPU. |
-| Codice leggibile, documentato e verificabile | Da migliorare | Mancano contratti e confini stabili fra kernel, servizi, driver e applicazioni. `kernel/main.c` registra le transizioni UI e l’uscita dalle schermate app (`APP_LEAVE`), con tasto e stato del mouse; i log restano nel filesystem RAM e non sopravvivono a uno spegnimento improvviso. |
+| Costituzione | Parziale | Accesso locale, impostazioni e controllo degli invii manuali. Mancano isolamento completo dei servizi, permessi, aggiornamenti controllati e una valutazione di sicurezza indipendente. |
+| Core ibrido x86-64/UEFI | Parziale | Boot EFI e kernel separati. `kernel/process.c` e `process_entry.S` introducono spazi virtuali separati, ring 3, preemption da timer, syscall limitate e messaggi a una posizione. Solo due programmi dimostrativi incorporati. Driver e UI restano nel kernel. Servono caricamento eseguibili, gestione completa delle risorse e IPC generalizzato. |
+| Memoria | Parziale | Allocatore di pagine e mapping separati per codice, dati e stack dei worker. Pagine codice in sola lettura, dati e stack non eseguibili; pagina di guardia. Manca memoria virtuale generale, allocazione dinamica per processo e politica adattiva. |
+| VGS | Parziale | Desktop singolo, finestre, snap, temi e animazioni leggere. Corretto il ripristino dopo massimizzazione tramite snap o resize. Mancano framework separato, compositing completo e adattamento misurato all'hardware. |
+| VOFS | Parziale | File e directory su RAM o volume compatibile, controllo limiti GPT. Mancano cronologia, cestino, cifratura dati, compressione adattiva, journal e lettura FAT32/exFAT/NTFS. |
+| VEMS | Iniziale | Profili che cambiano la frequenza del timer. Mancano misure energetiche reali, controllo CPU, batteria e ibernazione. |
+| VUS | Non implementato | Servono manifest firmati, staging, verifica, consenso, slot di ripristino e rollback automatico. |
+| Boot Manager / VKI | Parziale | Avvio UEFI di due immagini EFI. Mancano formato VKI firmato, verifica obbligatoria e modalità recupero/diagnostica complete. |
+| Servizi e driver | Parziale | PCnet, DHCP, DNS, TCP e TLS prototipali. Browser testuale sincrono. Wi-Fi, audio e isolamento dei driver restano da realizzare. |
+| Assistente | Non implementato | Previsto opzionale e sotto controllo dell'utente. |
 
-## Architettura e componenti
+## Prossime priorità
 
-| Area del dossier | Stato iniziale | Evidenza / lavoro necessario |
-|---|---|---|
-| Kernel ibrido, nucleo protetto e moduli separati | Non raggiunto | Le schermate sono gestite da un unico percorso in `kernel/main.c`; il task manager segnala che non esiste uno scheduler. Servono prima confini di servizio, memoria protetta, IPC e attività pianificate. |
-| Target x86-64/UEFI | Implementato in forma prototipale | Bootloader e kernel EFI sono compilati separatamente. La firma/verifica dell’immagine kernel descritta dal dossier non è ancora una funzione del progetto. |
-| Vally Graphical System (VGS) a livelli | Parziale | Il window manager in `kernel/main.c` mantiene finestre visibili/minimizzate e snap; lo stack Z è esplicito e Start si sovrappone alle finestre aperte. Il percorso di ridisegno completo usa ora un back buffer, che limita il flicker durante spostamento e resize; manca ancora un compositor con danni parziali e sincronizzazione col refresh. Driver grafici modulari e framework applicativo separato sono da realizzare. |
-| Vally Object File System (VOFS) originale | Parziale | `kernel/partition.c` valida GPT in sola lettura (signature, CRC di header/entries primaria e di backup, puntatori reciproci, GUID disco, uguaglianza delle entry, limiti e overlap) e riconosce un GUID tipo partizione VallyOS dedicato. I test CI rifiutano CRC backup errato e copie divergenti prima di qualsiasi scrittura VOFS. VOFS può usare quell'intervallo e controlla ogni LBA rispetto ai limiti della partizione; mantiene anche il percorso legacy su disco grezzo con MBR vuoto e area riservata vuota. Nessuna tabella partizioni esistente viene modificata. In assenza di partizione compatibile si usa RAM; file e cartelle si perdono al riavvio e solo `DOCUMENTS/NOTE.TXT` ha una copia UEFI speciale. La UI non crea/ridimensiona partizioni; mancano journal, transazioni atomiche, permessi e recupero dopo interruzioni. |
-| Vally Energy Management System (VEMS) | Non raggiunto | Le opzioni “prestazioni” regolano i tick del timer; gestione frequenza CPU, batteria, sospensione e ibernazione non risultano implementate. |
-| Vally Update System (VUS) e aggiornamenti atomici | Non implementato | Mancano updater, manifest firmato, staging nell'inactive slot, verifica al boot, commit/rollback e pagina aggiornamenti (VUS) in Impostazioni. Il prossimo disegno deve usare slot A/B e verifica crittografica offline della firma, con consenso prima del riavvio; non deve sovrascrivere l'immagine in uso. Richiede storage affidabile e boot manager capace di selezionare/ripristinare lo slot. |
-| Boot Manager e immagine VKI | Parziale | Il bootloader (solo C, `boot/uefi`) si presenta come "Vally Boot Manager" nella schermata di errore; non c'è ancora codice Assembly di avvio, né menu di avvio (Normale/Recupero/Diagnostica), né Vally Sistema Fenice. I file vuoti e lo stub BIOS sono stati rimossi: si reintroducono solo con codice reale. |
-| Boot Manager e immagine VKI (dettaglio) | Parziale | UEFI avvia file EFI separati; il formato `vally.kernel`, la verifica immagine firmata e la selezione/rollback A/B previsti dal dossier non sono presenti. Il target `make iso` prepara una ISO El Torito UEFI con ESP FAT; richiede `mkfs.fat`, mtools e `xorriso`. Il run GitHub Actions 21 ha verificato il boot con QEMU/OVMF fino al marker della prima schermata di accesso/configurazione; l'hardware fisico non è verificato. |
-| Servizi e driver | Parziale | PCnet, DHCP/IPv4, DNS, ICMP, UDP e un TCP minimale sono nel kernel; Wi-Fi e audio non sono disponibili. Il browser estrae testo e link da HTML, supporta query web e TLS; le risposte HTTP con framing ambiguo sono rifiutate e i corpi chunked o Content-Length troncati possono essere mostrati in modo parziale se TLS è rimasto verificato e il buffer si è riempito. Lo stack non implementa layout/CSS/JavaScript; siti grandi o dinamici possono fallire o risultare incompleti. La conversione dell’orologio usa l’epoca richiesta da BearSSL. HTTPS usa BearSSL, sorgente fissata a una revisione nel Makefile. |
+1. Consolidare la separazione dei processi con caricamento di programmi, validazione degli argomenti delle syscall, limiti di risorse e test di fault.
+2. Separare servizi UI e applicazioni dal kernel tramite IPC; mantenere i driver critici nel nucleo.
+3. Rendere VOFS recuperabile dopo interruzioni e progettare la cifratura dei dati personali con gestione delle chiavi.
+4. Implementare verifica VKI e aggiornamenti atomici VUS con rollback.
+5. Misurare consumi e prestazioni prima di estendere VEMS e gli effetti grafici.
 
-## Dipendenze e autonomia
+## Dimostrazione processi
 
-La risposta HTTP del browser rifiuta framing ambiguo (`Content-Length` duplicato o combinato con `Transfer-Encoding`) e limita il download a 128 KiB; una risposta dichiarata più grande può essere mostrata come testo parziale solo se TLS è rimasto verificato e il buffer si è riempito. La ricerca usa l’HTML statico di Google; non esegue JavaScript e non supera challenge anti-bot. Il run GitHub Actions 21 ha compilato il progetto e verificato il boot dell'ISO in QEMU/OVMF fino alla prima schermata. Questo non prova la compatibilità con server web generici.
+In Impostazioni → Gestione attività → Processi, avviare la demo. Due worker condividono gli indirizzi virtuali ma usano pagine fisiche distinte. Il primo invia messaggi al secondo. Il secondo tenta infine una scrittura nella propria pagina di codice e viene terminato per fault. È una prova limitata di isolamento, non un ambiente per eseguire programmi arbitrari.
 
-
-BearSSL è una dipendenza di compilazione esterna, non un servizio remoto richiesto durante l’uso. La revisione è fissata nel Makefile, ma il build la scarica da un host GitHub e non ne verifica ancora un hash locale. Per TLS e X.509 non verrà sostituita con crittografia fatta in casa: prima servono una valutazione di sicurezza, requisiti e verifiche indipendenti. Le parti Vally-specifiche (driver PCnet, stack IP/TCP, browser, filesystem e UI) restano codice del progetto. Una successiva decisione può ridurre la dipendenza di build vendorizzando una revisione verificata e rispettandone la licenza.
-
-## Ordine di lavoro proposto
-
-La schermata di login continua a usare un hash FNV-1a a 64 bit per le password: non è una protezione adeguata contro attacchi offline. La sostituzione richiede una migrazione versionata degli account e va completata prima di distribuire il sistema a clienti. Il browser resta esecuzione sincrona nel loop del kernel: annullamento e timeout limitano il blocco di rete ma non costituiscono isolamento di processo. Dalla schermata Log l'utente può inviare esplicitamente i log al repository GitHub configurato (`LOGTOKEN`, poi `U`); non avviene un invio automatico periodico. Il token è volatile. La UI Start è stata ridotta alle applicazioni d'uso comune e le pagine di sistema sono raggruppate in Impostazioni; il click del mouse deve raggiungere tutte le 11 righe impostazioni. Google ha restituito HTTP 200 e il parser ha prodotto `PAGE_OK` nei log forniti; questo prova una risposta HTTP per Google, non la compatibilità generale del browser. La modifica che estende il click mouse alle nuove voci Impostazioni è coperta da build e boot QEMU/OVMF nel run GitHub Actions 21. Processi separati e scheduler, memoria protetta, VOFS su dischi partizionati e recupero dopo interruzioni restano da realizzare.
-
-
-1. Stabilizzare la UI VGS prototipale e mantenere il focus/Z-order coerente; verificare il flusso di build dopo ogni modifica.
-2. Definire interfacce e ownership per driver, servizi e UI; documentare i limiti prima di introdurre processi.
-3. Costruire memoria protetta, scheduler e IPC, prerequisiti per il kernel ibrido e l’isolamento.
-4. Evolvere VOFS con persistenza, permessi, integrità e recupero, preservando i dati.
-5. Separare VGS e servizi; progettare VEMS con misure reali del dispositivo.
-6. Implementare VUS solo quando rete e storage supportano staging, verifica, rollback e consenso utente.
-
-La gestione GPT è una base di scoperta e confinamento: non modifica la tabella; creazione e ridimensionamento richiedono UI di conferma e protezioni dei dati. Il target ISO è stato avviato con QEMU/OVMF in CI fino alla prima schermata, ma non su hardware fisico. Gli artifact ISO/EFI e diagnostici del run sono temporanei (14 giorni); i tag `v*` sono predisposti per generare una release con checksum SHA-256. Ogni modifica deve aggiornare la riga interessata con file, comportamento verificato e limiti rimasti. Non si dichiara una funzione pronta solo perché esistono una schermata, un comando o un nome nel codice.
+La demo richiede paging a quattro livelli e supporto NX. Il kernel usa FXSAVE per lo stato x87/SSE, con estensioni non salvate disabilitate. Il test QEMU in CI verifica avvio, scambio IPC, uscita e fault di scrittura. Non sostituisce una verifica di sicurezza o di hardware fisico.

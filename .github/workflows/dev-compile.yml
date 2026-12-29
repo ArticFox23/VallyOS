@@ -1,7 +1,7 @@
 name: Dev compile
 on:
   push:
-    branches: [Dev-version-iso-and-update-implement]
+    branches: [Dev-version]
 permissions:
   contents: read
 jobs:
