@@ -2073,6 +2073,8 @@ void kernel_main(const vally_boot_info *boot_info) {
                 if(elapsed>=180)window_animation_active=0;
             }
         }
+        /* Capture the active window before input can change its geometry or focus. */
+        if(is_window_app(page))remember_window_geometry(page);
         vally_u32 page_before_input=page;
         int prompt_output_changed=0,calendar_input_only=0,window_focus_changed=0;
         interrupts_set_idle(0);
@@ -2264,11 +2266,21 @@ void kernel_main(const vally_boot_info *boot_info) {
                         else if(page==2){page=info_return_page;info_return_page=0;}
                         else page=0;
                     }else if(mouse_state.y>=app_window_y&&mouse_state.y<app_window_y+25&&mouse_state.x>=mx&&mouse_state.x<mx+18){
-                        if(!app_window_maximized){
+                        int fills_screen=app_window_x==0&&app_window_y==0&&app_window_width==boot_info->framebuffer.width&&app_window_height==bar_y;
+                        if(!app_window_maximized&&!fills_screen){
                             restore_window_x=app_window_x;restore_window_y=app_window_y;restore_window_width=app_window_width;restore_window_height=app_window_height;
                             app_window_x=0;app_window_y=0;app_window_width=boot_info->framebuffer.width;app_window_height=bar_y;app_window_maximized=1;
                         }else{
-                            app_window_x=restore_window_x;app_window_y=restore_window_y;app_window_width=restore_window_width;app_window_height=restore_window_height;app_window_maximized=0;
+                            if(!restore_window_width||!restore_window_height||
+                               restore_window_width>boot_info->framebuffer.width||restore_window_height>bar_y||
+                               (restore_window_width==boot_info->framebuffer.width&&restore_window_height==bar_y)){
+                                restore_window_width=boot_info->framebuffer.width*3/4;restore_window_height=bar_y*3/4;
+                                restore_window_x=(boot_info->framebuffer.width-restore_window_width)/2;
+                                restore_window_y=(bar_y-restore_window_height)/2;
+                            }
+                            app_window_width=restore_window_width;app_window_height=restore_window_height;
+                            app_window_x=restore_window_x>boot_info->framebuffer.width-app_window_width?boot_info->framebuffer.width-app_window_width:restore_window_x;
+                            app_window_y=restore_window_y>bar_y-app_window_height?bar_y-app_window_height:restore_window_y;app_window_maximized=0;
                         }
                         remember_window_geometry(page);
                         RENDER_ACTIVE_WINDOW();
@@ -3134,7 +3146,8 @@ void kernel_main(const vally_boot_info *boot_info) {
                 window_animation_start=timer_milliseconds();window_animation_last_frame=window_animation_start;
                 window_animation_page=page;window_animation_active=1;
             }else window_animation_active=0;
-            if(is_window_app(page_before_input)&&!window_focus_changed)remember_window_geometry(page_before_input);
+            if(is_window_app(page_before_input)&&is_window_app(page)&&!window_focus_changed&&!login_options_active)
+                open_window_geometry(page,boot_info);
             append_ui_transition(page_before_input,page,key);
         }
         if(page==0&&visible_count){
