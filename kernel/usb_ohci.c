@@ -81,7 +81,7 @@ static void td(ohci_td *t,vally_u32 flags,vally_u32 begin,vally_u32 end,vally_u3
     t->control=0xf0000000U|flags|(7U<<21);t->begin=begin;t->end=end;t->next=next;
 }
 int usb_ohci_control(vally_u8 address,vally_u8 mps,const vally_u8 setup[8],void *data,vally_u32 n){
-    if(!regs||!page||address>127||!mps||mps>64||!setup||n>512||(!data&&n))return 0;
+    if(!regs||!page||address>LIMIT||(mps!=8&&mps!=16&&mps!=32&&mps!=64)||!setup||n>512||(!data&&n))return 0;
     volatile vally_u8 *mem=(volatile vally_u8 *)page;
     ohci_ed *ed=(ohci_ed *)(page+256);
     ohci_td *t=(ohci_td *)(page+288);
@@ -136,6 +136,7 @@ int usb_ohci_scan(void){
         mps=desc[7];
         if(!request(0,mps,0,5,addr,0,0,0))goto disable;
         delay(3);
+        low_speed[addr]=default_low;
         if(!request(addr,mps,0x80,6,0x100,0,desc,18))goto disable;
         vally_usb_device *v=&devices[count];
         v->vendor=desc[8]|(desc[9]<<8);v->product=desc[10]|(desc[11]<<8);

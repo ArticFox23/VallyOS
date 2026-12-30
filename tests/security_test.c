@@ -16,9 +16,13 @@ vally_u32 fs_list(const char *dir,vally_fs_entry *out,vally_u32 cap){
     return n;
 }
 vally_u32 fs_read(const char *dir,const char *name,char *out,vally_u32 cap){
-    (void)dir;for(unsigned i=0;i<used;++i)if(!strcmp(name,names[i])){
-        unsigned n=sizes[i]<cap?sizes[i]:cap;memcpy(out,files[i],n);return n;
-    }return 0;
+    (void)dir;
+    for(unsigned i=0;i<used;++i){
+        if(!strcmp(name,names[i])){
+            unsigned n=sizes[i]<cap?sizes[i]:cap;memcpy(out,files[i],n);return n;
+        }
+    }
+    return 0;
 }
 vally_u32 fs_write(const char *dir,const char *name,const char *data,vally_u32 size){
     (void)dir;if(used>=4||size>4096||strlen(name)>=24)return 0;
