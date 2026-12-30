@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 static unsigned char saved[230454];static unsigned size;
+static unsigned limit=230454;
+vally_u32 fs_max_file_size(void){return limit;}
 vally_u32 fs_write(const char *dir,const char *name,const char *data,vally_u32 n){
     (void)dir;(void)name;if(n>sizeof(saved))return 0;memcpy(saved,data,n);size=n;return n;
 }
@@ -19,6 +21,8 @@ int main(void){
     assert(camera_save("DOCUMENTS","TEST.BMP")&&size==62&&saved[0]=='B'&&saved[1]=='M');
     camera_test_pattern();assert(camera_has_frame()&&camera_width()==320);
     assert(camera_save("DOCUMENTS","TEST.BMP")&&size==230454);
+    limit=4096;
+    assert(camera_save("DOCUMENTS","TEST.BMP")&&size<=limit&&camera_saved_scaled());
     camera_stop();assert(!camera_has_frame());
     puts("Camera payload and BMP checks passed");return 0;
 }

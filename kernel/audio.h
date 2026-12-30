@@ -11,6 +11,8 @@ vally_u32 audio_recorded_peak(void);
 int audio_test_tone(void);
 int audio_record(void);
 int audio_play(const char *directory,const char *name);
+int audio_play_recording(void);
+int audio_saved_preview(void);
 void audio_stop(void);
 int audio_save(const char *directory,const char *name);
 #endif

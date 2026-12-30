@@ -5,6 +5,8 @@ int web_navigate(const char *url);
 int web_back(void);
 int web_forward(void);
 int web_reload(void);
+int web_is_iso_url(const char *url);
+int web_download_iso(const char *url);
 const char *web_current_url(void);
 const char *web_page_text(void);
 vally_u32 web_page_text_length(void);

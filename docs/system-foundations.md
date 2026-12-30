@@ -41,3 +41,19 @@ Il browser corregge la lettura degli attributi dei link e la chiusura dei blocch
 La navigazione fallita mostra una pagina di errore e cancella i collegamenti precedenti. I collegamenti possono essere aperti facendo clic sul testo o sul numero. Il menu contestuale della barra del titolo offre i controlli della finestra e le azioni dell'applicazione. La barra delle applicazioni offre impostazioni, aspetto e gestione attività. Le azioni aggiuntive si configurano in Impostazioni, Menu contestuali.
 
 La Fotocamera inventaria i controller USB PCI e segnala quelli non supportati. Il rilevamento non equivale alla cattura. Lo streaming UVC e i driver xHCI ed EHCI restano da implementare. Lo Studio audio segnala le registrazioni prive di segnale e mostra il livello durante la cattura.
+
+## Navigazione e dispositivi
+
+Le richieste del browser usano un worker cooperativo. Durante le attese di rete il ciclo grafico può gestire input e cambio finestra. Esc annulla la richiesta. Le scritture su disco restano sincrone.
+
+Studio audio permette di riprodurre la registrazione in memoria con P. S salva il WAV. Su VOFS legacy viene salvata una breve anteprima compatibile con il limite di 4096 byte. Su VOFS2 viene conservata la registrazione completa. Le foto BMP vengono ridotte se il formato del volume impone un limite.
+
+La fotocamera mostra le capacità xHCI rilevate e i descrittori UVC disponibili. Il controller xHCI viene interrogato in sola lettura. Non sono ancora implementati i trasferimenti xHCI e lo streaming UVC, quindi la presenza del dispositivo non garantisce la cattura.
+
+I collegamenti HTTPS diretti a file ISO9660 fino a 16 MiB sono salvati in Documenti su VOFS2. Le risposte chunked non sono supportate. Il download non monta né avvia l'immagine.
+
+## Aggiornamenti e log
+
+Il comando UPDATESTAGE verifica UPDATE.EFI, UPDATE.VUS e UPDATE.SIG nella cartella Documenti e prepara il candidato. Occorre incorporare una chiave pubblica P-256 attendibile in kernel/update_key.h. Lo strumento tools/vus_key_header.py genera l'intestazione dalla chiave pubblica PEM. La chiave privata deve restare fuori dal repository. Senza chiave il comando rifiuta l'operazione. Lo staging non modifica il boot e non applica ancora una soglia antirollback.
+
+Per inviare i log a un repository autorizzato usare LOGTOKEN, LOGREPO e, se necessario, LOGBRANCH nel terminale. LOGUPLOAD avvia l'invio esplicitamente. LOGTOKEN OFF cancella il token dalla memoria. Usare un token limitato al repository e con permesso di scrittura dei contenuti. I log possono contenere dati sensibili. Non inviare il token in chat.

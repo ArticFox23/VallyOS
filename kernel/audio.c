@@ -14,6 +14,8 @@ static int backend;
 #define PCM_OFFSET 128U
 static vally_u64 allocation;
 static vally_u32 pcm_size,recorded_peak;
+static int replay_recording,saved_preview;
+static unsigned char preview[4096];
 static int state;
 static vally_u16 stream;
 static vally_u8 in8(vally_u16 p){vally_u8 v;__asm__ volatile("inb %1,%0":"=a"(v):"Nd"(p));return v;}
@@ -100,7 +102,7 @@ static int start(vally_u16 channel,vally_u32 size){
 }
 int audio_record(void){
     if(state==AUDIO_PLAYING||state==AUDIO_RECORDING||!prepare())return 0;
-    pcm_size=recorded_peak=0;
+    pcm_size=recorded_peak=0;replay_recording=saved_preview=0;
     /* Clear reused DMA pages before capture, including any unwritten tail. */
     for(vally_u32 i=0;i<AUDIO_BYTES;++i)pcm()[i]=0;
     if(!start(0,AUDIO_BYTES))return 0;
@@ -110,12 +112,27 @@ int audio_play(const char *dir,const char *name){
     if(state==AUDIO_PLAYING||state==AUDIO_RECORDING||!prepare())return 0;
     unsigned char hdr[44];
     if(fs_read_at(dir,name,0,(char *)hdr,44)!=44||!tag(hdr,"RIFF")||!tag(hdr+8,"WAVE")||
-       !tag(hdr+12,"fmt ")||get32(hdr+16)!=16||get16(hdr+20)!=1||get16(hdr+22)!=2||
-       get32(hdr+24)!=48000||get16(hdr+34)!=16||!tag(hdr+36,"data"))return 0;
+       !tag(hdr+12,"fmt ")||get32(hdr+16)!=16||get16(hdr+20)!=1||!tag(hdr+36,"data"))return 0;
     vally_u32 n=get32(hdr+40);
-    if(!n||n>AUDIO_BYTES||(n&3)||fs_read_at(dir,name,44,(char *)pcm(),n)!=n)return 0;
+    if(!n)return 0;
+    if(get16(hdr+22)==1&&get32(hdr+24)==8000&&get16(hdr+34)==8){
+        if(n>sizeof(preview)||n>AUDIO_BYTES/24||fs_read_at(dir,name,44,(char *)preview,n)!=n)return 0;
+        for(vally_u32 i=0;i<n;++i){
+            vally_u16 sample=(vally_u16)((int)preview[i]-128)*256U;
+            for(unsigned k=0;k<6;++k){put16(pcm()+(i*6+k)*4,sample);put16(pcm()+(i*6+k)*4+2,sample);}
+        }
+        n*=24;
+    }else if(get16(hdr+22)!=2||get32(hdr+24)!=48000||get16(hdr+34)!=16||
+             n>AUDIO_BYTES||(n&3)||fs_read_at(dir,name,44,(char *)pcm(),n)!=n)return 0;
     if(!start(0x10,n))return 0;
-    state=AUDIO_PLAYING;return 1;
+    replay_recording=0;pcm_size=0;state=AUDIO_PLAYING;return 1;
+}
+int audio_play_recording(void){
+    if(state!=AUDIO_READY||!pcm_size||!start(0x10,pcm_size))return 0;
+    replay_recording=1;state=AUDIO_PLAYING;return 1;
+}
+static void playback_finished(void){
+    state=replay_recording?AUDIO_READY:AUDIO_IDLE;replay_recording=0;
 }
 static void finish_recording(vally_u32 size){
     pcm_size=size&~3U;
@@ -139,21 +156,21 @@ void audio_poll(void){
         int done=hda_poll();if(!done)return;
         hda_stop();
         if(done<0){state=AUDIO_ERROR;return;}
-        if(state==AUDIO_RECORDING)finish_recording(AUDIO_BYTES);else state=AUDIO_IDLE;
+        if(state==AUDIO_RECORDING)finish_recording(AUDIO_BYTES);else playback_finished();
         return;
     }
     vally_u16 status=in16(bm+stream+6);
     if(status&0x10){out8(bm+stream+0x0b,0);state=AUDIO_ERROR;return;}
     if(!(status&1))return;
     out8(bm+stream+0x0b,0);
-    if(state==AUDIO_RECORDING)finish_recording(AUDIO_BYTES);else state=AUDIO_IDLE;
+    if(state==AUDIO_RECORDING)finish_recording(AUDIO_BYTES);else playback_finished();
 }
 void audio_stop(void){
     if(state==AUDIO_PLAYING||state==AUDIO_RECORDING){
         int recording=state==AUDIO_RECORDING;
         if(backend==2){
             vally_u32 position=hda_position();hda_stop();
-            if(recording)finish_recording(position);else state=AUDIO_IDLE;
+            if(recording)finish_recording(position);else playback_finished();
             return;
         }
         vally_u32 index=in8(bm+stream+4),remaining=in16(bm+stream+8);
@@ -162,13 +179,34 @@ void audio_stop(void){
             vally_u32 size=index<10&&remaining<=AUDIO_CHUNK/2?
                 (index+1)*AUDIO_CHUNK-remaining*2:0;
             finish_recording(size);
-        }else state=AUDIO_IDLE;
+        }else playback_finished();
     }
 }
 vally_u32 audio_recorded_peak(void){return recorded_peak;}
 int audio_save(const char *dir,const char *name){
-    return state==AUDIO_READY&&fs_write(dir,name,(const char *)(pcm()-44),pcm_size+44)==pcm_size+44;
+    saved_preview=0;
+    if(state!=AUDIO_READY)return 0;
+    if(pcm_size+44<=fs_max_file_size())
+        return fs_write(dir,name,(const char *)(pcm()-44),pcm_size+44)==pcm_size+44;
+    /* Legacy volumes have a 4 KiB file limit. Save a clearly marked, short
+       8 kHz mono preview which the studio can also play. */
+    vally_u32 n=pcm_size/24;
+    if(n>sizeof(preview)-44)n=sizeof(preview)-44;
+    if(!n)return 0;
+    static unsigned char wav[4096];
+    copy_bytes(wav,(const unsigned char *)"RIFF",4);put32(wav+4,n+36);
+    copy_bytes(wav+8,(const unsigned char *)"WAVEfmt ",8);put32(wav+16,16);
+    put16(wav+20,1);put16(wav+22,1);put32(wav+24,8000);put32(wav+28,8000);
+    put16(wav+32,1);put16(wav+34,8);copy_bytes(wav+36,(const unsigned char *)"data",4);put32(wav+40,n);
+    for(vally_u32 i=0;i<n;++i){
+        vally_u32 p=i*24;
+        int l=(short)(pcm()[p]|pcm()[p+1]<<8),r=(short)(pcm()[p+2]|pcm()[p+3]<<8);
+        wav[44+i]=(unsigned char)(((l+r)/2+32768)>>8);
+    }
+    if(fs_write(dir,name,(const char *)wav,n+44)!=n+44)return 0;
+    saved_preview=1;return 1;
 }
+int audio_saved_preview(void){return saved_preview;}
 
 /* A short local tone lets the user distinguish output problems from WAV decoding. */
 int audio_test_tone(void){
@@ -180,6 +218,7 @@ int audio_test_tone(void){
         put16(p+frame*4,sample);put16(p+frame*4+2,sample);
     }
     if(!start(0x10,192000))return 0;
+    replay_recording=0;pcm_size=0;
     state=AUDIO_PLAYING;return 1;
 }
 vally_u32 audio_level(void){

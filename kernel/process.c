@@ -56,6 +56,7 @@ static vally_u32 next_task;
 extern void process_enter(process_frame *,vally_u64,const void *);
 extern void process_syscall_entry(void),process_timer_entry(void);
 extern const unsigned char process_user_start[],process_user_end[],process_editor_code_start[],process_editor_code_end[];
+extern const unsigned char process_calc_code_start[],process_calc_code_end[];
 extern void process_exception_0(void);
 extern void process_exception_1(void);
 extern void process_exception_2(void);
@@ -221,6 +222,25 @@ int process_editor_start(const char *text,vally_u32 length){
     *(vally_u64 *)data=length;*(vally_u64 *)(data+8)=length;
     for(vally_u32 j=0;j<length;++j)data[64+j]=(unsigned char)text[j];
     return i+1;
+}
+int process_calculate(vally_u32 op,vally_u64 left,vally_u64 right,vally_u64 *result){
+    if(!available||current>=0||op>3||!result)return 0;
+    int i=-1;
+    for(int n=2;n<VALLY_PROCESS_COUNT;++n)
+        if(tasks[n].kind==2&&(tasks[n].state==PROCESS_READY||tasks[n].state==PROCESS_WAITING)){i=n;break;}
+    if(i<0){
+        i=free_slot();if(i<0)return 0;
+        if(!create_task(&tasks[i],process_calc_code_start,(vally_u32)(process_calc_code_end-process_calc_code_start),
+                        0,0,0,0,2))return 0;
+    }
+    process *p=&tasks[i];vally_u64 *data=(vally_u64 *)(p->pages+5*PAGE);
+    data[0]=op;data[1]=left;data[2]=right;data[4]=~0ULL;p->state=PROCESS_READY;
+    for(int n=0;n<8&&p->state==PROCESS_READY;++n){
+        current=i;tss.rsp[0]=(vally_u64)(p->stack+sizeof(p->stack));
+        process_enter(p->frame,p->cr3,p->fx);current=-1;
+    }
+    if(p->state!=PROCESS_WAITING||data[4]!=0)return 0;
+    *result=data[3];return 1;
 }
 int process_editor_event(vally_u32 id,vally_u32 action,char ch,char *text,vally_u32 capacity,vally_u32 *length,vally_u32 *cursor){
     if(!available||current>=0||id<3||id>VALLY_PROCESS_COUNT||action<1||action>7||!text||!capacity||!length||!cursor)return 0;

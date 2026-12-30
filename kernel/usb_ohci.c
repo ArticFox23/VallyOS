@@ -154,9 +154,11 @@ int usb_ohci_scan(void){
         v->vendor=desc[8]|(desc[9]<<8);v->product=desc[10]|(desc[11]<<8);
         v->address=(vally_u8)addr;v->port=(vally_u8)(port+1);v->device_class=desc[4];
         v->interface_class=0;v->configuration=0;
+        v->video=(vally_uvc_info){0};
         if(request(addr,mps,0x80,6,0x200,0,cfg,9)&&cfg[1]==2){
             unsigned len=cfg[2]|(cfg[3]<<8);v->configuration=cfg[5];
             if(len>=9&&len<=sizeof(raw)&&request(addr,mps,0x80,6,0x200,0,raw,len)){
+                (void)usb_uvc_inspect(raw,len,&v->video);
                 for(unsigned p=0;p+2<=len;){
                     unsigned size=raw[p];if(size<2||size>len-p)break;
                     if(raw[p+1]==4&&size>=9){

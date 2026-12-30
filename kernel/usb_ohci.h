@@ -1,10 +1,12 @@
 #ifndef VALLY_USB_OHCI_H
 #define VALLY_USB_OHCI_H
 #include "boot_info.h"
+#include "usb_uvc.h"
 
 typedef struct {
     vally_u16 vendor,product;
     vally_u8 address,port,device_class,interface_class,configuration;
+    vally_uvc_info video;
 } vally_usb_device;
 
 /* Root-port OHCI enumeration. Transfers are serialized and limited to 512 bytes. */

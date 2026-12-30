@@ -27,6 +27,8 @@ LDFLAGS = -subsystem:efi_application -nodefaultlib
 BOOT_OBJECTS = $(BUILD_DIR)/boot.obj $(BUILD_DIR)/console.obj $(BUILD_DIR)/loader.obj
 KERNEL_OBJECTS = $(BUILD_DIR)/camera.obj $(BUILD_DIR)/hda.obj $(BUILD_DIR)/audio.obj $(BUILD_DIR)/process.obj $(BUILD_DIR)/process_entry.obj $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/interrupts.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/memory_utils.obj $(BUILD_DIR)/ide_disk.obj $(BUILD_DIR)/partition.obj $(BUILD_DIR)/pcnet.obj $(BUILD_DIR)/network.obj $(BUILD_DIR)/framebuffer.obj $(BUILD_DIR)/keyboard.obj $(BUILD_DIR)/mouse.obj $(BUILD_DIR)/fs.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/password.obj $(BUILD_DIR)/gop.obj $(BUILD_DIR)/ca_roots.obj $(BUILD_DIR)/tls.obj $(BUILD_DIR)/web.obj $(BUILD_DIR)/github_logs.obj $(BEARSSL_OBJECTS)
 KERNEL_OBJECTS += $(BUILD_DIR)/usb_ohci.obj $(BUILD_DIR)/vault.obj $(BUILD_DIR)/update.obj $(BUILD_DIR)/vems.obj
+KERNEL_OBJECTS += $(BUILD_DIR)/web_worker.obj $(BUILD_DIR)/web_switch.obj
+KERNEL_OBJECTS += $(BUILD_DIR)/usb_uvc.obj $(BUILD_DIR)/xhci.obj $(BUILD_DIR)/update_stage.obj
 BOOT_OUTPUT = $(EFI_DIR)/BOOTX64.EFI
 KERNEL_OUTPUT = $(KERNEL_EFI_DIR)/KERNEL.EFI
 BEARSSL_DIR = third_party/bearssl
@@ -99,6 +101,21 @@ $(BUILD_DIR)/process.obj: $(KERNEL_DIR)/process.c $(KERNEL_DIR)/process.h $(KERN
 $(BUILD_DIR)/process_entry.obj: $(KERNEL_DIR)/process_entry.S | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $< -o $@
 
+$(BUILD_DIR)/web_worker.obj: $(KERNEL_DIR)/web_worker.c $(KERNEL_DIR)/web_worker.h $(KERNEL_DIR)/web.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
+
+$(BUILD_DIR)/web_switch.obj: $(KERNEL_DIR)/web_switch.S | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $< -o $@
+
+$(BUILD_DIR)/usb_uvc.obj: $(KERNEL_DIR)/usb_uvc.c $(KERNEL_DIR)/usb_uvc.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
+
+$(BUILD_DIR)/xhci.obj: $(KERNEL_DIR)/xhci.c $(KERNEL_DIR)/xhci.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
+
+$(BUILD_DIR)/update_stage.obj: $(KERNEL_DIR)/update_stage.c $(KERNEL_DIR)/update_stage.h $(KERNEL_DIR)/update_key.h $(KERNEL_DIR)/update.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
+
 $(BUILD_DIR)/interrupts.obj: $(KERNEL_DIR)/interrupts.c $(KERNEL_DIR)/interrupts.h $(KERNEL_DIR)/framebuffer.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -mgeneral-regs-only -I$(KERNEL_DIR) $< -o $@
 
@@ -167,6 +184,8 @@ test: | $(BUILD_DIR)
 	$(BUILD_DIR)/storage_partition_test
 	$(CC) -std=c11 -Wall -Wextra -I$(KERNEL_DIR) tests/camera_test.c $(KERNEL_DIR)/camera.c -o $(BUILD_DIR)/camera_test
 	$(BUILD_DIR)/camera_test
+	$(CC) -std=c11 -Wall -Wextra -I$(KERNEL_DIR) tests/usb_uvc_test.c $(KERNEL_DIR)/usb_uvc.c -o $(BUILD_DIR)/usb_uvc_test
+	$(BUILD_DIR)/usb_uvc_test
 
 iso: all
 	@command -v dd >/dev/null 2>&1 || { echo "Missing ISO tool: dd"; exit 1; }

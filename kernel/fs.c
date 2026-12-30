@@ -554,6 +554,7 @@ int fs_init(void){
     return ok;
 }
 int fs_is_disk_backed(void){return legacy_fs_is_disk_backed();}
+vally_u32 fs_max_file_size(void){return fs2_active?V2_MAX_FILE:FS_DATA_CAPACITY;}
 vally_u64 fs_bytes_read(void){return legacy_fs_bytes_read();}
 vally_u64 fs_bytes_written(void){return legacy_fs_bytes_written();}
 vally_u32 fs_list(const char *directory,vally_fs_entry *entries,vally_u32 capacity){

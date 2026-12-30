@@ -1,4 +1,5 @@
 #include "web.h"
+#include "web_worker.h"
 #include "network.h"
 #include "tls.h"
 #include "fs.h"
@@ -442,6 +443,84 @@ static int fetch_url(const char *url,char *final_url){
         copy_string(final_url,working,WEB_URL_CAP);return 1;
     }
     copy_string(status_text,"TOO MANY REDIRECTS",sizeof(status_text));return 0;
+}
+int web_is_iso_url(const char *url){
+    if(!url)return 0;
+    vally_u32 n=0;while(url[n]&&url[n]!='?'&&url[n]!='#')++n;
+    return n>=4&&starts_ci(url+n-4,".iso");
+}
+/* Download a bounded ISO image into owned pages. Only complete, recognizable
+   ISO 9660 images are written. Redirects use the same HTTPS policy as browsing. */
+int web_download_iso(const char *url){
+    enum { CAP=16*1024*1024, HEADER_ALLOWANCE=65536 };
+    const vally_u64 pages=(CAP+HEADER_ALLOWANCE)/4096;
+    char working[WEB_URL_CAP];copy_string(working,url,sizeof(working));
+    copy_string(status_text,"DOWNLOADING ISO",sizeof(status_text));
+    if(!starts_ci(working,"https://")||!fs_is_disk_backed()){
+        copy_string(status_text,"ISO NEEDS HTTPS AND DISK STORAGE",sizeof(status_text));return 0;
+    }
+    vally_u64 allocation=memory_alloc_pages(pages);
+    if(!allocation){copy_string(status_text,"NOT ENOUGH MEMORY FOR ISO",sizeof(status_text));return 0;}
+    unsigned char *data=(unsigned char *)allocation;int ok=0;
+    for(unsigned redirects=0;redirects<5;++redirects){
+        char host[WEB_HOST_CAP],path[WEB_PATH_CAP];vally_u32 length=0,header=0;
+        if(!url_parse(working,host,sizeof(host),path,sizeof(path)))break;
+        vally_u32 ip=0;
+        if(!parse_ipv4(host,&ip)&&!network_dns_resolve(host,&ip)){
+            copy_string(status_text,"ISO DNS LOOKUP FAILED",sizeof(status_text));break;
+        }
+        int result=tls_https_get(ip,host,path,data,CAP+HEADER_ALLOWANCE,&length);
+        if(!result||!find_header_end(data,length,&header)||header>HEADER_ALLOWANCE||length<12){
+            copy_string(status_text,"ISO HTTPS DOWNLOAD FAILED",sizeof(status_text));break;
+        }
+        vally_u32 code=0;for(unsigned i=9;i<12;++i)if(data[i]>='0'&&data[i]<='9')code=code*10+data[i]-'0';
+        vally_u32 pos=0,expected=0;int have_length=0,chunked=0;
+        char location[WEB_URL_CAP]={0};
+        while(pos+1<header){
+            vally_u32 end=pos;while(end+1<header&&!(data[end]=='\r'&&data[end+1]=='\n'))++end;
+            if(end==pos)break;
+            if(end-pos>=9&&starts_ci((const char *)data+pos,"Location:")){
+                vally_u32 a=pos+9;while(a<end&&data[a]==' ')++a;
+                if(end-a>=sizeof(location))break;
+                for(vally_u32 i=0;i<end-a;++i)location[i]=(char)data[a+i];
+            }else if(end-pos>=15&&starts_ci((const char *)data+pos,"Content-Length:")){
+                vally_u32 a=pos+15;while(a<end&&data[a]==' ')++a;
+                int valid=0;expected=parse_decimal(data+a,end-a,&valid);have_length=valid;
+            }else if(end-pos>=18&&starts_ci((const char *)data+pos,"Transfer-Encoding:"))chunked=1;
+            pos=end+2;
+        }
+        if(code>=300&&code<400){
+            char next[WEB_URL_CAP];if(!location[0]||!resolve_link(working,location,next,sizeof(next)))break;
+            copy_string(working,next,sizeof(working));continue;
+        }
+        vally_u32 size=length-header;
+        if(code!=200||chunked||size>CAP||(have_length?size!=expected:result!=1)){
+            copy_string(status_text,"ISO RESPONSE INCOMPLETE OR CHUNKED",sizeof(status_text));break;
+        }
+        static const char magic[]="CD001";int valid=size>32774&&data[header+32768]==1;
+        for(unsigned i=0;valid&&i<5;++i)if(data[header+32769+i]!=(unsigned char)magic[i])valid=0;
+        if(!valid){copy_string(status_text,"NOT AN ISO 9660 IMAGE",sizeof(status_text));break;}
+        if(size>fs_max_file_size()){copy_string(status_text,"ISO EXCEEDS STORAGE FORMAT LIMIT",sizeof(status_text));break;}
+        for(vally_u32 i=0;i<size;++i){
+            if(!(i&65535U)&&web_worker_checkpoint()){
+                copy_string(status_text,"ISO DOWNLOAD CANCELLED",sizeof(status_text));goto finished;
+            }
+            data[i]=data[header+i];
+        }
+        vally_fs_entry entries[32];vally_u32 count=fs_list("DOCUMENTS",entries,32);
+        char name[12]="ISO000.ISO";
+        int free_name=0;
+        for(unsigned n=0;n<1000&&!free_name;++n){
+            name[3]=(char)('0'+n/100);name[4]=(char)('0'+n/10%10);name[5]=(char)('0'+n%10);
+            free_name=1;for(vally_u32 i=0;i<count;++i)if(equal_ci(entries[i].name,name))free_name=0;
+        }
+        if(free_name&&fs_write("DOCUMENTS",name,(const char *)data,size)==size){
+            copy_string(status_text,"ISO SAVED IN DOCUMENTS",sizeof(status_text));ok=1;
+        }else copy_string(status_text,"ISO STORAGE FAILED",sizeof(status_text));
+        break;
+    }
+finished:
+    memory_free_pages(allocation,pages);return ok;
 }
 /* A failed navigation must never leave the previous document under a new URL. */
 static void show_load_error(void){

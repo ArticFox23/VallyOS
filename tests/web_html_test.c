@@ -3,6 +3,8 @@
 #include "../kernel/web.c"
 
 int main(void){
+    assert(web_is_iso_url("https://example.org/image.ISO?download=1"));
+    assert(!web_is_iso_url("https://example.org/image.iso.html"));
     const char *html="<html><style>body{color:red}</style><script>hidden()</script>"
         "<h1>Results</h1><a class='result' href='https://example.org/page'>Example</a>"
         "<p>Visible &amp; readable</p></html>";

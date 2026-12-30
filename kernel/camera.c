@@ -8,6 +8,7 @@
 static unsigned char frames[2][FRAME_BYTES],bitmap[54+MAX_W*MAX_H*3];
 static vally_u32 width,height,used,front,sequence;
 static int mode,fid=-1,ready,bad;
+static int saved_scaled;
 static unsigned char clamp(int n){return (unsigned char)(n<0?0:n>255?255:n);}
 static vally_u32 rgb(int y,int u,int v){
     int c=y-16,d=u-128,e=v-128;if(c<0)c=0;
@@ -60,15 +61,23 @@ vally_u32 camera_pixel(vally_u32 x,vally_u32 y){
 static void put16(unsigned char *p,vally_u32 v){p[0]=(unsigned char)v;p[1]=(unsigned char)(v>>8);}
 static void put32(unsigned char *p,vally_u32 v){put16(p,v);put16(p+2,v>>16);}
 int camera_save(const char *dir,const char *name){
+    saved_scaled=0;
     if(!ready||!width||!height)return 0;
-    vally_u32 stride=(width*3+3)&~3U,size=54+stride*height;
+    vally_u32 w=width,h=height,stride=(w*3+3)&~3U,size=54+stride*h;
+    while(size>fs_max_file_size()&&w>1&&h>1){
+        w=(w+1)/2;h=(h+1)/2;stride=(w*3+3)&~3U;size=54+stride*h;
+    }
+    if(size>fs_max_file_size())return 0;
     if(size>sizeof(bitmap))return 0;
     for(vally_u32 i=0;i<size;++i)bitmap[i]=0;
     bitmap[0]='B';bitmap[1]='M';put32(bitmap+2,size);put32(bitmap+10,54);put32(bitmap+14,40);
-    put32(bitmap+18,width);put32(bitmap+22,height);put16(bitmap+26,1);put16(bitmap+28,24);put32(bitmap+34,stride*height);
-    for(vally_u32 y=0;y<height;++y)for(vally_u32 x=0;x<width;++x){
-        vally_u32 color=camera_pixel(x,y),at=54+(height-1-y)*stride+x*3;
+    put32(bitmap+18,w);put32(bitmap+22,h);put16(bitmap+26,1);put16(bitmap+28,24);put32(bitmap+34,stride*h);
+    for(vally_u32 y=0;y<h;++y)for(vally_u32 x=0;x<w;++x){
+        vally_u32 color=camera_pixel(x*width/w,y*height/h),at=54+(h-1-y)*stride+x*3;
         bitmap[at]=(unsigned char)color;bitmap[at+1]=(unsigned char)(color>>8);bitmap[at+2]=(unsigned char)(color>>16);
     }
-    return fs_write(dir,name,(const char *)bitmap,size)==size;
+    int ok=fs_write(dir,name,(const char *)bitmap,size)==size;
+    if(ok)saved_scaled=w!=width||h!=height;
+    return ok;
 }
+int camera_saved_scaled(void){return saved_scaled;}

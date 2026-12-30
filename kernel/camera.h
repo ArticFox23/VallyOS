@@ -15,4 +15,5 @@ vally_u32 camera_generation(void);
 int camera_has_frame(void);
 vally_u32 camera_pixel(vally_u32 x,vally_u32 y);
 int camera_save(const char *directory,const char *name);
+int camera_saved_scaled(void);
 #endif

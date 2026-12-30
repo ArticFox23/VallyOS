@@ -405,3 +405,48 @@ editor_wait:
     int $0x80
     jmp editor_loop
 process_editor_code_end:
+
+# Private calculator service. The kernel supplies bounded scalar requests.
+.globl process_calc_code_start
+.globl process_calc_code_end
+process_calc_code_start:
+    movabsq $0x400000001000,%rdi
+calc_service_loop:
+    movq 8(%rdi),%rax
+    movq 16(%rdi),%rcx
+    movq (%rdi),%r8
+    cmpq $0,%r8
+    je calc_service_add
+    cmpq $1,%r8
+    je calc_service_sub
+    cmpq $2,%r8
+    je calc_service_mul
+    cmpq $3,%r8
+    jne calc_service_error
+    testq %rcx,%rcx
+    jz calc_service_error
+    xorq %rdx,%rdx
+    divq %rcx
+    jmp calc_service_done
+calc_service_add:
+    addq %rcx,%rax
+    jc calc_service_error
+    jmp calc_service_done
+calc_service_sub:
+    subq %rcx,%rax
+    jmp calc_service_done
+calc_service_mul:
+    mulq %rcx
+    testq %rdx,%rdx
+    jnz calc_service_error
+calc_service_done:
+    movq %rax,24(%rdi)
+    movq $0,32(%rdi)
+    jmp calc_service_wait
+calc_service_error:
+    movq $1,32(%rdi)
+calc_service_wait:
+    movq $6,%rax
+    int $0x80
+    jmp calc_service_loop
+process_calc_code_end:

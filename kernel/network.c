@@ -1,4 +1,5 @@
 #include "network.h"
+#include "web_worker.h"
 #include "pcnet.h"
 #include "interrupts.h"
 #include "fs.h"
@@ -90,6 +91,7 @@ static int resolve_gateway_mac(vally_u32 target,vally_u8 *out){
     if(!pcnet_send(packet,60))return 0;
     vally_u64 until=timer_milliseconds()+700;
     while(timer_milliseconds()<until){
+        if(web_worker_checkpoint())return 0;
         vally_u32 len=0;if(pcnet_receive(packet,sizeof(packet),&len)>0&&len>=42&&read16(packet+12)==ETH_ARP){
             const vally_u8 *r=packet+14;if(read16(r+6)==2&&read32(r+14)==target){copy(out,r+8,6);return 1;}
         }
@@ -102,6 +104,7 @@ static int skip_dns_name(const vally_u8 *p,vally_u32 len,vally_u32 *offset){
     return 0;
 }
 int network_ping(vally_u32 target,vally_u32 *elapsed_ms){
+    if(web_worker_busy()&&!web_worker_owns_network())return 0;
     if(elapsed_ms)*elapsed_ms=0;
     if(!dhcp_ready||!target||target==0xffffffffU||!elapsed_ms)return 0;
     if(target==net_config.address)return 1;
@@ -185,6 +188,7 @@ static int tcp_poll(void){
     return 1;
 }
 int network_tcp_connect(vally_u32 address,vally_u16 port,vally_u32 timeout_ms){
+    if(web_worker_busy()&&!web_worker_owns_network())return 0;
     if(!dhcp_ready||!address||!port||tcp.active)return 0;
     vally_u32 hop=((address&net_config.netmask)==(net_config.address&net_config.netmask))?address:net_config.gateway;
     if(!hop||!resolve_gateway_mac(hop,tcp.mac))return 0;
@@ -195,6 +199,7 @@ int network_tcp_connect(vally_u32 address,vally_u16 port,vally_u32 timeout_ms){
         if(!tcp_send_seg(TCP_SYN,0,0,1))return 0;
         vally_u64 until=timer_milliseconds()+1000;
         while(timer_milliseconds()<until&&timer_milliseconds()-started<timeout_ms){
+            if(web_worker_checkpoint())return 0;
             vally_u32 seq,ack,len;vally_u8 flags;const vally_u8 *data;
             if(!tcp_read_seg(&seq,&ack,&flags,&data,&len))continue;
             if((flags&(TCP_SYN|TCP_ACK))==(TCP_SYN|TCP_ACK)&&ack==tcp.seq+1){
@@ -215,6 +220,7 @@ int network_tcp_send(const void *data,vally_u32 length){
             if(!tcp_send_seg(TCP_ACK|TCP_PSH,src+sent,n,0))return (int)sent;
             vally_u64 until=timer_milliseconds()+1000;
             while(timer_milliseconds()<until){
+                if(web_worker_checkpoint())return (int)sent;
                 (void)tcp_poll();if((int)(tcp.acked-end)>=0){ok=1;break;}if(tcp.closed)break;
             }
         }
@@ -227,7 +233,10 @@ int network_tcp_receive(void *buffer,vally_u32 capacity,vally_u32 *length,vally_
     if(length)*length=0;
     if(!tcp.active||!buffer||!capacity||!length)return -1;
     vally_u64 until=timer_milliseconds()+timeout_ms;
-    while(!tcp.rx_len&&!tcp.closed&&timer_milliseconds()<until)(void)tcp_poll();
+    while(!tcp.rx_len&&!tcp.closed&&timer_milliseconds()<until){
+        if(web_worker_checkpoint())return -1;
+        (void)tcp_poll();
+    }
     vally_u32 n=tcp.rx_len<capacity?tcp.rx_len:capacity;vally_u8 *dst=(vally_u8 *)buffer;
     for(vally_u32 i=0;i<n;++i)dst[i]=tcp.rx[i];
     for(vally_u32 i=n;i<tcp.rx_len;++i)tcp.rx[i-n]=tcp.rx[i];
@@ -323,6 +332,7 @@ static int dns_resolve_server(const char *hostname,vally_u32 *address,vally_u32 
     if(!pcnet_send(packet,14+20+8+q)){dns_log_event("TX_FAIL",hostname,dns_server,0,q);return 0;}
     vally_u64 until=timer_milliseconds()+1500;
     while(timer_milliseconds()<until){
+        if(web_worker_checkpoint())return 0;
         vally_u32 len=0;if(pcnet_receive(packet,sizeof(packet),&len)<=0||len<42||read16(packet+12)!=ETH_IPV4)continue;
         const vally_u8 *rip=packet+14;vally_u32 ihl=(rip[0]&15U)*4U;if((rip[0]>>4)!=4||rip[9]!=17||len<14+ihl+8+12)continue;
         const vally_u8 *ru= rip+ihl;vally_u32 udp_length=read16(ru+4);
@@ -348,6 +358,7 @@ static int dns_resolve_server(const char *hostname,vally_u32 *address,vally_u32 
 }
 
 int network_dns_resolve(const char *hostname,vally_u32 *address){
+    if(web_worker_busy()&&!web_worker_owns_network())return 0;
     if(!dhcp_ready||!hostname||!hostname[0]||!address||!net_config.dns)return 0;
     if(dns_resolve_server(hostname,address,net_config.dns))return 1;
     /* QEMU/VirtualBox NAT exposes its DNS proxy at 10.0.2.3. */

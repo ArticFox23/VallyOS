@@ -1,4 +1,5 @@
 #include "tls.h"
+#include "web_worker.h"
 #include "network.h"
 #include "fs.h"
 #include "interrupts.h"
@@ -126,7 +127,7 @@ br_prng_seeder br_prng_seeder_system(const char **name){
 static int tls_read(void *context,unsigned char *data,size_t capacity){
     (void)context;
     for(;;){
-        if(keyboard_cancel_requested()){tls_status=TLS_STATUS_CANCELLED;return -1;}
+        if(!web_worker_owns_network()&&keyboard_cancel_requested()){tls_status=TLS_STATUS_CANCELLED;return -1;}
         vally_u64 now=timer_milliseconds();
         if(now>=tls_deadline_ms){tls_status=TLS_STATUS_TIMEOUT;return -1;}
         vally_u64 remaining=tls_deadline_ms-now;
@@ -139,7 +140,7 @@ static int tls_read(void *context,unsigned char *data,size_t capacity){
     }
 }
 static int tls_write(void *context,const unsigned char *data,size_t length){
-    (void)context;if(keyboard_cancel_requested()){tls_status=TLS_STATUS_CANCELLED;return -1;}
+    (void)context;if(!web_worker_owns_network()&&keyboard_cancel_requested()){tls_status=TLS_STATUS_CANCELLED;return -1;}
     if(timer_milliseconds()>=tls_deadline_ms){tls_status=TLS_STATUS_TIMEOUT;return -1;}
     int result=network_tcp_send(data,(vally_u32)length);
     ++tls_write_calls;tls_last_write=(vally_u32)result;
@@ -199,7 +200,8 @@ static int tls_https_request(const char *method,vally_u32 address,const char *ho
     if(!address||!tls_safe_text(hostname,0)||!tls_safe_text(path,1)||
        (token&&!tls_safe_text(token,0))||(!body&&body_length)||!response||capacity<1||!length||tls_busy)return 0;
     tls_status=TLS_STATUS_OK;tls_ssl_error=0;tls_cert_date_error=0;
-    tls_busy=1;tls_deadline_ms=timer_milliseconds()+TLS_REQUEST_TIMEOUT;tls_wire_sent=tls_wire_received=tls_read_calls=tls_write_calls=0;
+    tls_busy=1;tls_deadline_ms=timer_milliseconds()+(capacity>1048576U?180000U:TLS_REQUEST_TIMEOUT);
+    tls_wire_sent=tls_wire_received=tls_read_calls=tls_write_calls=0;
     tls_last_read=tls_last_write=0;tls_clear_state();
     if(!network_tcp_connect(address,443,8000)){
         tls_status=TLS_STATUS_TCP_CONNECT;
