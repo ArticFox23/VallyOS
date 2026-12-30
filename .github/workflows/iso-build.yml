@@ -56,7 +56,7 @@ jobs:
           tag="${{ steps.channel.outputs.name }}-${GITHUB_SHA::12}"
           title="VallyOS ${{ steps.channel.outputs.name }} ${GITHUB_SHA::12}"
           args=("$tag" "build/VallyOS.iso" --title "$title" --target "$GITHUB_SHA"
-                --notes "Automated ISO build from branch ${GITHUB_REF_NAME}. Commit: ${GITHUB_SHA}. VirtualBox: enable System > Motherboard > Enable EFI.")
+                --notes "Automated ISO build from branch ${GITHUB_REF_NAME}. Commit: ${GITHUB_SHA}. VirtualBox: enable EFI and disable Secure Boot until the EFI image is signed.")
           if [[ "${{ steps.channel.outputs.prerelease }}" == "true" ]]; then
             args+=(--prerelease)
           else
