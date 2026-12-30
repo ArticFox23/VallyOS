@@ -1,6 +1,6 @@
 # Stato rispetto al dossier tecnico VallyOS
 
-Verifica incrementale del ramo Dev-version. Le funzioni elencate come parziali richiedono ulteriore lavoro e verifica su hardware.
+Verifica incrementale dei rami beta e Deve (Insider). Le funzioni elencate come parziali richiedono ulteriore lavoro e verifica su hardware.
 
 | Area | Stato | Implementato e lavoro restante |
 |---|---|---|
@@ -23,8 +23,18 @@ Verifica incrementale del ramo Dev-version. Le funzioni elencate come parziali r
 4. Integrare VUS e VKI nel boot manager con chiavi di produzione e stato protetto.
 5. Misurare latenza grafica, memoria e consumi per estendere VEMS e VGS.
 
-Il browser gestisce collegamenti testuali cliccabili, cronologia ed errori di navigazione. Non dispone ancora di JavaScript, CSS o rendering completo delle pagine web.
+Il browser gestisce collegamenti testuali cliccabili, cronologia ed errori di navigazione, ma non ha schede indipendenti, JavaScript, CSS o rendering completo delle pagine web. Il centro Aggiornamenti salva il canale e apre la corrispondente pagina Release GitHub; non rileva o installa automaticamente aggiornamenti. La Stable ISO viene costruita da main, che è indietro rispetto a beta/Insider: scegliere esplicitamente Beta o Insider per provare le modifiche recenti.
 
 ## Verifiche
 
-La CI esegue test ospitati VOFS e fotocamera e prove QEMU di processi e audio emulato. La prova della fotocamera usa pacchetti sintetici, senza dispositivo USB. Il dispositivo audio fisico e la configurazione dell'host richiedono verifiche dedicate.
+La CI compila l'ISO e prova l'avvio UEFI in QEMU/OVMF; questo non equivale a una verifica in VirtualBox. I test camera assemblano pacchetti UVC sintetici, senza dispositivo USB reale. Il kernel riconosce le classi OHCI/EHCI/xHCI, ma il trasferimento live UVC non è completo. Il boot da ISO può raggiungere la UI senza disco persistente; il driver dati corrente è IDE PIO, non SATA/AHCI/NVMe.
+
+
+## Prossimi incrementi
+
+1. Riprodurre il boot dell'ISO in VirtualBox con EFI e documentare screenshot e log seriali; tenere separati i test di boot ISO, storage persistente e periferiche.
+2. Aggiungere schede browser vere con stato separato per URL, cronologia, contenuto e caricamenti; poi migliorare layout, accessibilità e controlli, restando chiari sui limiti HTML/CSS/JavaScript.
+3. Implementare EHCI USB 2.0 (reset, schedule, control/bulk/interrupt/isochronous transfer) e completare xHCI; aggiungere test hardware-in-the-loop, poi collegare UVC e verificare una webcam reale.
+4. Aggiungere un driver SATA/AHCI oltre l'IDE PIO, montaggio e verifiche d'integrità dei volumi, recovery e backup.
+5. Promuovere Beta a Stable solo dopo verifiche VirtualBox, storage e regressione UI; implementare l'updater in fasi con manifesto firmato, anti-rollback, staging A/B e rollback.
+6. Aumentare il codice di proprietà aggiungendo componenti OS originali e misurando separatamente sorgente first-party, dipendenze vendorizzate e byte effettivamente linkati. Mantenere BearSSL per la crittografia finché non esistono alternative crittografiche revisionate: sostituirlo con crypto fatta in casa aumenterebbe il rischio.
