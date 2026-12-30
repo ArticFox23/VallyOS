@@ -1,0 +1,57 @@
+name: Build downloadable ISO
+
+on:
+  push:
+    branches: [main, beta, Dev-version]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Install ISO tools
+        run: sudo apt-get update && sudo apt-get install -y clang lld make xorriso dosfstools mtools
+      - name: Build ISO
+        run: make iso
+      - name: Select channel and release type
+        id: channel
+        shell: bash
+        run: |
+          ref="${GITHUB_REF_NAME}"
+          case "$ref" in
+            main) echo "name=stable" >> "$GITHUB_OUTPUT"; echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
+            beta) echo "name=beta" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            Dev-version) echo "name=insider" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "name=manual" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Publish permanent GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="${{ steps.channel.outputs.name }}-${GITHUB_SHA::12}"
+          title="VallyOS ${{ steps.channel.outputs.name }} ${GITHUB_SHA::12}"
+          args=("$tag" "build/VallyOS.iso" --title "$title" --target "$GITHUB_SHA"
+                --notes "Automated ISO build from branch \`${GITHUB_REF_NAME}\`. Commit: ${GITHUB_SHA}.")
+          if [[ "${{ steps.channel.outputs.prerelease }}" == "true" ]]; then
+            args+=(--prerelease)
+          else
+            args+=(--latest)
+          fi
+          gh release create "${args[@]}"
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: VallyOS-${{ steps.channel.outputs.name }}-${{ github.sha }}
+          path: build/VallyOS.iso
+          if-no-files-found: error
+          retention-days: 30
+
