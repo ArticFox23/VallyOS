@@ -577,3 +577,11 @@ const char *web_link_at_offset(vally_u32 offset){
         if(link_end[i]>link_start[i]&&offset>=link_start[i]&&offset<link_end[i])return links[i];
     return 0;
 }
+
+void web_reset(void){
+    response[0]=0;body[0]=0;page_text[0]=0;status_text[0]=0;current_url[0]=0;
+    for(vally_u32 i=0;i<WEB_LINK_LIMIT;++i){links[i][0]=0;link_start[i]=link_end[i]=0;}
+    for(vally_u32 i=0;i<WEB_HISTORY_LIMIT;++i)history[i][0]=0;
+    link_count=history_count=history_pos=0;response_truncated=0;
+    copy_string(status_text,"NEW TAB",sizeof(status_text));
+}
