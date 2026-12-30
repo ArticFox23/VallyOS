@@ -18,7 +18,7 @@ CFLAGS = --target=x86_64-pc-win32-coff \
          -Wextra \
          -c
 
-LDFLAGS = -subsystem:efi_application -nodefaultlib
+LDFLAGS = -subsystem:efi_application -nodefaultlib -opt:ref -opt:icf
 
 BOOT_OBJECTS = $(BUILD_DIR)/boot.obj $(BUILD_DIR)/console.obj $(BUILD_DIR)/loader.obj
 KERNEL_OBJECTS = $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/memory_utils.obj $(BUILD_DIR)/framebuffer.obj $(BUILD_DIR)/keyboard.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/gop.obj
