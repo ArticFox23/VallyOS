@@ -11,7 +11,7 @@ Verifica incrementale dei canali main (Stable), beta e deve (Insider). I tre ram
 | VOFS | Parziale | VOFS2 con dati binari, cestino, versioni e copie cifrate VLT1 su richiesta. Restano cifratura del volume, compressione e lettura FAT32/exFAT/NTFS. |
 | Accessibilità e UX | Parziale | Tema ad alto contrasto, inglese/italiano e movimento ridotto. Prossimi passi: testo scalabile, focus sempre visibile, messaggi d'errore comprensibili e flussi coerenti mouse/tastiera, con priorità a scuola e persone anziane. |
 | VEMS | Parziale | Profili del timer con riduzione durante inattività. Restano misure energetiche, gestione CPU, batteria e ibernazione. |
-| VUS | Parziale | Verifica di manifest ECDSA P-256 e SHA-256 e staging locale di candidati. La chiave pubblica è ancora da configurare. Restano antirollback e installazione sicura al boot. |
+| VUS | Parziale | Verifica di manifest ECDSA P-256 e SHA-256 e staging locale di candidati. La chiave pubblica è ancora da configurare. L'immagine EFI distribuita non è firmata, quindi Secure Boot va disattivato durante i test. Restano firma della catena di avvio, antirollback e installazione sicura. |
 | Boot Manager / VKI | Parziale | Avvio UEFI e macchina a stati per prova e ritorno allo slot confermato. Restano persistenza protetta e integrazione nel boot manager. |
 | Servizi e driver | Parziale | PCnet, rete, AC'97, HD Audio e OHCI con enumerazione delle porte root. Inventario xHCI in sola lettura e analisi dei descrittori UVC. Editor e calcolatrice usano processi ring 3. Restano streaming UVC, trasferimenti xHCI, hub, EHCI, Wi-Fi e isolamento dei driver. |
 | Assistente | Non implementato | Previsto opzionale e sotto controllo dell'utente. |
