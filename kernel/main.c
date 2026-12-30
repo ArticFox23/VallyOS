@@ -3693,8 +3693,9 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if(character=='t'||character=='T'){media_status=audio_test_tone()?0:2;}
             else if(character=='s'||character=='S'){
                 if(audio_state()==AUDIO_RECORDING)audio_stop();
-                if(audio_save("DOCUMENTS","RECORD.WAV")){
-                    copy_text(media_name,"RECORD.WAV",sizeof(media_name));copy_text(media_dir,"DOCUMENTS",sizeof(media_dir));media_status=audio_saved_preview()?3:1;
+                char recording_name[VALLY_FS_NAME_CAPACITY];
+                if(choose_new_filename("DOCUMENTS","RECORD","WAV",recording_name,sizeof(recording_name))&&audio_save("DOCUMENTS",recording_name)){
+                    copy_text(media_name,recording_name,sizeof(media_name));copy_text(media_dir,"DOCUMENTS",sizeof(media_dir));media_status=audio_saved_preview()?3:1;
                 }else media_status=2;
             }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         } else if (page == 6) {
