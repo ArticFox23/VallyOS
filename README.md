@@ -1,5 +1,14 @@
 # VallyOS
 
+> Experimental UEFI operating system. Back up virtual disks and test in a virtual machine.
+
+## Download
+
+The newest stable ISO is published at [GitHub Releases](https://github.com/ArticFox23/VallyOS/releases/latest). Open [all VallyOS releases](https://github.com/ArticFox23/VallyOS/releases) to choose a Beta or Insider prerelease. Each release includes a downloadable `VallyOS.iso`; check the release name and commit before installing.
+
+VallyOS does not yet install OS updates in place. For now, download the newer ISO and boot/install it manually. An in-OS updater is being developed around signed VUS packages and A/B boot validation; it must stay disabled until a production public key and the ESP update path are provisioned.
+
+
 **A from-scratch x86-64 operating system experiment, built in the Principality of Eisverna.**
 
 VallyOS boots through UEFI and starts its own kernel. The project is exploring the first steps of a usable operating system: a graphical sign-in, a small desktop, settings, and system information. It is an early prototype, not a Linux distribution or a finished daily-use OS.
