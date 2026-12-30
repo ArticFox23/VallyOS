@@ -23,7 +23,7 @@ Verifica incrementale dei rami beta e Deve (Insider). Le funzioni elencate come 
 4. Integrare VUS e VKI nel boot manager con chiavi di produzione e stato protetto.
 5. Misurare latenza grafica, memoria e consumi per estendere VEMS e VGS.
 
-Il browser gestisce collegamenti testuali cliccabili, cronologia ed errori di navigazione, ma non ha schede indipendenti, JavaScript, CSS o rendering completo delle pagine web. Il centro Aggiornamenti salva il canale e apre la corrispondente pagina Release GitHub; non rileva o installa automaticamente aggiornamenti. La Stable ISO viene costruita da main, che è indietro rispetto a beta/Insider: scegliere esplicitamente Beta o Insider per provare le modifiche recenti.
+Il browser offre fino a quattro schede con URL separati e ricarica l'URL quando si riattiva una scheda; cronologia e stato del caricamento sono ancora condivisi. Restano JavaScript, CSS e rendering completo delle pagine web. Il centro Aggiornamenti salva il canale e apre la corrispondente pagina Release GitHub; non rileva o installa automaticamente aggiornamenti. La Stable ISO viene costruita da main, che è indietro rispetto a beta/Insider: scegliere esplicitamente Beta o Insider per provare le modifiche recenti.
 
 ## Verifiche
 
