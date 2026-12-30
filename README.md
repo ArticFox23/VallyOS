@@ -63,3 +63,12 @@ VallyOS è un sistema operativo x86-64 sperimentale, costruito da zero nel Princ
 ## Licence / Licenza
 
 VallyOS is not open source: see [LICENSE](LICENSE). VallyOS non è open source: vedi [LICENSE](LICENSE).
+
+
+## VirtualBox setup
+
+Use the **Beta** or **Insider** release when checking the current desktop and update-center work. The Stable ISO comes from the older `main` branch and does not include every feature present on those branches. In VallyOS, **Settings > Updates** currently selects a release channel and opens its GitHub releases page; it does not yet detect, download, or install updates automatically.
+
+For VirtualBox, create an **Other/Unknown 64-bit** VM, enable **EFI** in System settings, assign at least 512 MB RAM, and boot the ISO from the virtual optical drive. Use the default PS/2 pointing device and a PCnet-FAST III adapter with NAT for the input and network paths this prototype implements. For persistent VallyOS files, attach the data disk as an IDE primary master: the current block driver supports legacy IDE PIO, not VirtualBox SATA/AHCI or NVMe. The image may boot without any writable data disk, but its fallback filesystem is RAM-backed and loses changes at reboot.
+
+The camera app is not a working USB camera driver yet. Current code can inspect USB descriptors and assemble test UVC payloads, but it does not schedule live isochronous/bulk video transfers. VirtualBox USB 2.0 (EHCI) camera passthrough is therefore unsupported; selecting EHCI in VirtualBox alone will not make the camera work. USB 2.0 support requires an EHCI host controller driver and completed transfer scheduling, followed by UVC negotiation and streaming.
