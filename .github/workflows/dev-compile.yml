@@ -26,3 +26,13 @@ jobs:
           make -C third_party/bearssl -j2 lib
           clang -O2 -Wall -Wextra -Ithird_party/bearssl/inc tests/security_test.c kernel/vault.c kernel/password.c kernel/update.c kernel/vems.c third_party/bearssl/build/libbearssl.a -o build/security_test
           build/security_test
+      - name: Test offline VUS signing
+        run: |
+          mkdir -p build/vus-test
+          openssl ecparam -name prime256v1 -genkey -noout -out build/vus-test/private.pem
+          openssl pkey -in build/vus-test/private.pem -pubout -out build/vus-test/public.pem
+          printf abc > build/vus-test/image
+          python3 tools/vus_manifest.py sign build/vus-test/image build/vus-test/private.pem build/vus-test/update 2
+          python3 tools/vus_manifest.py verify build/vus-test/image build/vus-test/public.pem build/vus-test/update.vus build/vus-test/update.sig --minimum 1
+          printf changed > build/vus-test/image
+          if python3 tools/vus_manifest.py verify build/vus-test/image build/vus-test/public.pem build/vus-test/update.vus build/vus-test/update.sig; then exit 1; fi

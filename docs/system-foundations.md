@@ -24,6 +24,8 @@ Il verificatore VUS controlla formato, versione minima, lunghezza, SHA-256 ed EC
 
 Queste API sono coperte da test ospitati. La chiave di produzione, la persistenza atomica dello stato, la protezione antirollback e l'integrazione nel boot manager devono ancora essere predisposte. Il codice non installa aggiornamenti né modifica l'avvio corrente.
 
+Lo strumento tools/vus_manifest.py crea e verifica manifest offline con OpenSSL. Il comando sign richiede immagine, chiave privata P-256, prefisso di uscita e numero di versione. Il comando verify richiede immagine, chiave pubblica PEM, manifest e firma. L'opzione --minimum rifiuta versioni minori o uguali alla soglia. Conservare la chiave privata fuori dal repository.
+
 ## VGS e VEMS
 
 La presentazione grafica evita di riscrivere i pixel invariati quando è disponibile un buffer di confronto. L'opzione Movimento ridotto disabilita l'animazione delle finestre e viene salvata in VOFS. Il tema ad alto contrasto resta disponibile in Aspetto. Le impostazioni mostrano sezioni e descrizioni. I menu contestuali offrono azioni pertinenti e opzioni salvate.
