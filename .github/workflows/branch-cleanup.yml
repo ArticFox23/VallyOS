@@ -1,0 +1,25 @@
+name: Keep only supported branches
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep main, beta, and deve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          branches=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/branches?per_page=100" --jq '.[].name')
+          for branch in $branches; do
+            case "$branch" in
+              main|beta|deve) continue ;;
+              *) gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${branch}" >/dev/null ;;
+            esac
+          done
