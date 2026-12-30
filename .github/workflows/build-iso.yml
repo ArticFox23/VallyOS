@@ -33,6 +33,9 @@ jobs:
       - name: Build EFI binaries and ISO
         run: make iso
 
+      - name: Report first-party source share
+        run: python3 tools/code_ownership.py
+
       - name: Verify UEFI El Torito entry
         run: xorriso -indev build/VallyOS.iso -report_el_torito plain
 
