@@ -2966,15 +2966,32 @@ void kernel_main(const vally_boot_info *boot_info) {
                         if(local_y>=app_window_height-78)key=VALLY_KEY_ENTER;
                         else if(local_y>=35&&local_y<75)key=mouse_state.x<app_window_x+app_window_width/2?VALLY_KEY_LEFT:VALLY_KEY_RIGHT;
                     }else if(page==23&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+app_window_height){
-                        vally_u32 local_y=mouse_state.y-(app_window_y+25);browser_editing=local_y>=30&&local_y<50;
-                        if(!browser_editing&&local_y>=74){
-                            vally_u32 cols=app_window_view.framebuffer.width>24?(app_window_view.framebuffer.width-24)/6:1;if(cols>120)cols=120;
-                            const char *target=browser_link_at(web_page_text(),browser_scroll+(local_y-74)/10,cols,
-                                mouse_state.x>app_window_x+12?(mouse_state.x-app_window_x-12)/6:0);
-                            if(target&&!web_worker_busy()){
-                                copy_text(browser_address,target,sizeof(browser_address));
-                                web_worker_start(WEB_JOB_NAVIGATE,browser_address);browser_scroll=0;
+                        vally_u32 local_y=mouse_state.y-(app_window_y+25);
+                        if(local_y>=30&&local_y<48){
+                            vally_u32 tabs_width=app_window_view.framebuffer.width>34?app_window_view.framebuffer.width-34:1;
+                            vally_u32 tab_cell=tabs_width/(browser_tab_count+1);if(tab_cell<28)tab_cell=28;
+                            vally_u32 x=mouse_state.x-app_window_x;
+                            if(x>=6){vally_u32 target_tab=(x-6)/tab_cell;
+                                if(target_tab<browser_tab_count&&target_tab!=browser_tab_active){
+                                    if(web_current_url()[0])copy_text(browser_tab_urls[browser_tab_active],web_current_url(),sizeof(browser_tab_urls[0]));
+                                    web_worker_cancel();browser_tab_active=target_tab;web_reset();
+                                    copy_text(browser_address,browser_tab_urls[browser_tab_active],sizeof(browser_address));
+                                    browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;browser_scroll=0;
+                                    browser_editing=browser_cursor<=8;
+                                    if(browser_cursor>8)web_worker_start(WEB_JOB_NAVIGATE,browser_address);
+                                }else if(target_tab==browser_tab_count&&browser_tab_count<4){
+                                    if(web_current_url()[0])copy_text(browser_tab_urls[browser_tab_active],web_current_url(),sizeof(browser_tab_urls[0]));
+                                    web_worker_cancel();++browser_tab_count;browser_tab_active=browser_tab_count-1;web_reset();
+                                    browser_tab_urls[browser_tab_active][0]=0;copy_text(browser_address,"https://",sizeof(browser_address));
+                                    browser_cursor=8;browser_scroll=0;browser_editing=1;
+                                }
                             }
+                        }else if(local_y>=52&&local_y<70){browser_editing=1;vally_u32 click=(mouse_state.x-(app_window_x+12))/6,n=0;while(browser_address[n])++n;browser_cursor=click<n?click:n;}
+                        else if(!web_worker_busy()&&local_y>=94){
+                            vally_u32 cols=app_window_view.framebuffer.width>24?(app_window_view.framebuffer.width-24)/6:1;if(cols>120)cols=120;
+                            const char *target=browser_link_at(web_page_text(),browser_scroll+(local_y-94)/10,cols,
+                                mouse_state.x>app_window_x+12?(mouse_state.x-app_window_x-12)/6:0);
+                            if(target){copy_text(browser_address,target,sizeof(browser_address));copy_text(browser_tab_urls[browser_tab_active],browser_address,sizeof(browser_tab_urls[0]));web_worker_start(WEB_JOB_NAVIGATE,browser_address);browser_scroll=0;browser_editing=0;}
                         }
                         RENDER_ACTIVE_WINDOW();
                     }else if(page==9&&fs_current_directory[0]&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+30&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+50){
