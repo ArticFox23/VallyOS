@@ -6,7 +6,7 @@
 
 The newest stable ISO is published at [GitHub Releases](https://github.com/ArticFox23/VallyOS/releases/latest). Open [all VallyOS releases](https://github.com/ArticFox23/VallyOS/releases) to choose a Beta or Insider prerelease. Each release includes a downloadable `VallyOS.iso`; check the release name and commit before installing.
 
-VallyOS does not yet install OS updates in place. For now, download the newer ISO and boot/install it manually. An in-OS updater is being developed around signed VUS packages and A/B boot validation; it must stay disabled until a production public key and the ESP update path are provisioned.
+In VallyOS, open **Settings > Updates** to choose Stable, Beta, or Insider and open that channel's GitHub releases. ISO installation is manual today. A signed in-place updater is still blocked on production key provisioning and writing a verified candidate to the EFI System Partition.
 
 
 **A from-scratch x86-64 operating system experiment, built in the Principality of Eisverna.**
