@@ -249,6 +249,11 @@ static void context_open(vally_u32 kind,const char *dir,const char *name,vally_u
     }
     if((context_mask&2048)&&(kind==CT_TITLE||kind==CT_WINDOW)&&context_app==14)context_add(CT_AUDIO_STOP);
     if((context_mask&2048)&&(kind==CT_TITLE||kind==CT_WINDOW)&&context_app==24)context_add(CT_CAMERA_STOP);
+    if((kind==CT_TITLE||kind==CT_WINDOW)&&context_app==6&&(context_mask&2))context_add(CT_APPEARANCE);
+    if(kind==CT_TITLE&&context_app==9){
+        if(context_mask&4)context_add(CT_FOLDER);
+        if(context_mask&8)context_add(CT_REFRESH);
+    }
     if((context_mask&1024)&&kind==CT_TASKBAR){context_add(CT_SETTINGS);context_add(CT_TASKS);context_add(CT_APPEARANCE);}
     if((context_mask&1)&&kind==CT_DESKTOP)context_add(CT_SETTINGS);
     if((context_mask&2)&&kind==CT_DESKTOP)context_add(CT_APPEARANCE);
@@ -2568,6 +2573,8 @@ void kernel_main(const vally_boot_info *boot_info) {
                     copy_text(vault_dir,context_dir,sizeof(vault_dir));copy_text(vault_name,context_name,sizeof(vault_name));
                     unsigned n=prompt_strlen(vault_name);vault_decrypt=n>4&&command_equal(vault_name+n-4,".VLT");
                     password_wipe(vault_password,sizeof(vault_password));vault_status=0;vault_active=1;
+                }else if(action==CT_REFRESH&&context_app==9){
+                    fs_selected=0;documents_status=0;
                 }else if(action==CT_REFRESH&&context_app==23){
                     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);web_reload();
                     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
@@ -2663,7 +2670,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             if(on_taskbar){kind=CT_TASKBAR;dir="";}
             else if(in_window){
                 kind=CT_WINDOW;dir="";
-                if(mouse_state.y<app_window_y+25)kind=CT_TITLE;
+                if(mouse_state.y<app_window_y+25){kind=CT_TITLE;if(page==9)dir=fs_current_directory;}
                 else if(page==9){
                     kind=CT_FOLDER_VIEW;dir=fs_current_directory;
                     if(mouse_state.y>=app_window_y+83&&mouse_state.y<app_window_y+83+12*explorer_rows(app_window_height-25)){
