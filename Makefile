@@ -8,6 +8,9 @@ KERNEL_DIR = kernel
 BUILD_DIR = build
 EFI_DIR = $(BUILD_DIR)/EFI/BOOT
 KERNEL_EFI_DIR = $(BUILD_DIR)/EFI/VALLYOS
+ISO_ROOT = $(BUILD_DIR)/iso
+EFI_BOOT_IMAGE = $(BUILD_DIR)/efiboot.img
+ISO_IMAGE = $(BUILD_DIR)/VallyOS.iso
 
 CFLAGS = --target=x86_64-pc-win32-coff \
          -ffreestanding \
@@ -25,7 +28,7 @@ KERNEL_OBJECTS = $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/me
 BOOT_OUTPUT = $(EFI_DIR)/BOOTX64.EFI
 KERNEL_OUTPUT = $(KERNEL_EFI_DIR)/KERNEL.EFI
 
-.PHONY: all clean
+.PHONY: all clean iso
 all: $(BOOT_OUTPUT) $(KERNEL_OUTPUT)
 
 $(BUILD_DIR) $(EFI_DIR) $(KERNEL_EFI_DIR):
@@ -66,6 +69,25 @@ $(BOOT_OUTPUT): $(BOOT_OBJECTS) | $(EFI_DIR)
 
 $(KERNEL_OUTPUT): $(KERNEL_OBJECTS) | $(KERNEL_EFI_DIR)
 	$(LD) $(LDFLAGS) -entry:efi_main -out:$@ $(KERNEL_OBJECTS)
+
+iso: all
+	@command -v dd >/dev/null 2>&1 || { echo "Missing ISO tool: dd"; exit 1; }
+	@command -v mkfs.fat >/dev/null 2>&1 || { echo "Missing ISO tool: mkfs.fat"; exit 1; }
+	@command -v mmd >/dev/null 2>&1 || { echo "Missing ISO tool: mmd"; exit 1; }
+	@command -v mcopy >/dev/null 2>&1 || { echo "Missing ISO tool: mcopy"; exit 1; }
+	@command -v xorriso >/dev/null 2>&1 || { echo "Missing ISO tool: xorriso"; exit 1; }
+	@mkdir -p $(ISO_ROOT)/boot $(ISO_ROOT)/EFI/BOOT $(ISO_ROOT)/EFI/VALLYOS
+	@dd if=/dev/zero of=$(EFI_BOOT_IMAGE) bs=1M count=32 status=none
+	@mkfs.fat -F 32 $(EFI_BOOT_IMAGE)
+	@mmd -i $(EFI_BOOT_IMAGE) ::/EFI
+	@mmd -i $(EFI_BOOT_IMAGE) ::/EFI/BOOT ::/EFI/VALLYOS
+	@mcopy -i $(EFI_BOOT_IMAGE) $(BOOT_OUTPUT) ::/EFI/BOOT/BOOTX64.EFI
+	@mcopy -i $(EFI_BOOT_IMAGE) $(KERNEL_OUTPUT) ::/EFI/VALLYOS/KERNEL.EFI
+	@cp $(EFI_BOOT_IMAGE) $(ISO_ROOT)/boot/efiboot.img
+	@cp $(BOOT_OUTPUT) $(ISO_ROOT)/EFI/BOOT/BOOTX64.EFI
+	@cp $(KERNEL_OUTPUT) $(ISO_ROOT)/EFI/VALLYOS/KERNEL.EFI
+	@xorriso -as mkisofs -R -J -V VALLYOS -o $(ISO_IMAGE) -eltorito-alt-boot -e boot/efiboot.img -no-emul-boot $(ISO_ROOT)
+	@echo "Created $(ISO_IMAGE)"
 
 clean:
 	$(RMDIR) $(BUILD_DIR)
