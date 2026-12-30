@@ -49,6 +49,20 @@ jobs:
             args+=(--latest)
           fi
           gh release create "${args[@]}"
+      - name: Keep one release per channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          all_tags=$(gh release list --limit 100 --json tagName --jq '.[].tagName')
+          keep_stable=$(printf '%s\n' "$all_tags" | grep '^stable-' | head -n 1 || true)
+          keep_beta=$(printf '%s\n' "$all_tags" | grep '^beta-' | head -n 1 || true)
+          keep_insider=$(printf '%s\n' "$all_tags" | grep '^insider-' | head -n 1 || true)
+          for tag in $all_tags; do
+            if [[ "$tag" == "$keep_stable" || "$tag" == "$keep_beta" || "$tag" == "$keep_insider" ]]; then continue; fi
+            gh release delete "$tag" --yes
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${tag}" >/dev/null
+          done
       - name: Upload ISO artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
