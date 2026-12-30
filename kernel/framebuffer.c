@@ -5,8 +5,9 @@
 #define GOP_PIXEL_BGR 1
 
 static volatile vally_u32 *render_pixels;
+static vally_u32 *presented_pixels;
 static vally_u64 render_address,render_page_count;
-static int render_active;
+static int render_active,presented_valid;
 static volatile vally_u32 *framebuffer_pixels(const vally_framebuffer_info *fb){
     if(render_active&&render_pixels&&fb&&fb->base_address>=render_address)
         return render_pixels+((fb->base_address-render_address)/sizeof(vally_u32));
@@ -19,11 +20,14 @@ void framebuffer_begin_frame(const vally_boot_info *boot){
     vally_u64 pages=(fb->buffer_size+4095U)/4096U;
     if(!render_pixels||pages>render_page_count){
         if(render_pixels)memory_free_pages((vally_u64)render_pixels,render_page_count);
+        if(presented_pixels)memory_free_pages((vally_u64)presented_pixels,render_page_count);
+        presented_pixels=0;presented_valid=0;
         render_pixels=0;render_page_count=0;
         vally_u64 address=memory_alloc_pages(pages);
         if(!address)return;
         render_address=fb->base_address;render_pixels=(volatile vally_u32 *)(vally_u64)address;render_page_count=pages;
-    }else render_address=fb->base_address;
+        presented_pixels=(vally_u32 *)(vally_u64)memory_alloc_pages(pages);
+    }else if(render_address!=fb->base_address){render_address=fb->base_address;presented_valid=0;}
     if(render_pixels)render_active=1;
 }
 void framebuffer_end_frame(const vally_boot_info *boot){
@@ -32,8 +36,15 @@ void framebuffer_end_frame(const vally_boot_info *boot){
     volatile vally_u32 *destination=(volatile vally_u32 *)(vally_u64)fb->base_address;
     for(vally_u32 y=0;y<fb->height;++y){
         vally_u64 row=(vally_u64)y*fb->pixels_per_scanline;
-        for(vally_u32 x=0;x<fb->width;++x)destination[row+x]=render_pixels[row+x];
+        for(vally_u32 x=0;x<fb->width;++x){
+            vally_u32 color=render_pixels[row+x];
+            if(!presented_pixels||!presented_valid||presented_pixels[row+x]!=color){
+                destination[row+x]=color;
+                if(presented_pixels)presented_pixels[row+x]=color;
+            }
+        }
     }
+    presented_valid=presented_pixels!=0;
     render_active=0;
 }
 vally_u32 framebuffer_get_pixel(const vally_boot_info *boot,vally_u32 x,vally_u32 y){
@@ -52,6 +63,7 @@ void framebuffer_put_pixel(const vally_boot_info *boot, vally_u32 x, vally_u32 y
     const vally_framebuffer_info *fb = &boot->framebuffer;
     if (x >= fb->width || y >= fb->height ||
         (vally_u64)y * fb->pixels_per_scanline + x >= fb->buffer_size / 4) return;
+    if(!render_active)presented_valid=0;
     volatile vally_u32 *pixels = framebuffer_pixels(fb);
     if (fb->pixel_format == GOP_PIXEL_RGB)
         color = (color & 0xff00ff00) | ((color & 0x00ff0000) >> 16) | ((color & 0x000000ff) << 16);
@@ -63,6 +75,7 @@ void framebuffer_fill_rect(const vally_boot_info *boot, vally_u32 x, vally_u32 y
     if (!boot || !boot->framebuffer.base_address ||
         x >= boot->framebuffer.width || y >= boot->framebuffer.height) return;
     const vally_framebuffer_info *fb = &boot->framebuffer;
+    if(!render_active)presented_valid=0;
     if (width > fb->width - x) width = fb->width - x;
     if (height > fb->height - y) height = fb->height - y;
     if (fb->pixel_format == GOP_PIXEL_RGB)

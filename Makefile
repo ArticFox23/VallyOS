@@ -26,6 +26,7 @@ LDFLAGS = -subsystem:efi_application -nodefaultlib
 
 BOOT_OBJECTS = $(BUILD_DIR)/boot.obj $(BUILD_DIR)/console.obj $(BUILD_DIR)/loader.obj
 KERNEL_OBJECTS = $(BUILD_DIR)/camera.obj $(BUILD_DIR)/hda.obj $(BUILD_DIR)/audio.obj $(BUILD_DIR)/process.obj $(BUILD_DIR)/process_entry.obj $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/interrupts.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/memory_utils.obj $(BUILD_DIR)/ide_disk.obj $(BUILD_DIR)/partition.obj $(BUILD_DIR)/pcnet.obj $(BUILD_DIR)/network.obj $(BUILD_DIR)/framebuffer.obj $(BUILD_DIR)/keyboard.obj $(BUILD_DIR)/mouse.obj $(BUILD_DIR)/fs.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/password.obj $(BUILD_DIR)/gop.obj $(BUILD_DIR)/ca_roots.obj $(BUILD_DIR)/tls.obj $(BUILD_DIR)/web.obj $(BUILD_DIR)/github_logs.obj $(BEARSSL_OBJECTS)
+KERNEL_OBJECTS += $(BUILD_DIR)/usb_ohci.obj $(BUILD_DIR)/vault.obj $(BUILD_DIR)/update.obj $(BUILD_DIR)/vems.obj
 BOOT_OUTPUT = $(EFI_DIR)/BOOTX64.EFI
 KERNEL_OUTPUT = $(KERNEL_EFI_DIR)/KERNEL.EFI
 BEARSSL_DIR = third_party/bearssl
@@ -73,6 +74,18 @@ $(BUILD_DIR)/kernel.obj: $(KERNEL_DIR)/main.c $(KERNEL_DIR)/process.h $(KERNEL_D
 
 $(BUILD_DIR)/camera.obj: $(KERNEL_DIR)/camera.c $(KERNEL_DIR)/camera.h $(KERNEL_DIR)/fs.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
+
+$(BUILD_DIR)/usb_ohci.obj: $(KERNEL_DIR)/usb_ohci.c $(KERNEL_DIR)/usb_ohci.h $(KERNEL_DIR)/memory.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
+
+$(BUILD_DIR)/vems.obj: $(KERNEL_DIR)/vems.c $(KERNEL_DIR)/vems.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
+
+$(BUILD_DIR)/vault.obj: $(KERNEL_DIR)/vault.c $(KERNEL_DIR)/vault.h $(KERNEL_DIR)/password.h $(BEARSSL_DIR)/inc/bearssl.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -O2 $(BEARSSL_CFLAGS) -I$(KERNEL_DIR) -I$(KERNEL_DIR)/freestanding -I$(BEARSSL_DIR)/inc $< -o $@
+
+$(BUILD_DIR)/update.obj: $(KERNEL_DIR)/update.c $(KERNEL_DIR)/update.h $(BEARSSL_DIR)/inc/bearssl.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -O2 $(BEARSSL_CFLAGS) -I$(KERNEL_DIR) -I$(KERNEL_DIR)/freestanding -I$(BEARSSL_DIR)/inc $< -o $@
 
 $(BUILD_DIR)/hda.obj: $(KERNEL_DIR)/hda.c $(KERNEL_DIR)/hda.h $(KERNEL_DIR)/memory.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@

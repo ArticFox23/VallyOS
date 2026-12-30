@@ -95,8 +95,13 @@ static int load_links(int n){
 static int route(int from,int type,int *path,int *indices,int depth,unsigned char *seen){
     if(from<first_node||from>=last_node||depth>=32||seen[from])return 0;
     seen[from]=1;path[depth]=from;
-    if(((nodes[from].caps>>20)&15)==(unsigned)type){
-        if(type!=4||(nodes[from].pincaps&0x20))return depth+1;
+    if(type==20){
+        /* Prefer a connected microphone pin over line-in or an unused jack. */
+        widget *w=&nodes[from];
+        if(((w->caps>>20)&15)==4&&(w->pincaps&0x20)&&
+           ((w->config>>20)&15)==10&&((w->config>>30)&3)!=1)return depth+1;
+    }else if(((nodes[from].caps>>20)&15)==(unsigned)type){
+        if(type!=4||((nodes[from].pincaps&0x20)&&((nodes[from].config>>30)&3)!=1))return depth+1;
     }
     for(int i=0;i<nodes[from].count;++i){
         indices[depth]=i;int result=route(nodes[from].links[i],type,path,indices,depth+1,seen);
@@ -109,16 +114,22 @@ static int configure_path(int *path,int *indices,int count,int input){
         int n=path[i];widget *w=&nodes[n];unsigned type=(w->caps>>20)&15;
         if((w->caps&(1U<<10))&&!verb8(n,0x705,0,0))return 0;
         if(i+1<count&&w->count>1&&type!=2&&!verb8(n,0x701,(unsigned)indices[i],0))return 0;
-        if(w->caps&2){
+        if(w->caps&4){
             vally_u32 amp=0;param(n,0x12,&amp);
             if(!verb16(n,3,0xb000|(amp&127)))return 0;
         }
-        if((w->caps&4)&&i+1<count){
+        if((w->caps&2)&&i+1<count){
             vally_u32 amp=0;param(n,0x0d,&amp);
             if(!verb16(n,3,0x7000|((unsigned)indices[i]<<8)|(amp&127)))return 0;
         }
         if(type==4){
-            if(!verb8(n,0x707,input?0x20:0x40,0))return 0;
+            unsigned ctl=input?0x20:0x40;
+            if(input){
+                /* VRef capability bits 12, 9 and 8 correspond to 80%, 50%, ground. */
+                if(w->pincaps&(1U<<12))ctl|=4;
+                else if(w->pincaps&(1U<<9))ctl|=1;
+            }
+            if(!verb8(n,0x707,ctl,0))return 0;
             if(!input&&(w->pincaps&(1U<<16))&&!verb8(n,0x70c,2,0))return 0;
         }
     }
@@ -153,7 +164,8 @@ static int discover(void){
     for(int n=first_node;n<last_node&&adc<0;++n){
         if(((nodes[n].caps>>20)&15)!=1)continue;
         for(int k=0;k<128;++k)seen[k]=0;
-        int len=route(n,4,path,indices,0,seen);
+        int len=route(n,20,path,indices,0,seen);
+        if(!len){for(int k=0;k<128;++k)seen[k]=0;len=route(n,4,path,indices,0,seen);}
         if(len&&configure_path(path,indices,len,1))adc=n;
     }
     if(dac<0&&adc<0)debug("HDA_NO_ROUTE ");return dac>=0||adc>=0;

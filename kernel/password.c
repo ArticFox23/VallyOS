@@ -17,6 +17,10 @@ void password_seed(const void *seed,vally_u32 length){
     random_ready=1;
 }
 int password_random_ready(void){return random_ready;}
+int password_random_bytes(void *out,vally_u32 length){
+    if(!random_ready||!out||!length)return 0;
+    br_hmac_drbg_generate(&random_state,out,length);return 1;
+}
 
 static vally_u64 legacy_hash(const char *username,const char *password){
     vally_u64 h=14695981039346656037ULL;
@@ -49,6 +53,10 @@ static void derive(const char *password,const vally_u8 *salt,vally_u8 out[32]){
     password_wipe(u,sizeof(u));
     password_wipe(&ctx,sizeof(ctx));
     password_wipe(&key,sizeof(key));
+}
+int password_derive_key(const char *password,const vally_u8 salt[VALLY_PASSWORD_SALT_SIZE],vally_u8 out[32]){
+    if(!password||!salt||!out)return 0;
+    derive(password,salt,out);return 1;
 }
 
 int password_set(vally_user_record *record,const char *password){

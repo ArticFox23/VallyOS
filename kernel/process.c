@@ -22,13 +22,29 @@ typedef char check_tss_size[sizeof(task_state_segment)==104?1:-1];
 
 typedef struct {
     vally_u64 pages,cr3,wake,mail;
-    vally_u32 state,exception,mail_full,capabilities,kind;
+    vally_u32 state,exception,mail_full,capabilities,kind,peers,mail_sender;
     process_frame *frame;
     unsigned char fx[512] __attribute__((aligned(16)));
     unsigned char stack[STACK_BYTES] __attribute__((aligned(16)));
 } process;
 
 static process tasks[VALLY_PROCESS_COUNT];
+static int available,current=-1;
+static vally_u32 services[8];
+static int live(const process *p){
+    return p->state==PROCESS_READY||p->state==PROCESS_SLEEPING||p->state==PROCESS_WAITING;
+}
+int process_grant_peer(vally_u32 sender,vally_u32 receiver){
+    if(current>=0||!sender||!receiver||sender>VALLY_PROCESS_COUNT||receiver>VALLY_PROCESS_COUNT||sender==receiver)return 0;
+    process *s=&tasks[sender-1],*r=&tasks[receiver-1];
+    if(!live(s)||!live(r)||!(s->capabilities&VALLY_PROCESS_CAP_IPC)||!(r->capabilities&VALLY_PROCESS_CAP_IPC))return 0;
+    s->peers|=1U<<(receiver-1);return 1;
+}
+int process_bind_service(vally_u32 service,vally_u32 owner){
+    if(current>=0||!service||service>8||!owner||owner>VALLY_PROCESS_COUNT||!live(&tasks[owner-1])||
+       !(tasks[owner-1].capabilities&VALLY_PROCESS_CAP_IPC))return 0;
+    services[service-1]=owner;return 1;
+}
 static vally_u64 gdt[1024] __attribute__((aligned(16)));
 static task_state_segment tss __attribute__((aligned(16)));
 static unsigned char initial_fx[512] __attribute__((aligned(16)));
@@ -36,7 +52,6 @@ unsigned char process_kernel_fx[512] __attribute__((aligned(16)));
 vally_u64 process_kernel_rsp,process_kernel_cr3;
 static vally_u64 kernel_cr3;
 static vally_u16 user_cs,user_ss;
-static int available,current=-1;
 static vally_u32 next_task;
 extern void process_enter(process_frame *,vally_u64,const void *);
 extern void process_syscall_entry(void),process_timer_entry(void);
@@ -144,6 +159,9 @@ int process_init(void){
 int process_available(void){return available;}
 
 static void release_task(process *p){
+    vally_u32 slot=(vally_u32)(p-tasks);
+    for(unsigned i=0;i<VALLY_PROCESS_COUNT;++i)tasks[i].peers&=~(1U<<slot);
+    for(unsigned i=0;i<8;++i)if(services[i]==slot+1)services[i]=0;
     if(p->pages)memory_free_pages(p->pages,TABLE_PAGES);
     zero(p,sizeof(*p));
 }
@@ -230,7 +248,8 @@ int process_start_demo(void){
                         0,0,0,VALLY_PROCESS_CAP_IPC,0))return 0;
         *(vally_u64 *)(tasks[i].pages+5*PAGE)=i+1;
     }
-    return 1;
+    return process_grant_peer(1,2)&&process_grant_peer(2,1)&&
+           process_bind_service(1,1)&&process_bind_service(2,2);
 }
 int process_terminate(vally_u32 id){
     if(current>=0||!id||id>VALLY_PROCESS_COUNT)return 0;
@@ -303,23 +322,32 @@ process_frame *process_dispatch(process_frame *f){
         case 6:p->state=PROCESS_WAITING;return 0;
         case 4:{
             f->rax=1;
-            if((p->capabilities&VALLY_PROCESS_CAP_IPC)&&f->rsi>=1&&f->rsi<=VALLY_PROCESS_COUNT&&f->rsi!=(vally_u64)current+1){
+            if((p->capabilities&VALLY_PROCESS_CAP_IPC)&&f->rsi>=1&&f->rsi<=VALLY_PROCESS_COUNT&&
+               (p->peers&(1U<<(f->rsi-1)))){
                 process *to=&tasks[f->rsi-1];
-                if((to->state==PROCESS_READY||to->state==PROCESS_SLEEPING)&&!to->mail_full){
-                    to->mail=f->rdx;to->mail_full=1;f->rax=0;
+                if(live(to)&&!to->mail_full){
+                    to->mail=f->rdx;to->mail_sender=(vally_u32)current+1;to->mail_full=1;f->rax=0;
                 }
             }
             return f;
         }
         case 5:
-            f->rax=1;f->rdx=0;
+            f->rax=1;f->rdx=0;f->rsi=0;
             if((p->capabilities&VALLY_PROCESS_CAP_IPC)&&p->mail_full){
-                f->rdx=p->mail;p->mail_full=0;f->rax=0;
+                f->rdx=p->mail;f->rsi=p->mail_sender;p->mail_full=0;f->rax=0;
 #ifdef VALLY_PROCESS_SELFTEST
                 if(current==1)debug("VALLY_PROCESS_IPC_OK\n");
 #endif
             }
             return f;
+        case 7:{
+            f->rax=0;
+            if((p->capabilities&VALLY_PROCESS_CAP_IPC)&&f->rsi>=1&&f->rsi<=8){
+                vally_u32 owner=services[f->rsi-1];
+                if(owner&&live(&tasks[owner-1])&&(p->peers&(1U<<(owner-1))))f->rax=owner;
+            }
+            return f;
+        }
         default:f->rax=~0ULL;return f;
     }
 }
