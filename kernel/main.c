@@ -562,10 +562,32 @@ static void copy_text(char *out,const char *in,vally_u32 cap){
     while(in[i]&&i+1<cap){out[i]=in[i];++i;}
     out[i]=0;
 }
+static int filename_exists(const char *directory,const char *name){
+    static vally_fs_entry entries[128];
+    vally_u32 count=fs_list(directory,entries,128);
+    for(vally_u32 i=0;i<count;++i)if(command_equal(entries[i].name,name))return 1;
+    return 0;
+}
+static int choose_new_filename(const char *directory,const char *prefix,const char *extension,char *out,vally_u32 capacity){
+    for(vally_u32 value=1;value<10000;++value){
+        char digits[5];
+        digits[4]=0;
+        vally_u32 n=value;
+        for(vally_u32 i=0;i<4;++i){digits[3-i]=(char)('0'+n%10);n/=10;}
+        vally_u32 at=0;
+        while(prefix[at]&&at+1<capacity){out[at]=prefix[at];++at;}
+        for(vally_u32 i=0;i<4&&at+1<capacity;++i)out[at++]=digits[i];
+        if(at+1<capacity)out[at++]='.';
+        for(vally_u32 i=0;extension[i]&&at+1<capacity;++i)out[at++]=extension[i];
+        out[at]=0;
+        if(!filename_exists(directory,out))return 1;
+    }
+    return 0;
+}
 static int save_notepad_file(void){
     if(!notepad_name[0]){
-        copy_text(notepad_name,"UNTITLED.TXT",sizeof(notepad_name));
         copy_text(notepad_directory,"DOCUMENTS",sizeof(notepad_directory));
+        if(!choose_new_filename(notepad_directory,"NOTE","TXT",notepad_name,sizeof(notepad_name)))return 0;
     }
     return fs_write(notepad_directory,notepad_name,notepad_content,notepad_length)==notepad_length;
 }
@@ -3654,7 +3676,11 @@ void kernel_main(const vally_boot_info *boot_info) {
             }
             else if(character=='t'||character=='T'){camera_test_pattern();camera_status=0;}
             else if(character=='x'||character=='X'){camera_stop();camera_status=0;}
-            else if(character=='s'||character=='S')camera_status=camera_save("DOCUMENTS","CAMERA.BMP")?(camera_saved_scaled()?3:1):2;
+            else if(character=='s'||character=='S'){
+                char photo_name[VALLY_FS_NAME_CAPACITY];
+                camera_status=choose_new_filename("DOCUMENTS","CAMERA","BMP",photo_name,sizeof(photo_name))&&
+                    camera_save("DOCUMENTS",photo_name)?(camera_saved_scaled()?3:1):2;
+            }
             else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         } else if (page == 14) {
             if(key==VALLY_KEY_ESCAPE){audio_stop();page=0;}
@@ -3894,7 +3920,9 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if(note_editing&&key==VALLY_KEY_ESCAPE)note_editing=0;
             else if(note_editing&&key==VALLY_KEY_ENTER){
                 if(note_editing==1){
-                    documents_status=fs_write(fs_current_directory,"NOTE.TXT",note_draft,note_length)==note_length?1:2;
+                    char new_note_name[VALLY_FS_NAME_CAPACITY];
+                    if(!choose_new_filename(fs_current_directory,"NOTE","TXT",new_note_name,sizeof(new_note_name)))documents_status=2;
+                    else documents_status=fs_write(fs_current_directory,new_note_name,note_draft,note_length)==note_length?1:2;
                     if(documents_status==1&&!fs_is_disk_backed()&&command_equal(fs_current_directory,"DOCUMENTS"))
                         documents_status=efi_save_note(note_draft,note_length)?3:2;
                 }else if(note_editing==2)documents_status=fs_create_directory(fs_current_directory,note_draft)?1:2;
