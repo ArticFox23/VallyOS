@@ -2,7 +2,7 @@ name: Build downloadable ISO
 
 on:
   push:
-    branches: [main, beta, Dev-version]
+    branches: [main, beta, deve, Deve, Dev-version]
   workflow_dispatch:
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
           case "$ref" in
             main) echo "name=stable" >> "$GITHUB_OUTPUT"; echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
             beta) echo "name=beta" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
-            Dev-version) echo "name=insider" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            deve|Deve|Dev-version) echo "name=insider" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
             *) echo "name=manual" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
           esac
       - name: Publish permanent GitHub Release

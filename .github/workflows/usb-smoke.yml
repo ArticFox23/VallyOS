@@ -1,0 +1,41 @@
+name: OHCI USB smoke
+on:
+  push:
+    branches: [Dev-version]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: true
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y clang lld make qemu-system-x86 ovmf
+      - name: Build USB test image
+        run: |
+          make EXTRA_CFLAGS=-DVALLY_USB_SELFTEST all
+          mkdir -p build/esp/EFI/BOOT build/esp/EFI/VALLYOS
+          cp build/EFI/BOOT/BOOTX64.EFI build/esp/EFI/BOOT/
+          cp build/EFI/VALLYOS/KERNEL.EFI build/esp/EFI/VALLYOS/
+      - name: Enumerate an emulated USB keyboard
+        run: |
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd build/vars.fd
+          timeout 70s qemu-system-x86_64 -machine q35 -accel tcg -cpu max -m 512M \
+            -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            -drive if=pflash,format=raw,unit=1,file=build/vars.fd \
+            -drive format=raw,file=fat:rw:build/esp -net none \
+            -device pci-ohci,id=ohci -device usb-kbd,bus=ohci.0 \
+            -display none -serial none -debugcon file:build/usb.log \
+            -global isa-debugcon.iobase=0xe9 -no-reboot &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 65); do
+            if grep -q VALLY_USB_ENUM_OK build/usb.log 2>/dev/null; then cat build/usb.log; exit 0; fi
+            if grep -q VALLY_USB_ENUM_FAILED build/usb.log 2>/dev/null; then cat build/usb.log; exit 1; fi
+            sleep 1
+          done
+          cat build/usb.log || true
+          exit 1

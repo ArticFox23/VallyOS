@@ -23,6 +23,8 @@ typedef struct {
     efi_status (EFIAPI *get_variable)(efi_char16 *, efi_guid *, u32 *, usize *, void *);
     void *get_next_variable_name;
     efi_status (EFIAPI *set_variable)(efi_char16 *, efi_guid *, u32, usize, void *);
+    void *get_next_high_monotonic_count;
+    void (EFIAPI *reset_system)(u32, efi_status, usize, void *);
 } efi_runtime_services;
 typedef struct {
     u8 header[24];

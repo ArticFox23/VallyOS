@@ -1,0 +1,6 @@
+#ifndef VALLY_UPDATE_STAGE_H
+#define VALLY_UPDATE_STAGE_H
+enum { VUS_STAGE_OK=1,VUS_STAGE_NO_KEY=-1,VUS_STAGE_FILES=-2,
+       VUS_STAGE_INVALID=-3,VUS_STAGE_STORAGE=-4,VUS_STAGE_MEMORY=-5 };
+int vus_stage_local(void);
+#endif

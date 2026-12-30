@@ -161,3 +161,7 @@ int memory_free_page(vally_u64 address) {
 vally_u64 memory_available_pages(void) {
     return available_pages;
 }
+
+vally_u64 memory_total_pages(void) {
+    return total_pages;
+}
