@@ -38,6 +38,7 @@ typedef struct {char command[160];char result[96];} vally_prompt_entry;
 static vally_prompt_entry prompt_history[PROMPT_HISTORY_LIMIT];
 static vally_u32 prompt_history_count,prompt_history_next,prompt_history_cursor=~0U;
 static vally_u32 ui_language, mouse_enabled, cursor_drawn, cursor_saved_x, cursor_saved_y;
+static vally_u32 update_channel;
 static vally_u32 settings_child_page;
 static vally_u32 login_options_active, task_tab, ide_available, pcnet_available, network_configured, power_status;
 static vally_u32 task_selected,task_confirm,task_message;
@@ -57,9 +58,9 @@ static char clipboard_name[VALLY_FS_NAME_CAPACITY],clipboard_dir[VALLY_FS_NAME_C
 static char media_name[VALLY_FS_NAME_CAPACITY],media_dir[VALLY_FS_NAME_CAPACITY];
 static vally_u32 clipboard_mode,process_selected,media_status,camera_status;
 static vally_u64 last_file_click_ms;
-static vally_u32 saved_window_valid[25],saved_window_x[25],saved_window_y[25],saved_window_width[25],saved_window_height[25];
+static vally_u32 saved_window_valid[26],saved_window_x[26],saved_window_y[26],saved_window_width[26],saved_window_height[26];
 static void draw_text_cursor(const vally_boot_info *boot,vally_u32 x,vally_u32 y,vally_u32 color,vally_u32 focused);
-static vally_u32 saved_window_maximized[25],saved_restore_x[25],saved_restore_y[25],saved_restore_width[25],saved_restore_height[25];
+static vally_u32 saved_window_maximized[26],saved_restore_x[26],saved_restore_y[26],saved_restore_width[26],saved_restore_height[26];
 static vally_u32 log_view_file,log_view_offset=~0U;
 static vally_u32 opened_length;
 static vally_mouse_state mouse_state;
@@ -322,7 +323,7 @@ static int context_save(void){
     char data[3]={3,(char)context_mask,(char)(context_mask>>8)};return fs_write("","MENU.CFG",data,3)==3;
 }
 static const vally_u32 settings_items[5][13]={
-    {0,1,3,11,14,21},{2,4,6,21},{5,21},{7,8,10,12,13,15,16,17,18,19,20,21},{9,21}
+    {0,1,3,11,14,22},{2,4,6,22},{5,22},{7,8,10,12,13,15,16,17,18,19,20,21,22},{9,22}
 };
 static vally_u32 settings_group(vally_u32 item){
     for(vally_u32 g=0;g<5;++g)for(vally_u32 j=0;j<13;++j)if(settings_items[g][j]==item)return g;
@@ -330,7 +331,7 @@ static vally_u32 settings_group(vally_u32 item){
 }
 static vally_u32 settings_step(vally_u32 item,int direction){
     vally_u32 g=settings_group(item),n=0,at=0;
-    while(n<13&&settings_items[g][n]<21){if(settings_items[g][n]==item)at=n;++n;}
+    while(n<13&&settings_items[g][n]<22){if(settings_items[g][n]==item)at=n;++n;}
     return settings_items[g][(at+n+(direction<0?n-1:1))%n];
 }
 static const char *context_options[2][12]={
@@ -343,7 +344,7 @@ static vally_u32 settings_rows(vally_u32 height,vally_u32 row){
 static vally_u32 settings_first(vally_u32 selected,vally_u32 height){
     vally_u32 g=settings_group(selected),i=0,rows=settings_rows(height,28);
     if(!rows)rows=1;
-    while(i<13&&settings_items[g][i]<21&&settings_items[g][i]!=selected)++i;
+    while(i<13&&settings_items[g][i]<22&&settings_items[g][i]!=selected)++i;
     return i>=rows?i-rows+1:0;
 }
 static vally_u32 context_first(vally_u32 height){
@@ -359,12 +360,12 @@ static void draw_limited(const vally_boot_info *b,vally_u32 x,vally_u32 y,vally_
 static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme *theme,
                           vally_u32 selected,vally_u32 save_status,vally_u32 region,vally_u32 profile){
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    static const char *labels[2][21]={
-      {"Appearance","Language","Date and time","Region","Performance","Users","System information","Logs","Task manager","Network","Files","Context menus","Camera","Audio studio","Reduced motion","Web browser","Calculator","Calendar","Terminal","Notepad","About VallyOS"},
-      {"Aspetto","Lingua","Data e ora","Regione","Prestazioni","Utenti","Informazioni sistema","Registri","Gestione attivita","Rete","File","Menu contestuali","Fotocamera","Studio audio","Movimento ridotto","Browser web","Calcolatrice","Calendario","Terminale","Blocco note","Info VallyOS"}};
-    const char *descriptions[2][21]={
-      {"Theme and colors","Interface language","System clock","Time zone","Timer profile","Local accounts","Hardware and version","Diagnostic events","Windows and processes","Connection status","Browse stored files","Right click actions","Camera preview","Record and play sound",reduced_motion?"Animations off":"Animations on","Browse secure pages","Arithmetic","Events and dates","System commands","Edit text","Project information"},
-      {"Tema e colori","Lingua interfaccia","Orologio di sistema","Fuso orario","Profilo timer","Account locali","Hardware e versione","Eventi diagnostici","Finestre e processi","Stato connessione","Esplora archivio","Azioni clic destro","Anteprima fotocamera","Registra e riproduci",reduced_motion?"Animazioni disattivate":"Animazioni attive","Naviga pagine sicure","Operazioni aritmetiche","Eventi e date","Comandi di sistema","Modifica testo","Informazioni progetto"}};
+    static const char *labels[2][22]={
+      {"Appearance","Language","Date and time","Region","Performance","Users","System information","Logs","Task manager","Network","Files","Context menus","Camera","Audio studio","Reduced motion","Web browser","Calculator","Calendar","Terminal","Notepad","About VallyOS","Updates"},
+      {"Aspetto","Lingua","Data e ora","Regione","Prestazioni","Utenti","Informazioni sistema","Registri","Gestione attivita","Rete","File","Menu contestuali","Fotocamera","Studio audio","Movimento ridotto","Browser web","Calcolatrice","Calendario","Terminale","Blocco note","Info VallyOS","Aggiornamenti"}};
+    const char *descriptions[2][22]={
+      {"Theme and colors","Interface language","System clock","Time zone","Timer profile","Local accounts","Hardware and version","Diagnostic events","Windows and processes","Connection status","Browse stored files","Right click actions","Camera preview","Record and play sound",reduced_motion?"Animations off":"Animations on","Browse secure pages","Arithmetic","Events and dates","System commands","Edit text","Project information","Select channel and check GitHub releases"},
+      {"Tema e colori","Lingua interfaccia","Orologio di sistema","Fuso orario","Profilo timer","Account locali","Hardware e versione","Eventi diagnostici","Finestre e processi","Stato connessione","Esplora archivio","Azioni clic destro","Anteprima fotocamera","Registra e riproduci",reduced_motion?"Animazioni disattivate":"Animazioni attive","Naviga pagine sicure","Operazioni aritmetiche","Eventi e date","Comandi di sistema","Modifica testo","Informazioni progetto","Scegli canale e controlla le release GitHub"}};
     static const char *groups[2][5]={
       {"Personalization","System","Accounts","Tools","Network"},
       {"Personalizza","Sistema","Account","Strumenti","Rete"}};
@@ -390,7 +391,7 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
         }
         draw_limited(boot,split+8,31,fb->width-split-16,groups[lang][group],theme->accent);
         vally_u32 first=settings_first(selected,fb->height),rows=settings_rows(fb->height,28);
-        for(vally_u32 j=0;j<rows&&first+j<13&&settings_items[group][first+j]<21;++j){
+        for(vally_u32 j=0;j<rows&&first+j<13&&settings_items[group][first+j]<22;++j){
             vally_u32 item=settings_items[group][first+j],y=48+j*28;
             framebuffer_fill_rect(boot,split+4,y,fb->width-split-10,26,item==selected?theme->accent:theme->mountain);
             if(item!=selected)framebuffer_fill_rect(boot,split+5,y+1,fb->width-split-12,24,theme->background);
@@ -1183,11 +1184,31 @@ static void draw_logs(const vally_boot_info *boot,const vally_graphics_theme *th
         github_upload_status==1||github_upload_status==4?theme->accent:theme->error);
     draw_centered_text(boot,fb->height-13,ui_text("LEFT RIGHT FILE UP DOWN SCROLL U UPLOAD ESC BACK","SX DX FILE SU GIU SCORRI U INVIA ESC INDIETRO"),theme->foreground);
 }
+static void draw_update_center(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 channel){
+    const vally_framebuffer_info *fb=&boot->framebuffer;
+    static const char *names[2][3]={{"Stable","Beta","Insider"},{"Stabile","Beta","Insider"}};
+    framebuffer_clear(boot,theme->background);
+    framebuffer_fill_rect(boot,0,0,fb->width,25,theme->accent);
+    draw_centered_text(boot,9,ui_text("VALLYOS UPDATE CENTER","CENTRO AGGIORNAMENTI VALLYOS"),theme->background);
+    draw_centered_text(boot,43,ui_text("RELEASE CHANNEL","CANALE DI RILASCIO"),theme->accent);
+    draw_centered_text(boot,61,names[ui_language?1:0][channel%3],theme->foreground);
+    vally_u32 boxw=fb->width>30?fb->width-30:1;
+    framebuffer_fill_rect(boot,15,82,boxw,50,theme->mountain);
+    framebuffer_draw_text(boot,23,92,1,ui_text("Stable follows main. Beta and Insider are previews.","Stable segue main. Beta e Insider sono versioni di prova."),theme->foreground);
+    framebuffer_draw_text(boot,23,108,1,ui_text("Choose a channel with LEFT / RIGHT.","Scegli un canale con SINISTRA / DESTRA."),theme->foreground);
+    vally_u32 by=fb->height>58?fb->height-50:8;
+    vally_u32 bw=fb->width>30?fb->width-30:1;
+    framebuffer_fill_rect(boot,15,by,bw,24,theme->accent);
+    draw_centered_text(boot,by+8,ui_text("CHECK RELEASES ON GITHUB","CONTROLLA LE RELEASE SU GITHUB"),theme->background);
+    if(fb->height>100)draw_centered_text(boot,by-17,
+        ui_text("Downloads are manual; signed in-place updates are not enabled yet.","Download manuale; aggiornamenti firmati automatici non ancora attivi."),theme->foreground);
+    draw_centered_text(boot,fb->height-12,ui_text("LEFT/RIGHT CHANNEL  ENTER CHECK  ESC BACK","SX/DX CANALE  INVIO CONTROLLA  ESC INDIETRO"),theme->foreground);
+}
 static int is_window_app(vally_u32 page){
-    return page==1||page==2||page==5||page==6||page==7||page==9||page==10||page==12||page==13||page==14||page==15||page==16||page==17||page==20||page==21||page==22||page==23||page==24;
+    return page==1||page==2||page==5||page==6||page==7||page==9||page==10||page==12||page==13||page==14||page==15||page==16||page==17||page==20||page==21||page==22||page==23||page==24||page==25;
 }
 static void remember_window_geometry(vally_u32 page){
-    if(page>=25)return;
+    if(page>=26)return;
     saved_window_valid[page]=1;saved_window_x[page]=app_window_x;saved_window_y[page]=app_window_y;
     saved_window_width[page]=app_window_width;saved_window_height[page]=app_window_height;
     saved_window_maximized[page]=app_window_maximized;
@@ -1195,7 +1216,7 @@ static void remember_window_geometry(vally_u32 page){
     saved_restore_width[page]=restore_window_width;saved_restore_height[page]=restore_window_height;
 }
 static void restore_window_state(vally_u32 page){
-    if(page>=25)return;
+    if(page>=26)return;
     app_window_maximized=saved_window_maximized[page];
     restore_window_x=saved_restore_x[page];restore_window_y=saved_restore_y[page];
     restore_window_width=saved_restore_width[page];restore_window_height=saved_restore_height[page];
@@ -1222,6 +1243,7 @@ static void open_window_geometry(vally_u32 page,const vally_boot_info *boot){
             case 22:width=600;height=400;break;
             case 23:width=640;height=440;break;
             case 24:width=430;height=330;break;
+            case 25:width=520;height=300;break;
         }
         app_window_width=width<fb->width?width:fb->width;
         app_window_height=height<fb->height-22?height:fb->height-22;
@@ -1287,9 +1309,9 @@ static void prepare_window_view(const vally_boot_info *boot){
     fb->height=app_window_height>28?app_window_height-28:1;
 }
 static void draw_window_chrome(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
-    static const char *titles[2][25]={
-        {"","APPEARANCE","SYSTEM INFORMATION","","","ABOUT VALLYOS","SETTINGS","TASK MANAGER","","DOCUMENTS","DATE AND TIME","","NETWORK","COMMAND PROMPT","AUDIO STUDIO","CALENDAR","CALCULATOR","NOTEPAD","","","USER ACCOUNTS","CHANGE PASSWORD","SYSTEM LOGS","WEB BROWSER","CAMERA"},
-        {"","ASPETTO","INFORMAZIONI SISTEMA","","","INFO VALLYOS","IMPOSTAZIONI","GESTIONE ATTIVITA","","DOCUMENTI","DATA E ORA","","RETE","TERMINALE","STUDIO AUDIO","CALENDARIO","CALCOLATRICE","BLOCCO NOTE","","","ACCOUNT UTENTI","CAMBIA PASSWORD","REGISTRI SISTEMA","BROWSER WEB","FOTOCAMERA"}};
+    static const char *titles[2][26]={
+        {"","APPEARANCE","SYSTEM INFORMATION","","","ABOUT VALLYOS","SETTINGS","TASK MANAGER","","DOCUMENTS","DATE AND TIME","","NETWORK","COMMAND PROMPT","AUDIO STUDIO","CALENDAR","CALCULATOR","NOTEPAD","","","USER ACCOUNTS","CHANGE PASSWORD","SYSTEM LOGS","WEB BROWSER","CAMERA","UPDATES"},
+        {"","ASPETTO","INFORMAZIONI SISTEMA","","","INFO VALLYOS","IMPOSTAZIONI","GESTIONE ATTIVITA","","DOCUMENTI","DATA E ORA","","RETE","TERMINALE","STUDIO AUDIO","CALENDARIO","CALCOLATRICE","BLOCCO NOTE","","","ACCOUNT UTENTI","CAMBIA PASSWORD","REGISTRI SISTEMA","BROWSER WEB","FOTOCAMERA","AGGIORNAMENTI"}};
     framebuffer_fill_rect(boot,app_window_x+2,app_window_y+2,app_window_width-4,22,theme->accent);
     framebuffer_fill_rect(boot,app_window_x+7,app_window_y+6,13,13,theme->background);
     if(page==settings_child_page&&page!=1){
@@ -1300,7 +1322,7 @@ static void draw_window_chrome(const vally_boot_info *boot,const vally_graphics_
         framebuffer_draw_line(boot,app_window_x+10,app_window_y+9,app_window_x+13,app_window_y+16,theme->accent);
         framebuffer_draw_line(boot,app_window_x+13,app_window_y+16,app_window_x+17,app_window_y+9,theme->accent);
     }
-    if(page<25)framebuffer_draw_text(boot,app_window_x+26,app_window_y+10,1,titles[ui_language?1:0][page],theme->background);
+    if(page<26)framebuffer_draw_text(boot,app_window_x+26,app_window_y+10,1,titles[ui_language?1:0][page],theme->background);
     vally_u32 minx=app_window_x+app_window_width-63;
     vally_u32 mx=app_window_x+app_window_width-43,cx=app_window_x+app_window_width-23;
     framebuffer_fill_rect(boot,minx,app_window_y+4,18,18,theme->background);
@@ -1328,7 +1350,7 @@ static const char *window_short_name(vally_u32 page){
         case 1:return "THEME";case 2:return "PC";case 5:return "ABOUT";
         case 6:return "SETTINGS";case 7:return "TASKS";case 9:return "NOTES";
         case 10:return "CLOCK";case 12:return "NETWORK";case 13:return "PROMPT";
-        case 14:return "MEDIA";case 15:return "CAL";case 16:return "CALC";case 17:return "NOTEPAD";case 20:return "USERS";case 21:return "PASSWORD";case 22:return "LOGS";case 23:return "BROWSER";case 24:return "CAMERA";default:return "APP";
+        case 14:return "MEDIA";case 15:return "CAL";case 16:return "CALC";case 17:return "NOTEPAD";case 20:return "USERS";case 21:return "PASSWORD";case 22:return "LOGS";case 23:return "BROWSER";case 24:return "CAMERA";case 25:return "UPDATES";default:return "APP";
     }
 }
 static void minimize_window(vally_u32 page,vally_u32 x,vally_u32 y,vally_u32 width,vally_u32 height){
@@ -1720,6 +1742,7 @@ static const char *task_window_name(vally_u32 page){
         case 22:return ui_text("System logs","Registri di sistema");
         case 23:return ui_text("Web browser","Browser web");
         case 24:return ui_text("Camera","Fotocamera");
+        case 25:return ui_text("Updates","Aggiornamenti");
         default:return ui_text("Window","Finestra");
     }
 }
@@ -2286,6 +2309,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING FILE SYSTEM",76);
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_STORAGE);
     fs_init();context_load();
+    char update_saved=0;if(fs_read("","UPDATE.CFG",&update_saved,1)==1&&(unsigned char)update_saved<3)update_channel=(unsigned char)update_saved;
     if(fs_is_disk_backed())kernel_debug_marker("VALLY_VOFS_DISK_READY");
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
     append_pending_crash();
@@ -2396,6 +2420,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         else if(page==21)draw_password_change(&app_window_view,&kernel_themes[theme_index],new_password,confirm_password,password_field,user_status); \
         else if(page==22)draw_logs(&app_window_view,&kernel_themes[theme_index],log_view_file,&log_view_offset); \
         else if(page==24)draw_camera(&app_window_view,&kernel_themes[theme_index]); \
+        else if(page==25)draw_update_center(&app_window_view,&kernel_themes[theme_index],update_channel); \
         else if(page==23)draw_browser(&app_window_view,&kernel_themes[theme_index],browser_address,browser_editing,browser_cursor,browser_scroll); \
         page=saved_page;app_window_x=saved_x;app_window_y=saved_y;app_window_width=saved_w;app_window_height=saved_h; \
     } while(0)
@@ -2924,6 +2949,10 @@ void kernel_main(const vally_boot_info *boot_info) {
                         window_focus_changed=page_before_input!=page;RENDER_ACTIVE_WINDOW();
                     }else if(mouse_state.y>=bar_y&&mouse_state.x>=boot_info->framebuffer.width-68){
                         page_before_start=page;page=8;start_menu_page=0;start_selected=0;RENDER_ACTIVE_WINDOW();
+                    }else if(page==25&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+app_window_height){
+                        vally_u32 local_y=mouse_state.y-app_window_y-25;
+                        if(local_y>=app_window_height-78)key=VALLY_KEY_ENTER;
+                        else if(local_y>=35&&local_y<75)key=mouse_state.x<app_window_x+app_window_width/2?VALLY_KEY_LEFT:VALLY_KEY_RIGHT;
                     }else if(page==23&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+app_window_height){
                         vally_u32 local_y=mouse_state.y-(app_window_y+25);browser_editing=local_y>=30&&local_y<50;
                         if(!browser_editing&&local_y>=74){
@@ -3014,7 +3043,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                         }else{
                             if(cy>=48){
                                 vally_u32 j=settings_first(selected_setting,app_window_view.framebuffer.height)+(cy-48)/28;
-                                if(j<13&&settings_items[group][j]<21){selected_setting=settings_items[group][j];key=VALLY_KEY_ENTER;}
+                                if(j<13&&settings_items[group][j]<22){selected_setting=settings_items[group][j];key=VALLY_KEY_ENTER;}
                             }
                         }
                     }else if(page==9&&fs_context&&mouse_state.x>=app_window_x+17&&
@@ -3356,6 +3385,21 @@ void kernel_main(const vally_boot_info *boot_info) {
                 if(!github_logs_configured())github_upload_status=3;
                 else github_upload_status=web_worker_start(WEB_JOB_LOGS,0)?4:2;
             }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
+        }else if(page==25){
+            if(key==VALLY_KEY_ESCAPE){page=6;}
+            else if(key==VALLY_KEY_LEFT||key==VALLY_KEY_RIGHT){
+                update_channel=(update_channel+(key==VALLY_KEY_RIGHT?1:2))%3;
+                char saved=(char)update_channel;(void)fs_write("","UPDATE.CFG",&saved,1);
+            }else if(key==VALLY_KEY_ENTER||character=='c'||character=='C'){
+                const char *release_url=update_channel==0?
+                    "https://github.com/ArticFox23/VallyOS/releases/latest":
+                    update_channel==1?"https://github.com/ArticFox23/VallyOS/releases?q=beta":
+                    "https://github.com/ArticFox23/VallyOS/releases?q=insider";
+                copy_text(browser_address,release_url,sizeof(browser_address));
+                browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;
+                browser_editing=0;browser_scroll=0;
+                if(web_worker_start(WEB_JOB_NAVIGATE,browser_address))page=23;
+            }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         }else if(page==23){
             if(key==VALLY_KEY_ESCAPE&&web_worker_busy()){web_worker_cancel();}
             else if(web_worker_busy()){ /* Other windows remain available while loading. */ }
@@ -3641,6 +3685,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 else if(selected_setting==18){page=13;}
                 else if(selected_setting==19){page=17;}
                 else if(selected_setting==20){page=5;}
+                else if(selected_setting==21){page=25;}
                 else{fs_current_directory[0]=0;fs_selected=0;documents_status=0;page=9;}
                 if(page!=6&&page!=1)settings_child_page=page;
             } else {

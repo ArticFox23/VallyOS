@@ -57,3 +57,11 @@ I collegamenti HTTPS diretti a file ISO9660 fino a 16 MiB sono salvati in Docume
 Il comando UPDATESTAGE verifica UPDATE.EFI, UPDATE.VUS e UPDATE.SIG nella cartella Documenti e prepara il candidato. Occorre incorporare una chiave pubblica P-256 attendibile in kernel/update_key.h. Lo strumento tools/vus_key_header.py genera l'intestazione dalla chiave pubblica PEM. La chiave privata deve restare fuori dal repository. Senza chiave il comando rifiuta l'operazione. Lo staging non modifica il boot e non applica ancora una soglia antirollback.
 
 Per inviare i log a un repository autorizzato usare LOGTOKEN, LOGREPO e, se necessario, LOGBRANCH nel terminale. LOGUPLOAD avvia l'invio esplicitamente. LOGTOKEN OFF cancella il token dalla memoria. Usare un token limitato al repository e con permesso di scrittura dei contenuti. I log possono contenere dati sensibili. Non inviare il token in chat.
+
+## Release, canali e Update Center
+
+Il workflow `.github/workflows/iso-build.yml` pubblica ISO permanenti nelle GitHub Releases. `main` produce Stable; `beta` e `Dev-version` producono prerelease Beta e Insider. Impostazioni > Aggiornamenti conserva uno dei tre canali e apre la pagina Releases filtrata per quel canale. L'installazione della ISO è manuale. Un aggiornamento in-place richiede un pacchetto EFI firmato, una chiave pubblica di produzione e un percorso di scrittura dal volume VallyOS alla ESP; il placeholder della chiave mantiene la verifica e l'installazione disabilitate.
+
+## Quota del codice
+
+Eseguire `python tools/code_ownership.py` per contare righe first-party in `kernel/` e `boot/uefi/` contro le sorgenti BearSSL incluse dal Makefile. Il conteggio esclude test e documentazione; non equivale alla quota di byte nel binario. Il linker ora rimuove sezioni BearSSL non referenziate, per ridurre il codice di terze parti effettivamente incluso. BearSSL resta sorgente modificabile, ma non è codice scritto dal progetto.
