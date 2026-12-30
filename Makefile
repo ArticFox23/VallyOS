@@ -77,7 +77,7 @@ iso: all
 	@command -v mcopy >/dev/null 2>&1 || { echo "Missing ISO tool: mcopy"; exit 1; }
 	@command -v xorriso >/dev/null 2>&1 || { echo "Missing ISO tool: xorriso"; exit 1; }
 	@mkdir -p $(ISO_ROOT)/boot $(ISO_ROOT)/EFI/BOOT $(ISO_ROOT)/EFI/VALLYOS
-	@dd if=/dev/zero of=$(EFI_BOOT_IMAGE) bs=1M count=31 status=none
+	@dd if=/dev/zero of=$(EFI_BOOT_IMAGE) bs=1M count=32 status=none
 	@mkfs.fat -F 32 $(EFI_BOOT_IMAGE)
 	@mmd -i $(EFI_BOOT_IMAGE) ::/EFI
 	@mmd -i $(EFI_BOOT_IMAGE) ::/EFI/BOOT ::/EFI/VALLYOS
