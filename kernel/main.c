@@ -936,12 +936,12 @@ static void draw_browser(const vally_boot_info *boot,const vally_graphics_theme 
     vally_u32 tab_cell=tabs_width/(tab_count+1);if(tab_cell<28)tab_cell=28;
     for(vally_u32 i=0;i<tab_count&&6+i*tab_cell<fb->width-24;++i){
         vally_u32 x=6+i*tab_cell,w=tab_cell>3?tab_cell-3:1;
-        framebuffer_fill_rect(boot,x,30,w,16,i==active_tab?theme->accent:theme->panel);
+        framebuffer_fill_rect(boot,x,30,w,16,i==active_tab?theme->accent:theme->mountain);
         char label[6]={'T','A','B',' ','1',0};label[4]=(char)('1'+i);
         framebuffer_draw_text(boot,x+4,34,1,label,i==active_tab?theme->background:theme->foreground);
     }
     vally_u32 plus_x=6+tab_count*tab_cell;
-    if(plus_x+22<fb->width){framebuffer_fill_rect(boot,plus_x,30,20,16,theme->panel);framebuffer_draw_text(boot,plus_x+6,34,1,"+",theme->foreground);}
+    if(plus_x+22<fb->width){framebuffer_fill_rect(boot,plus_x,30,20,16,theme->mountain);framebuffer_draw_text(boot,plus_x+6,34,1,"+",theme->foreground);}
     framebuffer_fill_rect(boot,6,50,fb->width>12?fb->width-12:fb->width,18,theme->accent);
     char address_row[121];vally_u32 n=0;
     while(start+n<length&&n<visible){address_row[n]=address[start+n];++n;}address_row[n]=0;
