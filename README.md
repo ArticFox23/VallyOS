@@ -6,7 +6,7 @@
 
 The newest stable ISO is published at [GitHub Releases](https://github.com/ArticFox23/VallyOS/releases/latest). Open [all VallyOS releases](https://github.com/ArticFox23/VallyOS/releases) to choose a Beta or Insider prerelease. Each release includes a downloadable `VallyOS.iso`; check the release name and commit before installing.
 
-**VirtualBox boot:** this ISO is UEFI-only. In the VM settings open **System > Motherboard** and enable **EFI**. Keep Optical before Hard Disk in Boot Order. Without EFI, VirtualBox reports “No bootable medium found.”
+**VirtualBox boot:** this ISO is UEFI-only and its EFI loader is not signed yet. With the VM powered off, open **Settings > System > Motherboard**, enable **EFI**, disable **Secure Boot**, and keep Optical before Hard Disk in Boot Order. Secure Boot currently rejects this unsigned development image.
 
 In VallyOS, open **Settings > Updates** to choose Stable, Beta, or Insider and open that channel's GitHub releases. ISO installation is manual today. A signed in-place updater is still blocked on production key provisioning and writing a verified candidate to the EFI System Partition.
 
