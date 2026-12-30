@@ -21,6 +21,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang lld make xorriso dosfstools mtools
       - name: Build ISO
         run: make iso
+      - name: Report first-party source share
+        run: python3 tools/code_ownership.py
       - name: Select channel and release type
         id: channel
         shell: bash
