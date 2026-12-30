@@ -58,7 +58,7 @@ jobs:
           sock.connect("build/release-qemu-monitor.sock")
           sock.recv(4096)
           time.sleep(15)
-          sock.sendall(b"quit\\n")
+          sock.sendall(b"quit\n")
           sock.close()
           PY
           wait "$qemu_pid"
