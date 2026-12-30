@@ -2531,6 +2531,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 if(page==22)RENDER_ACTIVE_WINDOW();
             }else{
                 if(web_current_url()[0])copy_text(browser_address,web_current_url(),sizeof(browser_address));
+                copy_text(browser_tab_urls[browser_tab_active],browser_address,sizeof(browser_tab_urls[0]));
                 browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;
                 browser_scroll=0;browser_editing=0;
                 if(page==23)RENDER_ACTIVE_WINDOW();
@@ -3427,6 +3428,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 copy_text(browser_address,release_url,sizeof(browser_address));
                 browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;
                 browser_editing=0;browser_scroll=0;
+                copy_text(browser_tab_urls[browser_tab_active],browser_address,sizeof(browser_tab_urls[0]));
                 if(web_worker_start(WEB_JOB_NAVIGATE,browser_address))page=23;
             }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         }else if(page==23){
@@ -3441,6 +3443,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if(browser_editing&&key==VALLY_KEY_BACKSPACE&&browser_cursor){vally_u32 n=browser_cursor;while(browser_address[n]){browser_address[n-1]=browser_address[n];++n;}browser_address[n-1]=0;--browser_cursor;}
             else if(browser_editing&&key==VALLY_KEY_DELETE){vally_u32 n=browser_cursor;while(browser_address[n]){browser_address[n]=browser_address[n+1];++n;}}
             else if(browser_editing&&key==VALLY_KEY_ENTER){
+                copy_text(browser_tab_urls[browser_tab_active],browser_address,sizeof(browser_tab_urls[0]));
                 web_worker_start(WEB_JOB_NAVIGATE,browser_address);
                 browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;
                 browser_editing=0;browser_scroll=0;
