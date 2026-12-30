@@ -33,7 +33,7 @@ static vally_u32 get32(const unsigned char *p){return (vally_u32)p[0]|((vally_u3
 static vally_u16 get16(const unsigned char *p){return (vally_u16)(p[0]|(p[1]<<8));}
 static int tag(const unsigned char *p,const char *s){return p[0]==s[0]&&p[1]==s[1]&&p[2]==s[2]&&p[3]==s[3];}
 int audio_init(void){
-    if(bm)return 1;
+    if(backend)return 1;
     for(vally_u32 b=0;b<256;++b)for(vally_u32 d=0;d<32;++d)for(vally_u32 f=0;f<8;++f){
         vally_u32 id=pci_read(b,d,f,0);
         if(f==0&&id==0xffffffffU)break;
@@ -101,6 +101,8 @@ static int start(vally_u16 channel,vally_u32 size){
 int audio_record(void){
     if(state==AUDIO_PLAYING||state==AUDIO_RECORDING||!prepare())return 0;
     pcm_size=0;
+    /* Clear reused DMA pages before capture, including any unwritten tail. */
+    for(vally_u32 i=0;i<AUDIO_BYTES;++i)pcm()[i]=0;
     if(!start(0,AUDIO_BYTES))return 0;
     state=AUDIO_RECORDING;return 1;
 }
