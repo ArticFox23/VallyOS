@@ -22,7 +22,7 @@ CFLAGS = --target=x86_64-pc-win32-coff \
          -Wextra \
          -c
 
-LDFLAGS = -subsystem:efi_application -nodefaultlib
+LDFLAGS = -subsystem:efi_application -nodefaultlib -opt:ref -opt:icf
 
 BOOT_OBJECTS = $(BUILD_DIR)/boot.obj $(BUILD_DIR)/console.obj $(BUILD_DIR)/loader.obj
 KERNEL_OBJECTS = $(BUILD_DIR)/camera.obj $(BUILD_DIR)/hda.obj $(BUILD_DIR)/audio.obj $(BUILD_DIR)/process.obj $(BUILD_DIR)/process_entry.obj $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/interrupts.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/memory_utils.obj $(BUILD_DIR)/ide_disk.obj $(BUILD_DIR)/partition.obj $(BUILD_DIR)/pcnet.obj $(BUILD_DIR)/network.obj $(BUILD_DIR)/framebuffer.obj $(BUILD_DIR)/keyboard.obj $(BUILD_DIR)/mouse.obj $(BUILD_DIR)/fs.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/password.obj $(BUILD_DIR)/gop.obj $(BUILD_DIR)/ca_roots.obj $(BUILD_DIR)/tls.obj $(BUILD_DIR)/web.obj $(BUILD_DIR)/github_logs.obj $(BEARSSL_OBJECTS)
@@ -33,7 +33,7 @@ BOOT_OUTPUT = $(EFI_DIR)/BOOTX64.EFI
 KERNEL_OUTPUT = $(KERNEL_EFI_DIR)/KERNEL.EFI
 BEARSSL_DIR = third_party/bearssl
 BEARSSL_COMMIT = 3c040368f6791553610e362401db1efff4b4c5b8
-BEARSSL_CFLAGS = -DBR_MSC=0 -DBR_USE_WIN32_TIME=0 -DBR_USE_WIN32_RAND=0 -DBR_USE_UNIX_TIME=0 -DBR_USE_URANDOM=0 -DBR_USE_GETENTROPY=0 -DBR_AES_X86NI=0
+BEARSSL_CFLAGS = -DBR_MSC=0 -DBR_USE_WIN32_TIME=0 -DBR_USE_WIN32_RAND=0 -DBR_USE_UNIX_TIME=0 -DBR_USE_URANDOM=0 -DBR_USE_GETENTROPY=0 -DBR_AES_X86NI=0 -ffunction-sections -fdata-sections
 ifeq ($(wildcard $(BEARSSL_DIR)/inc/bearssl.h),)
 BEARSSL_SOURCES =
 BEARSSL_OBJECTS =
@@ -194,7 +194,7 @@ iso: all
 	@command -v mcopy >/dev/null 2>&1 || { echo "Missing ISO tool: mcopy"; exit 1; }
 	@command -v xorriso >/dev/null 2>&1 || { echo "Missing ISO tool: xorriso"; exit 1; }
 	@mkdir -p $(ISO_ROOT)/boot $(ISO_ROOT)/EFI/BOOT $(ISO_ROOT)/EFI/VALLYOS
-	@dd if=/dev/zero of=$(EFI_BOOT_IMAGE) bs=1M count=64 status=none
+	@dd if=/dev/zero of=$(EFI_BOOT_IMAGE) bs=1M count=32 status=none
 	@mkfs.fat -F 32 $(EFI_BOOT_IMAGE)
 	@mmd -i $(EFI_BOOT_IMAGE) ::/EFI
 	@mmd -i $(EFI_BOOT_IMAGE) ::/EFI/BOOT ::/EFI/VALLYOS
