@@ -2387,6 +2387,8 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u32 page_before_start=0;
     char prompt_line[160]={0},prompt_output[96]={0};
     static char browser_address[256]="https://";
+    static char browser_tab_urls[4][256]={{"https://"}};
+    vally_u32 browser_tab_count=1,browser_tab_active=0;
     vally_u32 browser_editing=1,browser_scroll=0,browser_cursor=8;
     vally_u32 prompt_length=0;
     vally_system_time calendar_time={0};
