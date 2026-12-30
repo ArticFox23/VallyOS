@@ -1113,7 +1113,7 @@ static void draw_media_player(const vally_boot_info *boot,const vally_graphics_t
     int st=audio_state();
     const char *label=media_status==2?ui_text("ACTION FAILED","OPERAZIONE FALLITA"):
         media_status==3?ui_text("SHORT MONO PREVIEW SAVED - LEGACY STORAGE","ANTEPRIMA MONO BREVE SALVATA - VOFS LEGACY"):
-        media_status==1?ui_text("RECORD.WAV SAVED","RECORD.WAV SALVATO"):
+        media_status==1?ui_text("RECORDING SAVED","REGISTRAZIONE SALVATA"):
         st==AUDIO_UNAVAILABLE?ui_text("NO SUPPORTED AUDIO DEVICE","NESSUN DISPOSITIVO AUDIO SUPPORTATO"):
         st==AUDIO_RECORDING?ui_text("RECORDING","REGISTRAZIONE"):
         st==AUDIO_PLAYING?ui_text("PLAYING","RIPRODUZIONE"):
@@ -1143,7 +1143,7 @@ static void draw_camera(const vally_boot_info *boot,const vally_graphics_theme *
     framebuffer_fill_rect(boot,0,0,fb->width,25,theme->accent);
     draw_centered_text(boot,9,ui_text("CAMERA","FOTOCAMERA"),theme->background);
     int mode=camera_state();
-    const char *label=camera_status==1?ui_text("CAMERA.BMP SAVED","CAMERA.BMP SALVATO"):
+    const char *label=camera_status==1?ui_text("PHOTO SAVED","FOTO SALVATA"):
         camera_status==2?ui_text("SAVE FAILED","SALVATAGGIO FALLITO"):
         camera_status==3?ui_text("SMALL BMP SAVED - LEGACY STORAGE","BMP RIDOTTO SALVATO - VOFS LEGACY"):
         mode==CAMERA_TEST?ui_text("TEST PATTERN","IMMAGINE DI PROVA"):
