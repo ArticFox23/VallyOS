@@ -19,6 +19,7 @@ static unsigned char response[WEB_RESPONSE_CAP];
 static unsigned char body[WEB_RESPONSE_CAP];
 static char page_text[WEB_TEXT_CAP],status_text[96],current_url[WEB_URL_CAP];
 static char links[WEB_LINK_LIMIT][WEB_URL_CAP];
+static vally_u32 link_start[WEB_LINK_LIMIT],link_end[WEB_LINK_LIMIT];
 static char history[WEB_HISTORY_LIMIT][WEB_URL_CAP];
 static vally_u32 link_count,history_count,history_pos;
 static int response_truncated;
@@ -237,6 +238,11 @@ static int resolve_link(const char *base,const char *href,char *out,vally_u32 ca
     for(vally_u32 i=0;i<sizeof(prefix)-1;++i)if(!append_char(out,&n,cap,prefix[i]))return 0;
     for(vally_u32 i=0;host[i];++i)if(!append_char(out,&n,cap,host[i]))return 0;
     if(href[0]=='/'){for(vally_u32 i=0;href[i]&&href[i]!='#';++i)if(!append_char(out,&n,cap,href[i]))return 0;return 1;}
+    if(href[0]=='?'){
+        for(vally_u32 i=0;path[i]&&path[i]!='?';++i)if(!append_char(out,&n,cap,path[i]))return 0;
+        for(vally_u32 i=0;href[i]&&href[i]!='#';++i)if(!append_char(out,&n,cap,href[i]))return 0;
+        return 1;
+    }
     vally_u32 dir=0;for(vally_u32 i=0;path[i];++i)if(path[i]=='/')dir=i+1;
     for(vally_u32 i=0;i<dir;++i)if(!append_char(out,&n,cap,path[i]))return 0;
     for(vally_u32 i=0;href[i]&&href[i]!='#';++i)if(!append_char(out,&n,cap,href[i]))return 0;
@@ -267,8 +273,14 @@ static int get_href(const char *tag,char *out,vally_u32 cap){
             char key[5]={tag[start],tag[start+1],tag[start+2],tag[start+3],0};
             if(equal_ci(key,"href")){
                 if(!len||len>=cap)return 0;
-                for(vally_u32 j=0;j<len;++j)out[j]=tag[begin+j];
-                out[len]=0;return 1;
+                vally_u32 j=0;
+                for(vally_u32 k=0;k<len;++k){
+                    if(k+4<len&&tag[begin+k]=='&'&&tag[begin+k+1]=='a'&&
+                       tag[begin+k+2]=='m'&&tag[begin+k+3]=='p'&&tag[begin+k+4]==';'){
+                        out[j++]='&';k+=4;
+                    }else out[j++]=tag[begin+k];
+                }
+                out[j]=0;return 1;
             }
         }
         if(quote&&tag[i])++i;
@@ -318,6 +330,18 @@ static void html_to_text(const unsigned char *html,vally_u32 length,const char *
     page_text[0]=0;link_count=0;
     for(vally_u32 i=0;i<length;++i){
         char c=(char)html[i];
+        /* Script and style are raw text. Their contents can contain '<' and
+           must not be interpreted as HTML tags. */
+        if(hidden){
+            const char *closing=hidden==1?"</script":"</style";
+            vally_u32 n=text_length(closing);
+            if(c=='<'&&i+n<length&&starts_ci((const char *)html+i,closing)&&
+               (html[i+n]=='>'||html[i+n]==' '||html[i+n]=='\t')){
+                while(i<length&&html[i]!='>')++i;
+                hidden=0;
+            }
+            continue;
+        }
         if(in_tag){
             if(c=='>'){
                 tag[tn]=0;
@@ -326,8 +350,17 @@ static void html_to_text(const unsigned char *html,vally_u32 length,const char *
                 else if(tag_is(tag,"script")&&tag[0]!='/')hidden=1;
                 else if(tag_is(tag,"style")&&tag[0]!='/')hidden=2;
                 else if(tag[0]=='/'&&((hidden==1&&tag_is(tag,"script"))||(hidden==2&&tag_is(tag,"style"))))hidden=0;
-                else if(!hidden&&tag_is(tag,"a")&&tag[0]!='/'){char href[WEB_URL_CAP];anchor=get_href(tag,href,sizeof(href))&&add_link(href,base);}
-                else if(!hidden&&tag_is(tag,"a")&&tag[0]=='/'&&anchor){vally_u32 num=link_count;append_char(page_text,&out,sizeof(page_text),' ');append_char(page_text,&out,sizeof(page_text),'[');if(num>=10)append_char(page_text,&out,sizeof(page_text),(char)('0'+num/10));append_char(page_text,&out,sizeof(page_text),(char)('0'+num%10));append_char(page_text,&out,sizeof(page_text),']');anchor=0;}
+                else if(!hidden&&tag_is(tag,"a")&&tag[0]!='/'){
+                    char href[WEB_URL_CAP];anchor=get_href(tag,href,sizeof(href))&&add_link(href,base);
+                    if(anchor)link_start[link_count-1]=link_end[link_count-1]=out;
+                }
+                else if(!hidden&&tag_is(tag,"a")&&tag[0]=='/'&&anchor){
+                    vally_u32 num=link_count;append_char(page_text,&out,sizeof(page_text),' ');
+                    append_char(page_text,&out,sizeof(page_text),'[');
+                    if(num>=10)append_char(page_text,&out,sizeof(page_text),(char)('0'+num/10));
+                    append_char(page_text,&out,sizeof(page_text),(char)('0'+num%10));
+                    append_char(page_text,&out,sizeof(page_text),']');link_end[num-1]=out;anchor=0;
+                }
                 else if(!hidden&&(tag_is(tag,"br")||tag_is(tag,"p")||tag_is(tag,"div")||tag_is(tag,"li")||tag_is(tag,"h1")||tag_is(tag,"h2")||tag_is(tag,"h3")||tag_is(tag,"tr"))){if(out&&page_text[out-1]!='\n')append_char(page_text,&out,sizeof(page_text),'\n');}
                 in_tag=0;tn=0;
             }else if(tn+1<sizeof(tag))tag[tn++]=c;
@@ -335,7 +368,6 @@ static void html_to_text(const unsigned char *html,vally_u32 length,const char *
         }
         if(comment){if(c=='-'&&i+2<length&&html[i+1]=='-'&&html[i+2]=='>'){comment=0;i+=2;}continue;}
         if(c=='<'){in_tag=1;tn=0;continue;}
-        if(hidden)continue;
         if(c=='&'){vally_u32 used=0;char decoded;
             if(entity(html+i+1,length-i-1,&decoded,&used)){c=decoded;i+=used;}
         }else if((unsigned char)c>=0xc0){
@@ -355,6 +387,8 @@ static void html_to_text(const unsigned char *html,vally_u32 length,const char *
 }
 static int fetch_url(const char *url,char *final_url){
     char working[WEB_URL_CAP];
+    final_url[0]=0;
+    response_truncated=0;
     if(!url||!url[0]){log_web_event("URL_EMPTY","",0,0,0);return 0;}
     if(starts_ci(url,"https://"))copy_string(working,url,sizeof(working));
     else if(starts_ci(url,"http://")){
@@ -383,6 +417,7 @@ static int fetch_url(const char *url,char *final_url){
     }
     for(vally_u32 redirects=0;redirects<=4;++redirects){
         char host[WEB_HOST_CAP],path[WEB_PATH_CAP];if(!url_parse(working,host,sizeof(host),path,sizeof(path))){log_web_event("URL_REJECT",working,0,0,0);return 0;}
+        copy_string(final_url,working,WEB_URL_CAP);
         vally_u32 response_len=0,status=0,payload_len=0;unsigned char *payload=0;int clean=0;
         if(!read_response(host,path,&status,&payload,&payload_len,&clean,&response_len))return 0;
         if(status>=300&&status<400){
@@ -396,7 +431,9 @@ static int fetch_url(const char *url,char *final_url){
                     vally_u32 n=end-v;if(n>=sizeof(location))return 0;for(vally_u32 j=0;j<n;++j)location[j]=(char)response[v+j];location[n]=0;break;
                 }pos=end+2;
             }
-            char redirected[WEB_URL_CAP];if(!location[0]||!resolve_link(working,location,redirected,sizeof(redirected)))return 0;
+            char redirected[WEB_URL_CAP];if(!location[0]||!resolve_link(working,location,redirected,sizeof(redirected))){
+                copy_string(status_text,"INVALID OR UNSUPPORTED REDIRECT",sizeof(status_text));return 0;
+            }
             copy_string(working,redirected,sizeof(working));continue;
         }
         if(status<200||status>=300){copy_string(status_text,"HTTP STATUS ERROR",sizeof(status_text));log_web_event("HTTP_STATUS_FAIL",host,0,status,payload_len);return 0;}
@@ -404,31 +441,50 @@ static int fetch_url(const char *url,char *final_url){
         log_web_event("PAGE_OK",host,0,status,payload_len);
         copy_string(final_url,working,WEB_URL_CAP);return 1;
     }
-    return 0;
+    copy_string(status_text,"TOO MANY REDIRECTS",sizeof(status_text));return 0;
+}
+/* A failed navigation must never leave the previous document under a new URL. */
+static void show_load_error(void){
+    if(equal_ci(status_text,"CONNECTING HTTPS"))copy_string(status_text,"HTTPS LOAD FAILED",sizeof(status_text));
+    link_count=0;page_text[0]=0;
+    vally_u32 n=0;
+    n=log_text(page_text,n,sizeof(page_text),"PAGE COULD NOT BE LOADED\n\n");
+    n=log_text(page_text,n,sizeof(page_text),status_text);
+    (void)log_text(page_text,n,sizeof(page_text),"\n\nUse Left to return or edit the address and retry.");
 }
 int web_navigate(const char *url){
     char final_url[WEB_URL_CAP];copy_string(status_text,"CONNECTING HTTPS",sizeof(status_text));
-    if(!fetch_url(url,final_url)){if(equal_ci(status_text,"CONNECTING HTTPS"))copy_string(status_text,"HTTPS LOAD FAILED",sizeof(status_text));return 0;}
-    copy_string(current_url,final_url,sizeof(current_url));copy_string(status_text,response_truncated?"SECURE HTTPS - PAGE PARTIAL":"SECURE HTTPS",sizeof(status_text));
+    int loaded=fetch_url(url,final_url);
+    if(!final_url[0]){
+        copy_string(current_url,url?url:"",sizeof(current_url));show_load_error();return 0;
+    }
+    copy_string(current_url,final_url,sizeof(current_url));
+    if(loaded)copy_string(status_text,response_truncated?"SECURE HTTPS - PAGE PARTIAL":"SECURE HTTPS",sizeof(status_text));
+    else show_load_error();
     if(history_count&&history_pos+1<history_count)history_count=history_pos+1;
     if(history_count==WEB_HISTORY_LIMIT){for(vally_u32 i=1;i<history_count;++i)copy_string(history[i-1],history[i],sizeof(history[i-1]));--history_count;}
     copy_string(history[history_count],current_url,sizeof(history[history_count]));history_pos=history_count++;
-    return 1;
+    return loaded;
 }
 static int history_go(int delta){
     if((delta<0&&history_pos==0)||(delta>0&&history_pos+1>=history_count))return 0;
-    history_pos=(vally_u32)((int)history_pos+delta);
-    char target[WEB_URL_CAP];copy_string(target,history[history_pos],sizeof(target));char final_url[WEB_URL_CAP];
+    vally_u32 next=(vally_u32)((int)history_pos+delta);
+    char target[WEB_URL_CAP];copy_string(target,history[next],sizeof(target));char final_url[WEB_URL_CAP];
     copy_string(status_text,"CONNECTING HTTPS",sizeof(status_text));
-    if(!fetch_url(target,final_url)){if(equal_ci(status_text,"CONNECTING HTTPS"))copy_string(status_text,"HTTPS LOAD FAILED",sizeof(status_text));return 0;}
-    copy_string(current_url,final_url,sizeof(current_url));copy_string(status_text,response_truncated?"SECURE HTTPS - PAGE PARTIAL":"SECURE HTTPS",sizeof(status_text));return 1;
+    int loaded=fetch_url(target,final_url);
+    history_pos=next;
+    copy_string(current_url,final_url[0]?final_url:target,sizeof(current_url));
+    if(!loaded)show_load_error();
+    else copy_string(status_text,response_truncated?"SECURE HTTPS - PAGE PARTIAL":"SECURE HTTPS",sizeof(status_text));
+    return loaded;
 }
 int web_back(void){return history_go(-1);}
 int web_forward(void){return history_go(1);}
 int web_reload(void){
     if(!current_url[0])return 0;
     char final_url[WEB_URL_CAP];copy_string(status_text,"CONNECTING HTTPS",sizeof(status_text));
-    if(!fetch_url(current_url,final_url)){if(equal_ci(status_text,"CONNECTING HTTPS"))copy_string(status_text,"HTTPS LOAD FAILED",sizeof(status_text));return 0;}
+    if(!fetch_url(current_url,final_url)){show_load_error();return 0;}
+    copy_string(current_url,final_url,sizeof(current_url));
     copy_string(status_text,response_truncated?"SECURE HTTPS - PAGE PARTIAL":"SECURE HTTPS",sizeof(status_text));return 1;
 }
 const char *web_current_url(void){return current_url;}
@@ -437,3 +493,8 @@ vally_u32 web_page_text_length(void){return text_length(page_text);}
 const char *web_status(void){return status_text;}
 vally_u32 web_link_count(void){return link_count;}
 const char *web_link_url(vally_u32 index){return index<link_count?links[index]:0;}
+const char *web_link_at_offset(vally_u32 offset){
+    for(vally_u32 i=0;i<link_count;++i)
+        if(link_end[i]>link_start[i]&&offset>=link_start[i]&&offset<link_end[i])return links[i];
+    return 0;
+}

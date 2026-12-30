@@ -7,6 +7,7 @@ int audio_state(void);
 void audio_poll(void);
 const char *audio_backend(void);
 vally_u32 audio_level(void);
+vally_u32 audio_recorded_peak(void);
 int audio_test_tone(void);
 int audio_record(void);
 int audio_play(const char *directory,const char *name);

@@ -37,3 +37,7 @@ VEMS riduce la frequenza del timer nei profili bilanciato e risparmio dopo un pe
 HD Audio privilegia i pin microfono collegati e configura la polarizzazione disponibile. VirtualBox deve avere ingresso e uscita audio abilitati e il sistema host deve consentire l'uso del microfono. In Studio audio usare R per registrare, X per fermare e S per salvare.
 
 Il browser corregge la lettura degli attributi dei link e la chiusura dei blocchi script e style. Le ricerche usano la versione testuale di DuckDuckGo. Il motore resta testuale e non esegue JavaScript o CSS. Le pagine che richiedono questi componenti possono risultare incomplete.
+
+La navigazione fallita mostra una pagina di errore e cancella i collegamenti precedenti. I collegamenti possono essere aperti facendo clic sul testo o sul numero. Il menu contestuale della barra del titolo offre i controlli della finestra e le azioni dell'applicazione. La barra delle applicazioni offre impostazioni, aspetto e gestione attività. Le azioni aggiuntive si configurano in Impostazioni, Menu contestuali.
+
+La Fotocamera inventaria i controller USB PCI e segnala quelli non supportati. Il rilevamento non equivale alla cattura. Lo streaming UVC e i driver xHCI ed EHCI restano da implementare. Lo Studio audio segnala le registrazioni prive di segnale e mostra il livello durante la cattura.

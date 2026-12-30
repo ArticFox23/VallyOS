@@ -9,6 +9,9 @@ typedef struct {
 
 /* Root-port OHCI enumeration. Transfers are serialized and limited to 512 bytes. */
 int usb_ohci_scan(void);
+enum { USB_HOST_UHCI=1, USB_HOST_OHCI=2, USB_HOST_EHCI=4, USB_HOST_XHCI=8 };
+/* PCI inventory only. Does not reset or take ownership of other controllers. */
+vally_u32 usb_host_types(void);
 vally_u32 usb_ohci_count(void);
 int usb_ohci_device(vally_u32 index,vally_usb_device *out);
 int usb_ohci_control(vally_u8 address,vally_u8 endpoint_size,

@@ -204,22 +204,26 @@ static short region_offset(vally_u32 region){return region==1?60:region==2?-300:
 static void copy_text(char *out,const char *in,vally_u32 cap);
 /* Context actions are shared by the desktop and application windows. */
 enum { CT_OPEN,CT_COPY,CT_CUT,CT_PASTE,CT_RENAME,CT_TRASH,CT_RESTORE,CT_VERSION,
-       CT_SETTINGS,CT_APPEARANCE,CT_FOLDER,CT_REFRESH,CT_CUSTOMIZE,CT_MINIMIZE,CT_MAXIMIZE,CT_VAULT };
-enum { CT_DESKTOP,CT_FILE,CT_TRASH_FILE,CT_WINDOW,CT_FOLDER_VIEW };
-static vally_u32 context_mask=511,context_customizing,context_option,context_active;
+       CT_SETTINGS,CT_APPEARANCE,CT_FOLDER,CT_REFRESH,CT_CUSTOMIZE,CT_MINIMIZE,CT_MAXIMIZE,CT_VAULT,
+       CT_CLOSE,CT_TASKS,CT_BACK,CT_FORWARD,CT_AUDIO_STOP,CT_CAMERA_STOP };
+enum { CT_DESKTOP,CT_FILE,CT_TRASH_FILE,CT_WINDOW,CT_FOLDER_VIEW,CT_TITLE,CT_TASKBAR };
+static vally_u32 context_mask=4095,context_customizing,context_option,context_active;
 static vally_u32 reduced_motion;
 static vally_u32 context_app;
 static vally_u32 context_x,context_y,context_selected,context_count,context_actions[16],context_kind;
+static vally_u32 context_row,context_header;
 static char context_dir[VALLY_FS_NAME_CAPACITY],context_name[VALLY_FS_NAME_CAPACITY];
 static vally_u32 vault_active,vault_decrypt,vault_status;
-static vally_u32 camera_usb_found;
+static vally_u32 camera_usb_found,camera_host_types;
 static char vault_dir[VALLY_FS_NAME_CAPACITY],vault_name[VALLY_FS_NAME_CAPACITY],vault_password[80];
 static const char *context_label(vally_u32 action){
     static const char *en[]={"OPEN","COPY","CUT","PASTE","RENAME","TRASH / ERASE","RESTORE","PREVIOUS VERSION",
-        "SETTINGS","APPEARANCE","NEW FOLDER","REFRESH","CUSTOMIZE MENU","MINIMIZE","MAXIMIZE / RESTORE","ENCRYPT / DECRYPT COPY"};
+        "SETTINGS","APPEARANCE","NEW FOLDER","REFRESH","CUSTOMIZE MENU","MINIMIZE","MAXIMIZE / RESTORE","ENCRYPT / DECRYPT COPY",
+        "CLOSE WINDOW","TASK MANAGER","BACK","FORWARD","STOP AUDIO","STOP CAMERA"};
     static const char *it[]={"APRI","COPIA","TAGLIA","INCOLLA","RINOMINA","CESTINO / ELIMINA","RIPRISTINA","VERSIONE PRECEDENTE",
-        "IMPOSTAZIONI","ASPETTO","NUOVA CARTELLA","AGGIORNA","PERSONALIZZA MENU","MINIMIZZA","INGRANDISCI / RIPRISTINA","COPIA CIFRATA / DECIFRATA"};
-    return action<=CT_VAULT?(ui_language?it[action]:en[action]):"";
+        "IMPOSTAZIONI","ASPETTO","NUOVA CARTELLA","AGGIORNA","PERSONALIZZA MENU","MINIMIZZA","INGRANDISCI / RIPRISTINA","COPIA CIFRATA / DECIFRATA",
+        "CHIUDI FINESTRA","GESTIONE ATTIVITA","INDIETRO","AVANTI","FERMA AUDIO","FERMA CAMERA"};
+    return action<=CT_CAMERA_STOP?(ui_language?it[action]:en[action]):"";
 }
 static void context_add(vally_u32 action){if(context_count<16)context_actions[context_count++]=action;}
 static void context_open(vally_u32 kind,const char *dir,const char *name,vally_u32 x,vally_u32 y,
@@ -236,28 +240,44 @@ static void context_open(vally_u32 kind,const char *dir,const char *name,vally_u
     }
     if(kind==CT_TRASH_FILE){context_add(CT_RESTORE);}
     if((kind==CT_DESKTOP||kind==CT_FILE||kind==CT_FOLDER_VIEW)&&clipboard_mode)context_add(CT_PASTE);
-    if(kind==CT_WINDOW&&(context_mask&256)){context_add(CT_MINIMIZE);context_add(CT_MAXIMIZE);}
+    if(kind==CT_TITLE){
+        if(context_mask&256){context_add(CT_MINIMIZE);context_add(CT_MAXIMIZE);}
+        context_add(CT_CLOSE);
+    }
+    if((context_mask&512)&&(kind==CT_TITLE||kind==CT_WINDOW)&&context_app==23){
+        context_add(CT_BACK);context_add(CT_FORWARD);context_add(CT_REFRESH);
+    }
+    if((context_mask&2048)&&(kind==CT_TITLE||kind==CT_WINDOW)&&context_app==14)context_add(CT_AUDIO_STOP);
+    if((context_mask&2048)&&(kind==CT_TITLE||kind==CT_WINDOW)&&context_app==24)context_add(CT_CAMERA_STOP);
+    if((context_mask&1024)&&kind==CT_TASKBAR){context_add(CT_SETTINGS);context_add(CT_TASKS);context_add(CT_APPEARANCE);}
     if((context_mask&1)&&kind==CT_DESKTOP)context_add(CT_SETTINGS);
     if((context_mask&2)&&kind==CT_DESKTOP)context_add(CT_APPEARANCE);
     if((context_mask&4)&&(kind==CT_DESKTOP||kind==CT_FILE||kind==CT_FOLDER_VIEW))context_add(CT_FOLDER);
     if((context_mask&8)&&(kind==CT_DESKTOP||kind==CT_FOLDER_VIEW))context_add(CT_REFRESH);
-    if(kind==CT_WINDOW&&context_app==23)context_add(CT_REFRESH);
     context_add(CT_CUSTOMIZE);
-    vally_u32 h=context_count*10+8,w=190;
+    context_row=fb->height<220?10:16;context_header=fb->height<220?2:20;
+    vally_u32 h=context_count*context_row+context_header+8,w=190;
     context_x=x+w>fb->width?fb->width-w:x;
     context_y=y+h>fb->height?fb->height-h:y;
     context_active=1;
 }
 static void draw_context_overlay(const vally_boot_info *boot,const vally_graphics_theme *theme){
     if(!context_active)return;
-    vally_u32 h=context_count*10+8;
+    vally_u32 h=context_count*context_row+context_header+8;
     framebuffer_fill_rect(boot,context_x+2,context_y+2,190,h,0x00091220);
     framebuffer_fill_rect(boot,context_x,context_y,190,h,theme->foreground);
     framebuffer_fill_rect(boot,context_x+1,context_y+1,188,h-2,theme->background);
+    if(context_header>2){
+        const char *title=context_kind==CT_TITLE?ui_text("WINDOW","FINESTRA"):
+            context_kind==CT_TASKBAR?ui_text("TASKBAR","BARRA APPLICAZIONI"):
+            context_kind==CT_FILE||context_kind==CT_TRASH_FILE?ui_text("FILE","FILE"):ui_text("ACTIONS","AZIONI");
+        framebuffer_draw_text(boot,context_x+9,context_y+5,1,title,theme->accent);
+        framebuffer_fill_rect(boot,context_x+5,context_y+context_header,180,1,theme->accent);
+    }
     for(vally_u32 i=0;i<context_count;++i){
-        vally_u32 y=context_y+4+i*10;
-        if(i==context_selected)framebuffer_fill_rect(boot,context_x+3,y,184,10,theme->accent);
-        framebuffer_draw_text(boot,context_x+8,y+1,1,context_label(context_actions[i]),
+        vally_u32 y=context_y+context_header+4+i*context_row;
+        if(i==context_selected)framebuffer_fill_rect(boot,context_x+3,y,184,context_row,theme->accent);
+        framebuffer_draw_text(boot,context_x+8,y+(context_row-8)/2,1,context_label(context_actions[i]),
                               i==context_selected?theme->background:theme->foreground);
     }
 }
@@ -283,11 +303,12 @@ static void draw_vault_overlay(const vally_boot_info *boot,const vally_graphics_
 static void context_load(void){
     char data[3]={0};vally_u32 n=fs_read("","MENU.CFG",data,3);
     if(n==2&&data[0]==1)context_mask=496U|((unsigned char)data[1]&15U);
-    if(n==3&&data[0]==2)context_mask=((unsigned char)data[1]|((unsigned)(unsigned char)data[2]<<8))&511U;
+    if(n==3&&data[0]==2)context_mask=3584U|(((unsigned char)data[1]|((unsigned)(unsigned char)data[2]<<8))&511U);
+    if(n==3&&data[0]==3)context_mask=((unsigned char)data[1]|((unsigned)(unsigned char)data[2]<<8))&4095U;
     char access=0;if(fs_read("","ACCESS.CFG",&access,1)==1)reduced_motion=access==1;
 }
 static int context_save(void){
-    char data[3]={2,(char)context_mask,(char)(context_mask>>8)};return fs_write("","MENU.CFG",data,3)==3;
+    char data[3]={3,(char)context_mask,(char)(context_mask>>8)};return fs_write("","MENU.CFG",data,3)==3;
 }
 static const vally_u32 settings_items[5][6]={{0,1,3,11,14,15},{2,4,6,15,15,15},{5,15,15,15,15,15},{7,8,10,12,13,15},{9,15,15,15,15,15}};
 static vally_u32 settings_group(vally_u32 item){
@@ -299,9 +320,9 @@ static vally_u32 settings_step(vally_u32 item,int direction){
     while(n<6&&settings_items[g][n]<15){if(settings_items[g][n]==item)at=n;++n;}
     return settings_items[g][(at+n+(direction<0?n-1:1))%n];
 }
-static const char *context_options[2][9]={
-    {"SETTINGS","APPEARANCE","NEW FOLDER","REFRESH","COPY / CUT","RENAME","TRASH","FILE HISTORY","WINDOW CONTROLS"},
-    {"IMPOSTAZIONI","ASPETTO","NUOVA CARTELLA","AGGIORNA","COPIA / TAGLIA","RINOMINA","CESTINO","CRONOLOGIA FILE","CONTROLLI FINESTRA"}
+static const char *context_options[2][12]={
+    {"SETTINGS","APPEARANCE","NEW FOLDER","REFRESH","COPY / CUT","RENAME","TRASH","FILE HISTORY","WINDOW CONTROLS","BROWSER NAVIGATION","TASKBAR ACTIONS","MEDIA CONTROLS"},
+    {"IMPOSTAZIONI","ASPETTO","NUOVA CARTELLA","AGGIORNA","COPIA / TAGLIA","RINOMINA","CESTINO","CRONOLOGIA FILE","CONTROLLI FINESTRA","NAVIGAZIONE BROWSER","AZIONI BARRA","CONTROLLI MEDIA"}
 };
 static vally_u32 settings_rows(vally_u32 height,vally_u32 row){
     return height>78?(height-78)/row:1;
@@ -341,7 +362,7 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
     if(context_customizing&&selected==11){
         draw_limited(boot,10,31,fb->width-20,ui_text("Choose visible actions","Scegli le azioni visibili"),theme->foreground);
         vally_u32 first=context_first(fb->height),rows=settings_rows(fb->height,18);
-        for(vally_u32 j=0;j<rows&&first+j<9;++j){
+        for(vally_u32 j=0;j<rows&&first+j<12;++j){
             vally_u32 k=first+j,y=48+j*18;
             if(k==context_option)framebuffer_fill_rect(boot,8,y,fb->width-16,16,theme->accent);
             vally_u32 c=k==context_option?theme->background:theme->foreground;
@@ -863,6 +884,24 @@ static vally_u32 browser_next_line(const char *text,vally_u32 pos,vally_u32 cols
     if(text[pos]=='\n'||text[pos]==' ')++pos;
     return pos;
 }
+static const char *browser_link_at(const char *text,vally_u32 line,vally_u32 cols,vally_u32 column){
+    vally_u32 pos=0,end=0,row=0;
+    while(text[pos]&&row<line){pos=browser_next_line(text,pos,cols,&end);++row;}
+    if(!text[pos])return 0;
+    (void)browser_next_line(text,pos,cols,&end);
+    if(column<end-pos){
+        const char *link=web_link_at_offset(pos+column);
+        if(link)return link;
+    }
+    for(vally_u32 i=pos;i<end;++i){
+        if(text[i]!='[')continue;
+        vally_u32 j=i+1,num=0;
+        while(j<end&&text[j]>='0'&&text[j]<='9'&&j-i<=2){num=num*10+(vally_u32)(text[j++]-'0');}
+        if(j>i+1&&j<end&&text[j]==']'&&num&&column>=i-pos&&column<=j-pos+1)
+            return web_link_url(num-1);
+    }
+    return 0;
+}
 static void draw_browser(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *address,vally_u32 editing,vally_u32 cursor,vally_u32 scroll){
     const vally_framebuffer_info *fb=&boot->framebuffer;
     vally_u32 length=0;while(address[length])++length;
@@ -1022,6 +1061,7 @@ static void draw_media_player(const vally_boot_info *boot,const vally_graphics_t
         st==AUDIO_UNAVAILABLE?ui_text("NO SUPPORTED AUDIO DEVICE","NESSUN DISPOSITIVO AUDIO SUPPORTATO"):
         st==AUDIO_RECORDING?ui_text("RECORDING","REGISTRAZIONE"):
         st==AUDIO_PLAYING?ui_text("PLAYING","RIPRODUZIONE"):
+        st==AUDIO_READY&&!audio_recorded_peak()?ui_text("NO SIGNAL IN RECORDING","NESSUN SEGNALE REGISTRATO"):
         st==AUDIO_READY?ui_text("RECORDING READY","REGISTRAZIONE PRONTA"):
         st==AUDIO_ERROR?ui_text("AUDIO DEVICE ERROR","ERRORE AUDIO"):ui_text("READY","PRONTO");
     draw_centered_text(boot,34,label,media_status==2||st==AUDIO_ERROR?theme->error:theme->accent);
@@ -1051,6 +1091,8 @@ static void draw_camera(const vally_boot_info *boot,const vally_graphics_theme *
         camera_status==2?ui_text("SAVE FAILED","SALVATAGGIO FALLITO"):
         mode==CAMERA_TEST?ui_text("TEST PATTERN","IMMAGINE DI PROVA"):
         mode==CAMERA_WAITING?(camera_usb_found?ui_text("USB CAMERA FOUND - STREAM NOT AVAILABLE","CAMERA USB RILEVATA - FLUSSO NON DISPONIBILE"):
+            (camera_host_types&(USB_HOST_XHCI|USB_HOST_EHCI|USB_HOST_UHCI))?
+            ui_text("USB HOST DRIVER MISSING FOR SOME CONTROLLERS","DRIVER ASSENTE PER ALCUNI CONTROLLER USB"):
             ui_text("NO USB VIDEO DEVICE FOUND","NESSUNA CAMERA USB RILEVATA")):
         mode==CAMERA_LIVE?ui_text("LIVE","ANTEPRIMA"):ui_text("CAMERA OFF","FOTOCAMERA SPENTA");
     draw_centered_text(boot,30,label,theme->accent);
@@ -1214,11 +1256,14 @@ static void prepare_window_view(const vally_boot_info *boot){
     fb->height=app_window_height>28?app_window_height-28:1;
 }
 static void draw_window_chrome(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
-    static const char *titles[]={"","APPEARANCE","SYSTEM INFORMATION","","","ABOUT VALLYOS","SETTINGS","TASK MANAGER","","DOCUMENTS","DATE AND TIME","","NETWORK","COMMAND PROMPT","MEDIA PLAYER","CALENDAR","CALCULATOR","NOTEPAD","","","USER ACCOUNTS","CHANGE PASSWORD"};
+    static const char *titles[2][25]={
+        {"","APPEARANCE","SYSTEM INFORMATION","","","ABOUT VALLYOS","SETTINGS","TASK MANAGER","","DOCUMENTS","DATE AND TIME","","NETWORK","COMMAND PROMPT","AUDIO STUDIO","CALENDAR","CALCULATOR","NOTEPAD","","","USER ACCOUNTS","CHANGE PASSWORD","SYSTEM LOGS","WEB BROWSER","CAMERA"},
+        {"","ASPETTO","INFORMAZIONI SISTEMA","","","INFO VALLYOS","IMPOSTAZIONI","GESTIONE ATTIVITA","","DOCUMENTI","DATA E ORA","","RETE","TERMINALE","STUDIO AUDIO","CALENDARIO","CALCOLATRICE","BLOCCO NOTE","","","ACCOUNT UTENTI","CAMBIA PASSWORD","REGISTRI SISTEMA","BROWSER WEB","FOTOCAMERA"}};
     framebuffer_fill_rect(boot,app_window_x+2,app_window_y+2,app_window_width-4,22,theme->accent);
-    if(page==23)framebuffer_draw_text(boot,app_window_x+10,app_window_y+10,1,"WEB BROWSER",theme->background);
-    else if(page<sizeof(titles)/sizeof(titles[0]))
-        framebuffer_draw_text(boot,app_window_x+10,app_window_y+10,1,titles[page],theme->background);
+    framebuffer_fill_rect(boot,app_window_x+7,app_window_y+6,13,13,theme->background);
+    framebuffer_draw_line(boot,app_window_x+10,app_window_y+9,app_window_x+13,app_window_y+16,theme->accent);
+    framebuffer_draw_line(boot,app_window_x+13,app_window_y+16,app_window_x+17,app_window_y+9,theme->accent);
+    if(page<25)framebuffer_draw_text(boot,app_window_x+26,app_window_y+10,1,titles[ui_language?1:0][page],theme->background);
     vally_u32 minx=app_window_x+app_window_width-63;
     vally_u32 mx=app_window_x+app_window_width-43,cx=app_window_x+app_window_width-23;
     framebuffer_fill_rect(boot,minx,app_window_y+4,18,18,theme->background);
@@ -2509,9 +2554,10 @@ void kernel_main(const vally_boot_info *boot_info) {
             }else if(key==VALLY_KEY_ENTER)choose=1;
             else if(mouse_updated){
                 int inside=mouse_state.x>=context_x&&mouse_state.x<context_x+190&&
-                    mouse_state.y>=context_y+4&&mouse_state.y<context_y+4+context_count*10;
+                    mouse_state.y>=context_y+context_header+4&&
+                    mouse_state.y<context_y+context_header+4+context_count*context_row;
                 if(inside){
-                    vally_u32 n=(mouse_state.y-context_y-4)/10;
+                    vally_u32 n=(mouse_state.y-context_y-context_header-4)/context_row;
                     if(n!=context_selected){context_selected=n;redraw=1;}
                     if(mouse_pressed)choose=1;
                 }else if(mouse_pressed){context_active=0;redraw=1;}
@@ -2525,6 +2571,30 @@ void kernel_main(const vally_boot_info *boot_info) {
                 }else if(action==CT_REFRESH&&context_app==23){
                     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);web_reload();
                     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
+                    if(web_current_url()[0])copy_text(browser_address,web_current_url(),sizeof(browser_address));
+                    browser_scroll=0;
+                }else if((action==CT_BACK||action==CT_FORWARD)&&context_app==23){
+                    interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
+                    if(action==CT_BACK)web_back();else web_forward();
+                    interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
+                    copy_text(browser_address,web_current_url(),sizeof(browser_address));
+                    browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;
+                    browser_editing=0;browser_scroll=0;
+                }else if(action==CT_AUDIO_STOP)audio_stop();
+                else if(action==CT_CAMERA_STOP)camera_stop();
+                else if(action==CT_TASKS){task_tab=task_selected=task_confirm=task_message=0;task_second=~0ULL;focus_application(7,&page,boot_info);}
+                else if(action==CT_CLOSE&&is_window_app(page)){
+                    remember_window_geometry(page);
+                    if(page==17&&notepad_status==0)notepad_status=save_notepad_file()?1:2;
+                    if(page==17&&notepad_status!=2){if(notepad_process)process_close(notepad_process);notepad_process=0;}
+                    if(page==6)context_customizing=0;
+                    if(page==14)audio_stop();
+                    if(page==24)camera_stop();
+                    if(page==17&&notepad_status==2){/* Keep unsaved work open. */}
+                    else if(page==21)page=20;
+                    else if(page==20||page==22)page=6;
+                    else if(page==2){page=info_return_page;info_return_page=0;}
+                    else page=0;
                 }else if(action==CT_OPEN){
                     vally_fs_entry list[32];vally_u32 n=fs_list(context_dir,list,32),dir=0;
                     for(vally_u32 k=0;k<n;++k)if(command_equal(list[k].name,context_name))dir=list[k].is_directory;
@@ -2552,9 +2622,17 @@ void kernel_main(const vally_boot_info *boot_info) {
                     remember_window_geometry(page);minimize_window(page,app_window_x,app_window_y,app_window_width,app_window_height);
                     page=0;if(visible_count)visible_promote(visible_count-1,&page,&app_window_x,&app_window_y,&app_window_width,&app_window_height);
                 }else if(action==CT_MAXIMIZE&&is_window_app(page)){
-                    if(app_window_maximized&&restore_window_width&&restore_window_height){
-                        app_window_x=restore_window_x;app_window_y=restore_window_y;app_window_width=restore_window_width;
-                        app_window_height=restore_window_height;app_window_maximized=0;
+                    if(app_window_maximized){
+                        vally_u32 sw=boot_info->framebuffer.width,sh=boot_info->framebuffer.height-22;
+                        if(!restore_window_width||!restore_window_height||restore_window_width>sw||
+                           restore_window_height>sh||(restore_window_width==sw&&restore_window_height==sh)){
+                            restore_window_width=sw*3/4;restore_window_height=sh*3/4;
+                            restore_window_x=(sw-restore_window_width)/2;restore_window_y=(sh-restore_window_height)/2;
+                        }
+                        app_window_width=restore_window_width;app_window_height=restore_window_height;
+                        app_window_x=restore_window_x>sw-app_window_width?sw-app_window_width:restore_window_x;
+                        app_window_y=restore_window_y>sh-app_window_height?sh-app_window_height:restore_window_y;
+                        app_window_maximized=0;
                     }else{
                         restore_window_x=app_window_x;restore_window_y=app_window_y;restore_window_width=app_window_width;restore_window_height=app_window_height;
                         app_window_x=app_window_y=0;app_window_width=boot_info->framebuffer.width;
@@ -2569,9 +2647,10 @@ void kernel_main(const vally_boot_info *boot_info) {
         if(mouse_right_pressed&&(page==0||(is_window_app(page)&&page!=21))){
             vally_u32 kind=CT_DESKTOP;const char *dir="DESKTOP",*name="";
             char target_name[VALLY_FS_NAME_CAPACITY]={0},target_dir[VALLY_FS_NAME_CAPACITY]={0};
-            int in_window=is_window_app(page)&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
+            int on_taskbar=mouse_state.y>=boot_info->framebuffer.height-22;
+            int in_window=!on_taskbar&&is_window_app(page)&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
                 mouse_state.y>=app_window_y&&mouse_state.y<app_window_y+app_window_height;
-            if(!in_window){
+            if(!in_window&&!on_taskbar){
                 for(vally_u32 n=visible_count;n>0;--n){
                     vally_u32 i=n-1;
                     if(mouse_state.x>=visible_x[i]&&mouse_state.x<visible_x[i]+visible_width[i]&&
@@ -2581,9 +2660,11 @@ void kernel_main(const vally_boot_info *boot_info) {
                     }
                 }
             }
-            if(in_window){
+            if(on_taskbar){kind=CT_TASKBAR;dir="";}
+            else if(in_window){
                 kind=CT_WINDOW;dir="";
-                if(page==9){
+                if(mouse_state.y<app_window_y+25)kind=CT_TITLE;
+                else if(page==9){
                     kind=CT_FOLDER_VIEW;dir=fs_current_directory;
                     if(mouse_state.y>=app_window_y+83&&mouse_state.y<app_window_y+83+12*explorer_rows(app_window_height-25)){
                         vally_fs_entry entries[32];vally_u32 n=fs_list(dir,entries,32);
@@ -2785,15 +2866,15 @@ void kernel_main(const vally_boot_info *boot_info) {
                     }else if(page==23&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+app_window_height){
                         vally_u32 local_y=mouse_state.y-(app_window_y+25);browser_editing=local_y>=30&&local_y<50;
                         if(!browser_editing&&local_y>=74){
-                            const char *text=web_page_text();vally_u32 text_length=web_page_text_length();vally_u32 target_line=browser_scroll+(local_y-74)/10;
                             vally_u32 cols=app_window_view.framebuffer.width>24?(app_window_view.framebuffer.width-24)/6:1;if(cols>120)cols=120;
-                            vally_u32 pos=0,line=0;
-                            while(pos<text_length&&line<target_line){vally_u32 n=0;while(pos<text_length&&text[pos]!='\n'&&n<cols){++pos;++n;}if(pos<text_length&&text[pos]=='\n')++pos;++line;}
-                            vally_u32 n=0;while(pos<text_length&&text[pos]!='\n'&&n<cols){if(pos+2<text_length&&text[pos]=='['&&text[pos+1]>='1'&&text[pos+1]<='9'&&text[pos+2]==']'){
-                                const char *target=web_link_url((vally_u32)(text[pos+1]-'1'));
-                                if(target){copy_text(browser_address,target,sizeof(browser_address));interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);int loaded=web_navigate(browser_address);interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);if(loaded)copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_scroll=0;}
-                                break;
-                            }++pos;++n;}
+                            const char *target=browser_link_at(web_page_text(),browser_scroll+(local_y-74)/10,cols,
+                                mouse_state.x>app_window_x+12?(mouse_state.x-app_window_x-12)/6:0);
+                            if(target){
+                                copy_text(browser_address,target,sizeof(browser_address));
+                                interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);web_navigate(browser_address);
+                                interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
+                                copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_scroll=0;
+                            }
                         }
                         RENDER_ACTIVE_WINDOW();
                     }else if(page==9&&fs_current_directory[0]&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+30&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+50){
@@ -2863,7 +2944,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                         }
                     }else if(page==6&&context_customizing&&selected_setting==11&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&mouse_state.y>=app_window_y+73&&mouse_state.y<app_window_y+app_window_height-18){
                         vally_u32 option=context_first(app_window_view.framebuffer.height)+(mouse_state.y-app_window_y-73)/18;
-                        if(option<9){context_option=option;key=VALLY_KEY_ENTER;}
+                        if(option<12){context_option=option;key=VALLY_KEY_ENTER;}
                     }else if(page==6&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
                              mouse_state.y>=app_window_y+57&&mouse_state.y<app_window_y+app_window_height-18){
                         vally_u32 cx=mouse_state.x-app_window_x,cy=mouse_state.y-(app_window_y+25);
@@ -3217,9 +3298,9 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if(browser_editing&&key==VALLY_KEY_DELETE){vally_u32 n=browser_cursor;while(browser_address[n]){browser_address[n]=browser_address[n+1];++n;}}
             else if(browser_editing&&key==VALLY_KEY_ENTER){
                 interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
-                int loaded=web_navigate(browser_address);
+                web_navigate(browser_address);
                 interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);
-                if(loaded)copy_text(browser_address,web_current_url(),sizeof(browser_address));
+                if(web_current_url()[0])copy_text(browser_address,web_current_url(),sizeof(browser_address));
                 browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;
                 browser_editing=0;browser_scroll=0;
             }else if(!browser_editing&&key==VALLY_KEY_LEFT){interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);web_back();interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;browser_scroll=0;}
@@ -3227,7 +3308,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if(!browser_editing&&(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN)){if(key==VALLY_KEY_UP&&browser_scroll)--browser_scroll;else if(key==VALLY_KEY_DOWN&&browser_scroll<8191)++browser_scroll;}
             else if(!browser_editing&&character>='1'&&character<='9'){
                 const char *target=web_link_url((vally_u32)(character-'1'));
-                if(target){copy_text(browser_address,target,sizeof(browser_address));interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);int loaded=web_navigate(browser_address);interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);if(loaded)copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;browser_scroll=0;}
+                if(target){copy_text(browser_address,target,sizeof(browser_address));interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);web_navigate(browser_address);interrupts_set_crash_context(VALLY_CRASH_CONTEXT_UI);if(web_current_url()[0])copy_text(browser_address,web_current_url(),sizeof(browser_address));browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;browser_scroll=0;}
             }else if(browser_editing&&character){
                 vally_u32 n=0;while(browser_address[n])++n;
                 if(n<sizeof(browser_address)-1&&browser_cursor<=n){for(vally_u32 j=n;j>browser_cursor;--j)browser_address[j]=browser_address[j-1];browser_address[browser_cursor++]=character;browser_address[n+1]=0;}
@@ -3418,6 +3499,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             if(key==VALLY_KEY_ESCAPE){camera_stop();camera_status=0;page=0;}
             else if(character=='c'||character=='C'){
                 camera_request();camera_status=0;camera_usb_found=0;
+                camera_host_types=usb_host_types();
                 (void)usb_ohci_scan();
                 for(unsigned i=0;i<usb_ohci_count();++i){
                     vally_usb_device d;if(usb_ohci_device(i,&d)&&d.interface_class==0x0e)camera_usb_found=1;
@@ -3441,7 +3523,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         } else if (page == 6) {
             if(context_customizing&&selected_setting==11){
                 if(key==VALLY_KEY_ESCAPE){context_customizing=0;save_status=0;}
-                else if(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN)context_option=(context_option+(key==VALLY_KEY_UP?8:1))%9;
+                else if(key==VALLY_KEY_UP||key==VALLY_KEY_DOWN)context_option=(context_option+(key==VALLY_KEY_UP?11:1))%12;
                 else if(key==VALLY_KEY_ENTER){context_mask^=1U<<context_option;save_status=context_save()?1:2;}
                 else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
             }else if (key == VALLY_KEY_ESCAPE) { page = settings_return_page; save_status = 0; }

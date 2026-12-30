@@ -71,7 +71,7 @@ static int verb16(int node,unsigned verb,unsigned value){
     return command(((vally_u32)node<<20)|((vally_u32)verb<<16)|(value&65535),0);
 }
 static int param(int node,unsigned id,vally_u32 *out){return verb8(node,0xf00,id,out);}
-typedef struct {vally_u32 caps,pincaps,config;int count,links[32];} widget;
+typedef struct {vally_u32 caps,pincaps,config,sense;int count,links[32];} widget;
 static widget nodes[128];
 static int first_node,last_node;
 static int load_links(int n){
@@ -95,11 +95,12 @@ static int load_links(int n){
 static int route(int from,int type,int *path,int *indices,int depth,unsigned char *seen){
     if(from<first_node||from>=last_node||depth>=32||seen[from])return 0;
     seen[from]=1;path[depth]=from;
-    if(type==20){
+    if(type==20||type==21){
         /* Prefer a connected microphone pin over line-in or an unused jack. */
         widget *w=&nodes[from];
         if(((w->caps>>20)&15)==4&&(w->pincaps&0x20)&&
-           ((w->config>>20)&15)==10&&((w->config>>30)&3)!=1)return depth+1;
+           ((w->config>>20)&15)==10&&((w->config>>30)&3)!=1&&
+           (type==20||(w->sense&0x80000000U)))return depth+1;
     }else if(((nodes[from].caps>>20)&15)==(unsigned)type){
         if(type!=4||((nodes[from].pincaps&0x20)&&((nodes[from].config>>30)&3)!=1))return depth+1;
     }
@@ -146,10 +147,11 @@ static int discover(void){
     first_node=(root>>16)&255;last_node=first_node+(root&255);
     if(first_node<1||last_node>128||last_node<=first_node){debug("HDA_NODES_FAIL ");return 0;}
     for(int n=first_node;n<last_node;++n){
-        widget *w=&nodes[n];w->count=0;w->pincaps=w->config=0;
+        widget *w=&nodes[n];w->count=0;w->pincaps=w->config=w->sense=0;
         if(!param(n,9,&w->caps)||!load_links(n)){debug("HDA_WIDGET_FAIL ");return 0;}
         if(((w->caps>>20)&15)==4){
             if(!param(n,0x0c,&w->pincaps)||!verb8(n,0xf1c,0,&w->config)){debug("HDA_PIN_FAIL ");return 0;}
+            if(w->pincaps&4U)(void)verb8(n,0xf09,0,&w->sense);
         }
     }
     int path[32],indices[32];unsigned char seen[128];
@@ -161,11 +163,10 @@ static int discover(void){
         int len=route(n,0,path,indices,0,seen);
         if(len&&configure_path(path,indices,len,0)){dac=path[len-1];break;}
     }
-    for(int n=first_node;n<last_node&&adc<0;++n){
+    for(int pass=0;pass<3&&adc<0;++pass)for(int n=first_node;n<last_node&&adc<0;++n){
         if(((nodes[n].caps>>20)&15)!=1)continue;
         for(int k=0;k<128;++k)seen[k]=0;
-        int len=route(n,20,path,indices,0,seen);
-        if(!len){for(int k=0;k<128;++k)seen[k]=0;len=route(n,4,path,indices,0,seen);}
+        int len=route(n,pass==0?21:pass==1?20:4,path,indices,0,seen);
         if(len&&configure_path(path,indices,len,1))adc=n;
     }
     if(dac<0&&adc<0)debug("HDA_NO_ROUTE ");return dac>=0||adc>=0;

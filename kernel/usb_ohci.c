@@ -19,6 +19,18 @@ static vally_u32 in32(vally_u16 port){
 static vally_u32 pci(unsigned b,unsigned d,unsigned f,unsigned r){
     out32(0xcf8,0x80000000U|(b<<16)|(d<<11)|(f<<8)|(r&252));return in32(0xcfc);
 }
+vally_u32 usb_host_types(void){
+    vally_u32 types=0;
+    for(unsigned b=0;b<256;++b)for(unsigned d=0;d<32;++d)for(unsigned f=0;f<8;++f){
+        if(pci(b,d,f,0)==0xffffffffU){if(!f)break;continue;}
+        vally_u32 class_code=pci(b,d,f,8)>>8;
+        if(class_code==0x0c0300U)types|=USB_HOST_UHCI;
+        if(class_code==0x0c0310U)types|=USB_HOST_OHCI;
+        if(class_code==0x0c0320U)types|=USB_HOST_EHCI;
+        if(class_code==0x0c0330U)types|=USB_HOST_XHCI;
+    }
+    return types;
+}
 static int identity(vally_u64 a){
     vally_u64 cr3,cr4;__asm__ volatile("mov %%cr3,%0":"=r"(cr3));
     __asm__ volatile("mov %%cr4,%0":"=r"(cr4));

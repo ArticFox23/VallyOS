@@ -13,7 +13,7 @@ static vally_u16 codec,bm;
 static int backend;
 #define PCM_OFFSET 128U
 static vally_u64 allocation;
-static vally_u32 pcm_size;
+static vally_u32 pcm_size,recorded_peak;
 static int state;
 static vally_u16 stream;
 static vally_u8 in8(vally_u16 p){vally_u8 v;__asm__ volatile("inb %1,%0":"=a"(v):"Nd"(p));return v;}
@@ -100,7 +100,7 @@ static int start(vally_u16 channel,vally_u32 size){
 }
 int audio_record(void){
     if(state==AUDIO_PLAYING||state==AUDIO_RECORDING||!prepare())return 0;
-    pcm_size=0;
+    pcm_size=recorded_peak=0;
     /* Clear reused DMA pages before capture, including any unwritten tail. */
     for(vally_u32 i=0;i<AUDIO_BYTES;++i)pcm()[i]=0;
     if(!start(0,AUDIO_BYTES))return 0;
@@ -120,6 +120,12 @@ int audio_play(const char *dir,const char *name){
 static void finish_recording(vally_u32 size){
     pcm_size=size&~3U;
     if(!pcm_size||pcm_size>AUDIO_BYTES){state=AUDIO_IDLE;return;}
+    recorded_peak=0;
+    for(vally_u32 i=0;i+1<pcm_size;i+=2){
+        int sample=(short)(pcm()[i]|(pcm()[i+1]<<8));
+        unsigned magnitude=(unsigned)(sample<0?-sample:sample);
+        if(magnitude>recorded_peak)recorded_peak=magnitude;
+    }
     unsigned char *h=pcm()-44;
     copy_bytes(h,(const unsigned char *)"RIFF",4);put32(h+4,36+pcm_size);
     copy_bytes(h+8,(const unsigned char *)"WAVEfmt ",8);put32(h+16,16);
@@ -150,15 +156,16 @@ void audio_stop(void){
             if(recording)finish_recording(position);else state=AUDIO_IDLE;
             return;
         }
+        vally_u32 index=in8(bm+stream+4),remaining=in16(bm+stream+8);
         out8(bm+stream+0x0b,0);
         if(recording){
-            vally_u32 index=in8(bm+stream+4),remaining=in16(bm+stream+8);
             vally_u32 size=index<10&&remaining<=AUDIO_CHUNK/2?
                 (index+1)*AUDIO_CHUNK-remaining*2:0;
             finish_recording(size);
         }else state=AUDIO_IDLE;
     }
 }
+vally_u32 audio_recorded_peak(void){return recorded_peak;}
 int audio_save(const char *dir,const char *name){
     return state==AUDIO_READY&&fs_write(dir,name,(const char *)(pcm()-44),pcm_size+44)==pcm_size+44;
 }
