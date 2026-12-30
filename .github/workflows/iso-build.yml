@@ -19,9 +19,56 @@ jobs:
           submodules: true
           persist-credentials: false
       - name: Install ISO tools
-        run: sudo apt-get update && sudo apt-get install -y clang lld make xorriso dosfstools mtools
+        run: sudo apt-get update && sudo apt-get install -y clang lld make xorriso dosfstools mtools qemu-system-x86 ovmf
+      - name: Run storage and filesystem checks
+        run: make test
       - name: Build ISO
         run: make iso
+      - name: Verify UEFI El Torito image
+        run: xorriso -indev build/VallyOS.iso -report_el_torito plain
+      - name: Boot the ISO with OVMF before publishing
+        run: |
+          OVMF_CODE="$(find /usr/share -type f -iname 'OVMF_CODE*.fd' ! -iname '*secboot*' -print -quit)"
+          OVMF_VARS="$(find /usr/share -type f -iname 'OVMF_VARS*.fd' ! -iname '*secboot*' -print -quit)"
+          test -n "$OVMF_CODE" && test -n "$OVMF_VARS"
+          cp "$OVMF_VARS" build/release-qemu-vars.fd
+          timeout 35s qemu-system-x86_64 \
+            -machine q35 -accel tcg -m 512M -vga std \
+            -drive if=pflash,format=raw,unit=0,readonly=on,file="$OVMF_CODE" \
+            -drive if=pflash,format=raw,unit=1,file=build/release-qemu-vars.fd \
+            -cdrom build/VallyOS.iso -boot order=d \
+            -display none -serial file:build/release-qemu-serial.log \
+            -monitor unix:build/release-qemu-monitor.sock,server,nowait \
+            -no-reboot -no-shutdown \
+            -debugcon file:build/release-qemu-boot.log -global isa-debugcon.iobase=0xe9 >build/release-qemu-process.log 2>&1 &
+          qemu_pid=$!
+          trap 'kill "$qemu_pid" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 100); do
+            [ -S build/release-qemu-monitor.sock ] && break
+            sleep 0.1
+          done
+          if [ ! -S build/release-qemu-monitor.sock ]; then
+            cat build/release-qemu-process.log || true
+            exit 1
+          fi
+          python3 - <<'PY'
+          import socket, time
+          sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          sock.settimeout(5)
+          sock.connect("build/release-qemu-monitor.sock")
+          sock.recv(4096)
+          time.sleep(15)
+          sock.sendall(b"quit\\n")
+          sock.close()
+          PY
+          wait "$qemu_pid"
+          trap - EXIT
+          if ! grep -q 'VALLYOS_UI_READY' build/release-qemu-boot.log; then
+            echo "ISO did not reach the VallyOS first screen under UEFI"
+            cat build/release-qemu-serial.log || true
+            cat build/release-qemu-boot.log || true
+            exit 1
+          fi
       - name: Report first-party source share
         run: python3 tools/code_ownership.py
       - name: Select channel and release type
