@@ -1,6 +1,6 @@
 # Stato rispetto al dossier tecnico VallyOS
 
-Verifica incrementale dei rami beta e Deve (Insider). Le funzioni elencate come parziali richiedono ulteriore lavoro e verifica su hardware.
+Verifica incrementale dei canali main (Stable), beta e deve (Insider). I tre rami sono allineati sullo stesso albero di codice di base; i build automatici producono una release per canale. Le funzioni parziali richiedono ulteriore verifica, inclusa VirtualBox.
 
 | Area | Stato | Implementato e lavoro restante |
 |---|---|---|
@@ -17,13 +17,13 @@ Verifica incrementale dei rami beta e Deve (Insider). Le funzioni elencate come 
 
 ## Priorità
 
-1. Verificare ingresso e uscita audio in VirtualBox.
+1. Verificare boot EFI, ingresso/uscita audio e salvataggi su VDI in VirtualBox.
 2. Completare trasferimenti periodici USB, UVC e xHCI.
 3. Spostare servizi di rete e archiviazione nei processi isolati.
 4. Integrare VUS e VKI nel boot manager con chiavi di produzione e stato protetto.
 5. Misurare latenza grafica, memoria e consumi per estendere VEMS e VGS.
 
-Il browser offre fino a quattro schede con URL separati e ricarica l'URL quando si riattiva una scheda; cronologia e stato del caricamento sono ancora condivisi. Restano JavaScript, CSS e rendering completo delle pagine web. Il centro Aggiornamenti salva il canale e apre la corrispondente pagina Release GitHub; non rileva o installa automaticamente aggiornamenti. La Stable ISO viene costruita da main, che è indietro rispetto a beta/Insider: scegliere esplicitamente Beta o Insider per provare le modifiche recenti.
+Il browser offre fino a quattro schede con URL separati e ricarica l'URL quando si riattiva una scheda; cronologia e stato del caricamento sono ancora condivisi. Restano JavaScript, CSS e rendering completo delle pagine web. Il centro Aggiornamenti salva il canale e apre la corrispondente pagina Release GitHub; non rileva o installa automaticamente aggiornamenti. Le tre ISO vengono costruite dai rami main (Stable), beta e deve (Insider). Il boot ISO richiede UEFI attivo in VirtualBox; l'avvio QEMU/OVMF della CI non sostituisce la prova manuale in VirtualBox.
 
 ## Verifiche
 
