@@ -13,6 +13,7 @@
 #include "interrupts.h"
 #include "mouse.h"
 #include "fs.h"
+#include "partition.h"
 #include "ide_disk.h"
 #include "pcnet.h"
 #include "network.h"
@@ -1219,22 +1220,31 @@ static void draw_logs(const vally_boot_info *boot,const vally_graphics_theme *th
 static void draw_update_center(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 channel){
     const vally_framebuffer_info *fb=&boot->framebuffer;
     static const char *names[2][3]={{"Stable","Beta","Insider"},{"Stabile","Beta","Insider"}};
+    static const char *branches[3]={"main","beta","deve"};
     framebuffer_clear(boot,theme->background);
-    framebuffer_fill_rect(boot,0,0,fb->width,25,theme->accent);
-    draw_centered_text(boot,9,ui_text("VALLYOS UPDATE CENTER","CENTRO AGGIORNAMENTI VALLYOS"),theme->background);
-    draw_centered_text(boot,43,ui_text("RELEASE CHANNEL","CANALE DI RILASCIO"),theme->accent);
-    draw_centered_text(boot,61,names[ui_language?1:0][channel%3],theme->foreground);
-    vally_u32 boxw=fb->width>30?fb->width-30:1;
-    framebuffer_fill_rect(boot,15,82,boxw,50,theme->mountain);
-    framebuffer_draw_text(boot,23,92,1,ui_text("Stable follows main. Beta and Insider are previews.","Stable segue main. Beta e Insider sono versioni di prova."),theme->foreground);
-    framebuffer_draw_text(boot,23,108,1,ui_text("Choose a channel with LEFT / RIGHT.","Scegli un canale con SINISTRA / DESTRA."),theme->foreground);
-    vally_u32 by=fb->height>58?fb->height-50:8;
-    vally_u32 bw=fb->width>30?fb->width-30:1;
-    framebuffer_fill_rect(boot,15,by,bw,24,theme->accent);
-    draw_centered_text(boot,by+8,ui_text("CHECK RELEASES ON GITHUB","CONTROLLA LE RELEASE SU GITHUB"),theme->background);
-    if(fb->height>100)draw_centered_text(boot,by-17,
-        ui_text("Downloads are manual; signed in-place updates are not enabled yet.","Download manuale; aggiornamenti firmati automatici non ancora attivi."),theme->foreground);
-    draw_centered_text(boot,fb->height-12,ui_text("LEFT/RIGHT CHANNEL  ENTER CHECK  ESC BACK","SX/DX CANALE  INVIO CONTROLLA  ESC INDIETRO"),theme->foreground);
+    framebuffer_fill_rect(boot,0,0,fb->width,32,theme->accent);
+    draw_centered_text(boot,12,ui_text("VALLYOS UPDATE CENTER","CENTRO AGGIORNAMENTI VALLYOS"),theme->background);
+    framebuffer_draw_text(boot,20,45,1,ui_text("UPDATE CHANNEL","CANALE AGGIORNAMENTI"),theme->accent);
+    framebuffer_draw_text(boot,20,62,2,names[ui_language?1:0][channel%3],theme->foreground);
+    framebuffer_draw_text(boot,20,88,1,ui_text("PROJECT BRANCH","RAMO PROGETTO"),theme->foreground);
+    framebuffer_draw_text(boot,150,88,1,branches[channel%3],theme->accent);
+    vally_u32 card_x=20,card_y=112,card_w=fb->width>40?fb->width-40:1;
+    framebuffer_fill_rect(boot,card_x,card_y,card_w,76,theme->mountain);
+    framebuffer_draw_text(boot,card_x+12,card_y+14,1,
+        ui_text("CHECK OPENS THE OFFICIAL GITHUB RELEASES IN THE BROWSER",
+                "CONTROLLA LE RELEASE UFFICIALI DI GITHUB NEL BROWSER"),theme->foreground);
+    framebuffer_draw_text(boot,card_x+12,card_y+34,1,
+        ui_text("Download and installation are not automatic yet.",
+                "Download e installazione automatici non sono ancora attivi."),theme->foreground);
+    framebuffer_draw_text(boot,card_x+12,card_y+54,1,
+        ui_text("Signed boot and rollback protection are required first.",
+                "Prima servono avvio firmato e protezione rollback."),theme->foreground);
+    vally_u32 by=fb->height>52?fb->height-46:8;
+    framebuffer_fill_rect(boot,20,by,card_w,26,theme->accent);
+    draw_centered_text(boot,by+9,ui_text("CHECK RELEASES","CONTROLLA RELEASE"),theme->background);
+    draw_centered_text(boot,fb->height-12,
+        ui_text("LEFT/RIGHT CHANNEL   ENTER CHECK   ESC BACK",
+                "SX/DX CANALE   INVIO CONTROLLA   ESC INDIETRO"),theme->foreground);
 }
 static int is_window_app(vally_u32 page){
     return page==1||page==2||page==5||page==6||page==7||page==9||page==10||page==12||page==13||page==14||page==15||page==16||page==17||page==20||page==21||page==22||page==23||page==24||page==25;
@@ -2334,6 +2344,10 @@ void kernel_main(const vally_boot_info *boot_info) {
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_STORAGE);
     ide_available=(vally_u32)ide_disk_init();
     kernel_debug_marker(ide_available?"VALLY_IDE_PRESENT\n":"VALLY_IDE_NOT_FOUND\n");
+    vally_partition_scan_result partition_status=partition_scan();
+    kernel_debug_marker(partition_status==VALLY_PARTITION_SCAN_GPT?"VALLY_GPT_VALID\n":"VALLY_GPT_INVALID\n");
+    vally_partition data_partition;
+    kernel_debug_marker(partition_find_vally_data(&data_partition)?"VALLY_DATA_PARTITION_FOUND\n":"VALLY_DATA_PARTITION_MISSING\n");
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING PCNET",72);
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
