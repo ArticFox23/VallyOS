@@ -1475,14 +1475,14 @@ static int find_minimized_window(vally_u32 page){
     for(vally_u32 i=0;i<minimized_count;++i)if(minimized_pages[i]==page)return (int)i;
     return -1;
 }
-static int activate_taskbar_window(vally_u32 mouse_x,vally_u32 screen_width,vally_u32 *page,vally_u32 *x,vally_u32 *y,vally_u32 *width,vally_u32 *height){
+static int activate_taskbar_window(vally_u32 mouse_x,vally_u32 screen_width,const vally_boot_info *boot,vally_u32 *page,vally_u32 *x,vally_u32 *y,vally_u32 *width,vally_u32 *height){
     vally_u32 target=0;
     if(mouse_x>=60&&mouse_x<80)target=9;
     else if(mouse_x>=88&&mouse_x<108)target=17;
     else if(mouse_x>=116&&mouse_x<136)target=23;
     else if(mouse_x>=144&&mouse_x<164)target=6;
     if(target){
-        focus_application(target,page,&app_window_view);
+        focus_application(target,page,boot);
         *x=app_window_x;*y=app_window_y;*width=app_window_width;*height=app_window_height;
         (void)screen_width;return 1;
     }
@@ -3134,7 +3134,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 }else if(page==0){
                     if(mouse_state.y>=bar_y&&mouse_state.x>=12&&mouse_state.x<52){
                         page_before_start=page;page=8;start_menu_page=0;start_selected=0;RENDER_ACTIVE_WINDOW();
-                    }else if(mouse_state.y>=bar_y&&activate_taskbar_window(mouse_state.x,boot_info->framebuffer.width,&page,&app_window_x,&app_window_y,&app_window_width,&app_window_height)){
+                    }else if(mouse_state.y>=bar_y&&activate_taskbar_window(mouse_state.x,boot_info->framebuffer.width,boot_info,&page,&app_window_x,&app_window_y,&app_window_width,&app_window_height)){
                         window_focus_changed=page_before_input!=page;RENDER_ACTIVE_WINDOW();
                     }else{
                         int hit=desktop_hit_test(&boot_info->framebuffer,mouse_state.x,mouse_state.y);
@@ -3239,7 +3239,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                         }
                         remember_window_geometry(page);
                         RENDER_ACTIVE_WINDOW();
-                    }else if(mouse_state.y>=bar_y&&activate_taskbar_window(mouse_state.x,boot_info->framebuffer.width,&page,&app_window_x,&app_window_y,&app_window_width,&app_window_height)){
+                    }else if(mouse_state.y>=bar_y&&activate_taskbar_window(mouse_state.x,boot_info->framebuffer.width,boot_info,&page,&app_window_x,&app_window_y,&app_window_width,&app_window_height)){
                         window_focus_changed=page_before_input!=page;RENDER_ACTIVE_WINDOW();
                     }else if(mouse_state.y>=bar_y&&mouse_state.x>=12&&mouse_state.x<52){
                         page_before_start=page;page=8;start_menu_page=0;start_selected=0;RENDER_ACTIVE_WINDOW();
