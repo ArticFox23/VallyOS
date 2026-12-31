@@ -1291,18 +1291,18 @@ static void open_window_geometry(vally_u32 page,const vally_boot_info *boot){
             case 25:width=520;height=300;break;
         }
         app_window_width=width<fb->width?width:fb->width;
-        app_window_height=height<fb->height-22?height:fb->height-22;
+        app_window_height=height<fb->height-30?height:fb->height-30;
         app_window_x=(fb->width-app_window_width)/2;
-        app_window_y=(fb->height-22-app_window_height)/2;
+        app_window_y=(fb->height-30-app_window_height)/2;
     }
     if(app_window_x+app_window_width>fb->width)app_window_x=fb->width-app_window_width;
-    if(app_window_y+app_window_height>fb->height-22)app_window_y=fb->height-22-app_window_height;
+    if(app_window_y+app_window_height>fb->height-30)app_window_y=fb->height-30-app_window_height;
     restore_window_state(page);
 }
 static int snap_window_to_edge(const vally_framebuffer_info *fb,vally_u32 mouse_x,vally_u32 mouse_y,
                                vally_u32 *x,vally_u32 *y,vally_u32 *width,vally_u32 *height,
                                vally_u32 *maximized){
-    vally_u32 work_height=fb->height>22?fb->height-22:fb->height;
+    vally_u32 work_height=fb->height>22?fb->height-30:fb->height;
     vally_u32 half_width=fb->width/2,half_height=work_height/2;
     int left=mouse_x<=12,right=mouse_x+12>=fb->width;
     int top=mouse_y<=12,bottom=mouse_y+12>=work_height;
@@ -1488,43 +1488,45 @@ static int activate_taskbar_window(vally_u32 mouse_x,vally_u32 screen_width,vall
 
 static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    vally_u32 y=fb->height-22;
-    framebuffer_fill_rect(boot,0,y,fb->width,22,theme->mountain);
+    vally_u32 y=fb->height-30;
+    framebuffer_fill_rect(boot,0,y,fb->width,30,theme->mountain);
     framebuffer_fill_rect(boot,0,y,fb->width,2,theme->accent);
+    framebuffer_draw_line(boot,0,y+29,fb->width-1,y+29,theme->accent);
     vally_system_time now={0};
     char clock[6]={'-','-',':','-','-',0};
     if(efi_get_time(&now)){
         clock[0]=(char)('0'+now.hour/10);clock[1]=(char)('0'+now.hour%10);
         clock[3]=(char)('0'+now.minute/10);clock[4]=(char)('0'+now.minute%10);
     }
-    framebuffer_draw_text(boot,10,y+2,1,clock,theme->sunlight);
+    framebuffer_draw_text(boot,10,y+4,1,clock,theme->sunlight);
     if(efi_get_time(&now)){
         char date[6]={(char)('0'+now.day/10),(char)('0'+now.day%10),' ',
                       (char)('0'+now.month/10),(char)('0'+now.month%10),0};
-        framebuffer_draw_text(boot,10,y+13,1,date,theme->foreground);
+        framebuffer_draw_text(boot,10,y+17,1,date,theme->foreground);
     }
     vally_u32 next_x=76;
     if(page){
-        framebuffer_fill_rect(boot,next_x,y+3,54,16,theme->accent);
-        framebuffer_draw_text(boot,next_x+3,y+8,1,window_short_name(page),theme->background);
+        framebuffer_fill_rect(boot,next_x,y+4,58,22,theme->accent);
+        framebuffer_fill_rect(boot,next_x+1,y+5,56,20,theme->mountain);
+        framebuffer_draw_text(boot,next_x+5,y+12,1,window_short_name(page),theme->foreground);
         next_x+=58;
     }
     for(vally_u32 i=0;i<visible_count&&next_x+58<fb->width-76;++i){
-        framebuffer_fill_rect(boot,next_x,y+3,54,16,theme->accent);
-        framebuffer_fill_rect(boot,next_x+1,y+4,52,14,theme->mountain);
-        framebuffer_draw_text(boot,next_x+3,y+8,1,window_short_name(visible_pages[i]),theme->foreground);
+        framebuffer_fill_rect(boot,next_x,y+4,58,22,theme->accent);
+        framebuffer_fill_rect(boot,next_x+1,y+5,56,20,theme->mountain);
+        framebuffer_draw_text(boot,next_x+5,y+12,1,window_short_name(visible_pages[i]),theme->foreground);
         next_x+=58;
     }
     for(vally_u32 i=0;i<minimized_count&&next_x+58<fb->width-76;++i){
-        framebuffer_fill_rect(boot,next_x,y+3,54,16,theme->accent);
-        framebuffer_fill_rect(boot,next_x+1,y+4,52,14,theme->mountain);
-        framebuffer_draw_text(boot,next_x+3,y+8,1,window_short_name(minimized_pages[i]),theme->foreground);
+        framebuffer_fill_rect(boot,next_x,y+4,58,22,theme->accent);
+        framebuffer_fill_rect(boot,next_x+1,y+5,56,20,theme->mountain);
+        framebuffer_draw_text(boot,next_x+5,y+12,1,window_short_name(minimized_pages[i]),theme->foreground);
         next_x+=58;
     }
-    framebuffer_fill_rect(boot,fb->width-68,y+2,60,18,theme->accent);
-    framebuffer_draw_line(boot,fb->width-67,y+3,fb->width-9,y+3,theme->sunlight);
-    framebuffer_draw_text(boot,fb->width-56,y+8,1,ui_text("START","START"),theme->background);
-    framebuffer_draw_text(boot,44,y+8,1,keyboard_caps_lock_enabled()?"CAPS+":"CAPS-",
+    framebuffer_fill_rect(boot,fb->width-68,y+4,60,22,theme->accent);
+    framebuffer_draw_line(boot,fb->width-67,y+5,fb->width-9,y+5,theme->sunlight);
+    framebuffer_draw_text(boot,fb->width-56,y+12,1,ui_text("START","START"),theme->background);
+    framebuffer_draw_text(boot,44,y+12,1,keyboard_caps_lock_enabled()?"CAPS+":"CAPS-",
                           keyboard_caps_lock_enabled()?theme->sunlight:theme->foreground);
 }
 static void draw_startup_splash(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *status,vally_u32 progress){
@@ -1539,7 +1541,7 @@ static void draw_startup_splash(const vally_boot_info *boot,const vally_graphics
     vally_u32 width=fb->width/2,x=(fb->width-width)/2,y=fb->height/2+36;
     framebuffer_fill_rect(boot,x,y,width,4,theme->foreground);
     framebuffer_fill_rect(boot,x+1,y+1,(width-2)*progress/100,2,theme->accent);
-    draw_centered_text(boot,fb->height-22,"BUILT IN THE PRINCIPALITY OF EISVERNA",theme->foreground);
+    draw_centered_text(boot,fb->height-30,"BUILT IN THE PRINCIPALITY OF EISVERNA",theme->foreground);
 }
 
 static int desktop_hit_test(const vally_framebuffer_info *fb,vally_u32 x,vally_u32 y){
@@ -1573,7 +1575,7 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
     framebuffer_fill_rect(boot,6,46,1,fb->height-72,theme->mountain);
     framebuffer_fill_rect(boot,fb->width-7,46,1,fb->height-72,theme->mountain);
     if(!count&&fb->width>320&&fb->height>260){
-        vally_u32 cx=fb->width/2,cy=(fb->height-22)/2-42;
+        vally_u32 cx=fb->width/2,cy=(fb->height-30)/2-42;
         framebuffer_draw_line(boot,(int)(cx-29),(int)(cy-26),(int)(cx+29),(int)(cy-26),theme->sunlight);
         framebuffer_draw_line(boot,(int)(cx-29),(int)(cy-26),(int)(cx-29),(int)(cy+8),theme->sunlight);
         framebuffer_draw_line(boot,(int)(cx+29),(int)(cy-26),(int)(cx+29),(int)(cy+8),theme->sunlight);
@@ -1607,7 +1609,7 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
     vally_u32 wide=fb->height>=250;
     vally_u32 panel_w=wide?320:204,panel_h=wide?286:132;
     vally_u32 item_count=wide?9:start_menu_page?4:6;
-    vally_u32 menu_x=fb->width-panel_w-8,menu_y=fb->height-22-panel_h;
+    vally_u32 menu_x=fb->width-panel_w-8,menu_y=fb->height-30-panel_h;
     framebuffer_fill_rect(boot,menu_x+4,menu_y+5,panel_w,panel_h,0x00070b12);
     framebuffer_fill_rect(boot,menu_x,menu_y,panel_w,panel_h,theme->accent);
     framebuffer_fill_rect(boot,menu_x+1,menu_y+1,panel_w-2,panel_h-2,theme->mountain);
@@ -2811,7 +2813,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     page=0;if(visible_count)visible_promote(visible_count-1,&page,&app_window_x,&app_window_y,&app_window_width,&app_window_height);
                 }else if(action==CT_MAXIMIZE&&is_window_app(page)){
                     if(app_window_maximized){
-                        vally_u32 sw=boot_info->framebuffer.width,sh=boot_info->framebuffer.height-22;
+                        vally_u32 sw=boot_info->framebuffer.width,sh=boot_info->framebuffer.height-30;
                         if(!restore_window_width||!restore_window_height||restore_window_width>sw||
                            restore_window_height>sh||(restore_window_width==sw&&restore_window_height==sh)){
                             restore_window_width=sw*3/4;restore_window_height=sh*3/4;
@@ -2824,7 +2826,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     }else{
                         restore_window_x=app_window_x;restore_window_y=app_window_y;restore_window_width=app_window_width;restore_window_height=app_window_height;
                         app_window_x=app_window_y=0;app_window_width=boot_info->framebuffer.width;
-                        app_window_height=boot_info->framebuffer.height-22;app_window_maximized=1;
+                        app_window_height=boot_info->framebuffer.height-30;app_window_maximized=1;
                     }
                 }
             }
@@ -2835,7 +2837,7 @@ void kernel_main(const vally_boot_info *boot_info) {
         if(mouse_right_pressed&&(page==0||(is_window_app(page)&&page!=21))){
             vally_u32 kind=CT_DESKTOP;const char *dir="DESKTOP",*name="";
             char target_name[VALLY_FS_NAME_CAPACITY]={0},target_dir[VALLY_FS_NAME_CAPACITY]={0};
-            int on_taskbar=mouse_state.y>=boot_info->framebuffer.height-22;
+            int on_taskbar=mouse_state.y>=boot_info->framebuffer.height-30;
             int in_window=!on_taskbar&&is_window_app(page)&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&
                 mouse_state.y>=app_window_y&&mouse_state.y<app_window_y+app_window_height;
             if(!in_window&&!on_taskbar){
@@ -2902,7 +2904,7 @@ void kernel_main(const vally_boot_info *boot_info) {
             }
             if(page==0||page==3||page==4||page==8||page==11||page==18||page==19||page==20||page==21||is_window_app(page))
                 draw_mouse_cursor(boot_info,&kernel_themes[theme_index]);
-            vally_u32 bar_y=boot_info->framebuffer.height-22;
+            vally_u32 bar_y=boot_info->framebuffer.height-30;
             if(file_drag&&!(mouse_state.buttons&1)&&(previous_mouse_buttons&1)){
                 if(page==9&&mouse_state.y>file_drag_y+8&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width){
                     static vally_fs_entry listed[32];vally_u32 count=fs_list(fs_current_directory,listed,32);
@@ -2965,7 +2967,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 }else if(page==8){
                     vally_u32 wide=boot_info->framebuffer.height>=226;
                     vally_u32 panel_w=wide?248:186,panel_h=wide?196:106;
-                    vally_u32 menu_y=boot_info->framebuffer.height-22-panel_h;
+                    vally_u32 menu_y=boot_info->framebuffer.height-30-panel_h;
                     vally_u32 menu_x=boot_info->framebuffer.width-panel_w-8;
                     vally_u32 row_top=menu_y+(wide?36:19);
                     if(wide&&mouse_state.x>=menu_x+8&&mouse_state.x<menu_x+panel_w-8&&mouse_state.y>=menu_y+18&&mouse_state.y<menu_y+35){
@@ -3886,7 +3888,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                         if(is_window_app(old_page)&&!saved_window_valid[page]){
                             vally_u32 shift=(visible_count+1)*20;
                             vally_u32 max_x=boot_info->framebuffer.width-app_window_width;
-                            vally_u32 max_y=boot_info->framebuffer.height-22-app_window_height;
+                            vally_u32 max_y=boot_info->framebuffer.height-30-app_window_height;
                             app_window_x=app_window_x+shift<max_x?app_window_x+shift:max_x;
                             app_window_y=app_window_y+shift<max_y?app_window_y+shift:max_y;
                         }
