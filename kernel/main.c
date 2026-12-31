@@ -85,6 +85,8 @@ static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value);
 static void fill_round_rect(const vally_boot_info *boot,vally_u32 x,vally_u32 y,
                             vally_u32 width,vally_u32 height,vally_u32 radius,vally_u32 color);
 static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page);
+static void draw_start_icon(const vally_boot_info *boot,const vally_graphics_theme *theme,
+                            vally_u32 x,vally_u32 y,vally_u32 kind,int selected);
 static void draw_startup_splash(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *status,vally_u32 progress);
 
 static const vally_graphics_theme kernel_themes[] = {
@@ -1359,7 +1361,7 @@ static void draw_window_chrome(const vally_boot_info *boot,const vally_graphics_
     static const char *titles[2][26]={
         {"","Appearance","System Information","","","About VallyOS","Settings","Task Manager","","Documents","Date and Time","","Network","Command Prompt","Audio Studio","Calendar","Calculator","Notepad","","","User Accounts","Change Password","System Logs","Web Browser","Camera","Updates"},
         {"","Aspetto","Informazioni di sistema","","","Info VallyOS","Impostazioni","Gestione attività","","Documenti","Data e ora","","Rete","Terminale","Studio audio","Calendario","Calcolatrice","Blocco note","","","Account utenti","Cambia password","Registri di sistema","Browser web","Fotocamera","Aggiornamenti"}};
-    framebuffer_fill_rect(boot,app_window_x+2,app_window_y+2,app_window_width-4,22,theme->accent);
+    framebuffer_fill_rect(boot,app_window_x+2,app_window_y+2,app_window_width-4,22,theme->mountain);
     framebuffer_fill_rect(boot,app_window_x+7,app_window_y+6,13,13,theme->background);
     if(page==settings_child_page&&page!=1){
         framebuffer_draw_line(boot,app_window_x+10,app_window_y+12,app_window_x+17,app_window_y+12,theme->accent);
@@ -1474,10 +1476,16 @@ static int find_minimized_window(vally_u32 page){
     return -1;
 }
 static int activate_taskbar_window(vally_u32 mouse_x,vally_u32 screen_width,vally_u32 *page,vally_u32 *x,vally_u32 *y,vally_u32 *width,vally_u32 *height){
-    if(mouse_x>=60&&mouse_x<80){if(is_window_app(*page))remember_window_geometry(*page);*page=9;*x=40;*y=48;*width=screen_width>700?screen_width*2/3:screen_width-40;*height=screen_width>700?330:220;return 1;}
-    if(mouse_x>=88&&mouse_x<108){if(is_window_app(*page))remember_window_geometry(*page);*page=17;*x=40;*y=48;*width=screen_width>700?screen_width*2/3:screen_width-40;*height=screen_width>700?330:220;return 1;}
-    if(mouse_x>=116&&mouse_x<136){if(is_window_app(*page))remember_window_geometry(*page);*page=23;*x=40;*y=48;*width=screen_width>700?screen_width*2/3:screen_width-40;*height=screen_width>700?330:220;return 1;}
-    if(mouse_x>=144&&mouse_x<164){if(is_window_app(*page))remember_window_geometry(*page);*page=6;*x=40;*y=48;*width=screen_width>700?screen_width*2/3:screen_width-40;*height=screen_width>700?330:220;return 1;}
+    vally_u32 target=0;
+    if(mouse_x>=60&&mouse_x<80)target=9;
+    else if(mouse_x>=88&&mouse_x<108)target=17;
+    else if(mouse_x>=116&&mouse_x<136)target=23;
+    else if(mouse_x>=144&&mouse_x<164)target=6;
+    if(target){
+        focus_application(target,page,&app_window_view);
+        *x=app_window_x;*y=app_window_y;*width=app_window_width;*height=app_window_height;
+        (void)screen_width;return 1;
+    }
     vally_u32 tab_x=184;
     if(is_window_app(*page)){
         if(mouse_x>=tab_x&&mouse_x<tab_x+58)return 1;
@@ -3124,7 +3132,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                         draw_quick_settings(boot_info,&kernel_themes[theme_index],theme_index,quick_selected,quick_status);
                     }
                 }else if(page==0){
-                    if(mouse_state.y>=bar_y&&mouse_state.x>=boot_info->framebuffer.width-68){
+                    if(mouse_state.y>=bar_y&&mouse_state.x>=12&&mouse_state.x<52){
                         page_before_start=page;page=8;start_menu_page=0;start_selected=0;RENDER_ACTIVE_WINDOW();
                     }else if(mouse_state.y>=bar_y&&activate_taskbar_window(mouse_state.x,boot_info->framebuffer.width,&page,&app_window_x,&app_window_y,&app_window_width,&app_window_height)){
                         window_focus_changed=page_before_input!=page;RENDER_ACTIVE_WINDOW();
@@ -3233,7 +3241,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                         RENDER_ACTIVE_WINDOW();
                     }else if(mouse_state.y>=bar_y&&activate_taskbar_window(mouse_state.x,boot_info->framebuffer.width,&page,&app_window_x,&app_window_y,&app_window_width,&app_window_height)){
                         window_focus_changed=page_before_input!=page;RENDER_ACTIVE_WINDOW();
-                    }else if(mouse_state.y>=bar_y&&mouse_state.x>=boot_info->framebuffer.width-68){
+                    }else if(mouse_state.y>=bar_y&&mouse_state.x>=12&&mouse_state.x<52){
                         page_before_start=page;page=8;start_menu_page=0;start_selected=0;RENDER_ACTIVE_WINDOW();
                     }else if(page==25&&mouse_state.x>=app_window_x&&mouse_state.x<app_window_x+app_window_width&&mouse_state.y>=app_window_y+25&&mouse_state.y<app_window_y+app_window_height){
                         vally_u32 local_y=mouse_state.y-app_window_y-25;
