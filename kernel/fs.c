@@ -43,6 +43,7 @@ static fs_node nodes[FS_MAX_ENTRIES];
 static char fs_merge_buffer[FS_DATA_CAPACITY];
 static vally_u64 bytes_read, bytes_written;
 static vally_u32 disk_backed;
+static vally_u32 fs_boot_status;
 static vally_u64 fs_disk_base;
 static vally_u64 fs_disk_sector_count;
 static vally_u32 fs_partition_mode;
@@ -118,34 +119,35 @@ static int region_is_blank(void) {
 }
 static int prepare_disk(void) {
     vally_partition partition;
+    fs_boot_status=0;
     if(partition_find_vally_data(&partition)){
-        if(partition.sector_count<(FS_REQUIRED_SECTORS-FS_SUPER_LBA))return 0;
+        if(partition.sector_count<(FS_REQUIRED_SECTORS-FS_SUPER_LBA)){fs_boot_status=2;return 0;}
         fs_disk_base=partition.first_lba;fs_disk_sector_count=partition.sector_count;fs_partition_mode=1;
     }else{
         /* Legacy raw-disk mode: only accept an empty MBR and blank VOFS area. */
         fs_disk_base=0;fs_disk_sector_count=ide_disk_sectors();fs_partition_mode=0;
-        if(ide_disk_sectors()<FS_REQUIRED_SECTORS)return 0;
+        if(ide_disk_sectors()<FS_REQUIRED_SECTORS){fs_boot_status=1;return 0;}
         vally_u16 first[256];
-        if(!fs_disk_read(0,first)||!partition_table_empty((const vally_u8 *)first))return 0;
+        if(!fs_disk_read(0,first)||!partition_table_empty((const vally_u8 *)first)){fs_boot_status=1;return 0;}
     }
 
     vally_u16 super[256];
-    if(!fs_disk_read(FS_SUPER_LBA,super))return 0;
+    if(!fs_disk_read(FS_SUPER_LBA,super)){fs_boot_status=3;return 0;}
     static const vally_u8 magic[8]={'V','A','L','L','Y','F','S','1'};
     vally_u8 *sb=(vally_u8 *)super;
     int valid=1;
     for(vally_u32 i=0;i<8;++i)if(sb[i]!=magic[i])valid=0;
     vally_u32 *fields=(vally_u32 *)&sb[8];
     if(valid&&fields[0]==2&&fields[1]==32){fs2_active=1;return 1;}
-    if(valid&&fields[0]==1&&fields[1]==FS_MAX_ENTRIES)return load_metadata();
-    if(!region_is_blank())return 0;
+    if(valid&&fields[0]==1&&fields[1]==FS_MAX_ENTRIES){if(load_metadata()){fs_boot_status=8;return 1;}fs_boot_status=7;return 0;}
+    if(!region_is_blank()){fs_boot_status=4;return 0;}
 
     for(vally_u32 i=0;i<8;++i)sb[i]=magic[i];
     fields[0]=1;fields[1]=FS_MAX_ENTRIES;
     for(vally_u32 i=16;i<FS_SECTOR_SIZE;++i)sb[i]=0;
-    if(!fs_disk_write(FS_SUPER_LBA,super))return 0;
+    if(!fs_disk_write(FS_SUPER_LBA,super)){fs_boot_status=5;return 0;}
     for(vally_u32 i=0;i<FS_MAX_ENTRIES;++i){nodes[i].used=0;nodes[i].size=0;nodes[i].directory=0;nodes[i].parent[0]=0;nodes[i].name[0]=0;}
-    return save_metadata();
+    if(!save_metadata()){fs_boot_status=6;return 0;}fs_boot_status=8;return 1;
 }
 vally_u32 legacy_fs_write(const char *,const char *,const char *,vally_u32);
 static int create_node(const char *parent,const char *name,vally_u32 directory) {
@@ -549,10 +551,12 @@ static int v2_write_data(vally_u32 lba,const char *buffer,vally_u32 size,const v
 
 int fs_init(void){
     int ok=legacy_fs_init();
-    if(ok&&disk_backed&&!fs2_active)(void)fs2_migrate();
-    if(fs2_active&&!fs2_valid){disk_backed=0;return 0;}
+    if(ok&&disk_backed&&!fs2_active&&!fs2_migrate())fs_boot_status=9;
+    if(fs2_active&&!fs2_valid){fs_boot_status=10;disk_backed=0;return 0;}
+    if(fs2_active&&fs2_valid)fs_boot_status=11;
     return ok;
 }
+vally_u32 fs_debug_status(void){return fs_boot_status;}
 int fs_is_disk_backed(void){return legacy_fs_is_disk_backed();}
 vally_u32 fs_max_file_size(void){return fs2_active?V2_MAX_FILE:FS_DATA_CAPACITY;}
 vally_u64 fs_bytes_read(void){return legacy_fs_bytes_read();}
