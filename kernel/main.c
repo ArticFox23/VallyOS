@@ -3175,7 +3175,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     vally_u32 wide=boot_info->framebuffer.height>=400;
                     vally_u32 panel_w=wide?320:204,panel_h=wide?286:132;
                     vally_u32 menu_y=boot_info->framebuffer.height-30-panel_h;
-                    vally_u32 menu_x=boot_info->framebuffer.width-panel_w-8;
+                    vally_u32 menu_x=12;
                     vally_u32 row_top=menu_y+(wide?64:26),row_step=wide?23:16;
                     if(mouse_state.x>=menu_x&&mouse_state.x<menu_x+panel_w&&mouse_state.y>=row_top&&mouse_state.y<row_top+(wide?9:start_menu_page?4:6)*row_step){
                         start_selected=(mouse_state.y-row_top)/row_step;
