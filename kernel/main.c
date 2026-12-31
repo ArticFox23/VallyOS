@@ -22,6 +22,7 @@
 #include "github_logs.h"
 #include "update_stage.h"
 #include "wallpaper_eisverna.h"
+#include "wallpaper_palace.h"
 
 #define GOP_PIXEL_RGB 0
 #define GOP_PIXEL_BGR 1
@@ -1694,10 +1695,31 @@ static void draw_start_icon(const vally_boot_info *boot,const vally_graphics_the
         framebuffer_draw_line(boot,x+8,y+4,x+13,y+4,ink);
     }
 }
+static unsigned short wallpaper_cache[2][VALLY_WALLPAPER_WIDTH*VALLY_WALLPAPER_HEIGHT];
+static vally_u32 wallpaper_cache_ready;
+static unsigned char wallpaper_hex_nibble(char c){
+    if(c>='0'&&c<='9')return (unsigned char)(c-'0');
+    if(c>='A'&&c<='F')return (unsigned char)(c-'A'+10);
+    if(c>='a'&&c<='f')return (unsigned char)(c-'a'+10);
+    return 0;
+}
+static void wallpaper_decode(void){
+    if(wallpaper_cache_ready)return;
+    const char *encoded[2]={vally_wallpaper_rgb565_hex,vally_wallpaper_palace_rgb565_hex};
+    for(vally_u32 image=0;image<2;++image){
+        for(vally_u32 i=0;i<VALLY_WALLPAPER_WIDTH*VALLY_WALLPAPER_HEIGHT;++i){
+            const char *p=encoded[image]+i*4;
+            wallpaper_cache[image][i]=(unsigned short)((wallpaper_hex_nibble(p[0])<<12)|
+                (wallpaper_hex_nibble(p[1])<<8)|(wallpaper_hex_nibble(p[2])<<4)|wallpaper_hex_nibble(p[3]));
+        }
+    }
+    wallpaper_cache_ready=1;
+}
 static void draw_wallpaper(const vally_boot_info *boot,const vally_graphics_theme *theme){
     const vally_framebuffer_info *fb=&boot->framebuffer;
     if(fb->height<300||fb->width<500){framebuffer_clear(boot,theme->background);return;}
-    const unsigned short *image=wallpaper_index?vally_wallpaper_palace_rgb565:vally_wallpaper_rgb565;
+    wallpaper_decode();
+    const unsigned short *image=wallpaper_cache[wallpaper_index?1:0];
     vally_u32 image_w=VALLY_WALLPAPER_WIDTH,image_h=VALLY_WALLPAPER_HEIGHT;
     vally_u32 draw_w=fb->width,draw_h=fb->height>30?fb->height-30:fb->height;
     for(vally_u32 y=0;y<draw_h;++y){
