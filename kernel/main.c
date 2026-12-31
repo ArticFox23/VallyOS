@@ -1474,16 +1474,16 @@ static int find_minimized_window(vally_u32 page){
 static int activate_taskbar_window(vally_u32 mouse_x,vally_u32 screen_width,vally_u32 *page,vally_u32 *x,vally_u32 *y,vally_u32 *width,vally_u32 *height){
     vally_u32 tab_x=76;
     if(is_window_app(*page)){
-        if(mouse_x>=tab_x&&mouse_x<tab_x+54)return 1;
+        if(mouse_x>=tab_x&&mouse_x<tab_x+58)return 1;
         tab_x+=58;
     }
     for(vally_u32 i=0;i<visible_count;++i,tab_x+=58){
-        if(tab_x+54>=screen_width-76)break;
-        if(mouse_x>=tab_x&&mouse_x<tab_x+54){visible_swap_active(i,page,x,y,width,height);return 1;}
+        if(tab_x+58>=screen_width-76)break;
+        if(mouse_x>=tab_x&&mouse_x<tab_x+58){visible_swap_active(i,page,x,y,width,height);return 1;}
     }
     for(vally_u32 i=0;i<minimized_count;++i,tab_x+=58){
-        if(tab_x+54>=screen_width-76)break;
-        if(mouse_x>=tab_x&&mouse_x<tab_x+54){activate_minimized_window(i,page);return 1;}
+        if(tab_x+58>=screen_width-76)break;
+        if(mouse_x>=tab_x&&mouse_x<tab_x+58){activate_minimized_window(i,page);return 1;}
     }
     return 0;
 }
@@ -1643,7 +1643,7 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
     framebuffer_fill_rect(boot,fb->width-7,46,1,fb->height-72,theme->mountain);
     for(vally_u32 i=0;i<count;++i){
         vally_u32 x=12+(i%columns)*120,y=42+(i/columns)*58;
-        if(y+48>=fb->height-24)break;
+        if(y+48>=fb->height-34)break;
         framebuffer_fill_rect(boot,x,y,112,48,i==selected_menu?theme->accent:theme->mountain);
         framebuffer_fill_rect(boot,x+1,y+1,110,46,i==selected_menu?theme->accent:theme->background);
         framebuffer_fill_rect(boot,x+8,y+13,24,20,theme->sunlight);
