@@ -1302,7 +1302,7 @@ static void open_window_geometry(vally_u32 page,const vally_boot_info *boot){
 static int snap_window_to_edge(const vally_framebuffer_info *fb,vally_u32 mouse_x,vally_u32 mouse_y,
                                vally_u32 *x,vally_u32 *y,vally_u32 *width,vally_u32 *height,
                                vally_u32 *maximized){
-    vally_u32 work_height=fb->height>22?fb->height-30:fb->height;
+    vally_u32 work_height=fb->height>30?fb->height-30:fb->height;
     vally_u32 half_width=fb->width/2,half_height=work_height/2;
     int left=mouse_x<=12,right=mouse_x+12>=fb->width;
     int top=mouse_y<=12,bottom=mouse_y+12>=work_height;
