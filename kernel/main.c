@@ -85,6 +85,7 @@ static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value);
 static void fill_round_rect(const vally_boot_info *boot,vally_u32 x,vally_u32 y,
                             vally_u32 width,vally_u32 height,vally_u32 radius,vally_u32 color);
 static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page);
+static void focus_application(vally_u32 target,vally_u32 *page,const vally_boot_info *boot);
 static void draw_start_icon(const vally_boot_info *boot,const vally_graphics_theme *theme,
                             vally_u32 x,vally_u32 y,vally_u32 kind,int selected);
 static void draw_startup_splash(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *status,vally_u32 progress);
@@ -1786,7 +1787,6 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
     const vally_framebuffer_info *fb=&boot->framebuffer;
     static const char *en[]={"Notepad","File Explorer","Settings","Calendar","Calculator","Web Browser","Media Player"};
     static const char *it[]={"Blocco note","Esplora file","Impostazioni","Calendario","Calcolatrice","Browser web","Lettore multimediale"};
-    static const char *glyphs[]={"N","F","S","C","A","W","M","P","+","C"};
     vally_u32 wide=fb->height>=400;
     vally_u32 panel_w=wide?320:204,panel_h=wide?286:132;
     vally_u32 item_count=wide?9:start_menu_page?4:6;
