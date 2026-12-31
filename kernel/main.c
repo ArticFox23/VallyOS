@@ -1152,7 +1152,7 @@ static void draw_media_player(const vally_boot_info *boot,const vally_graphics_t
     const vally_framebuffer_info *fb=&boot->framebuffer;
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
-    draw_centered_text(boot,9,ui_text("AUDIO STUDIO","STUDIO AUDIO"),theme->background);
+    draw_centered_text(boot,9,ui_text("Audio Studio","Studio audio"),theme->background);
     int st=audio_state();
     const char *label=media_status==2?ui_text("ACTION FAILED","OPERAZIONE FALLITA"):
         media_status==3?ui_text("SHORT MONO PREVIEW SAVED - LEGACY STORAGE","ANTEPRIMA MONO BREVE SALVATA - VOFS LEGACY"):
@@ -1184,7 +1184,7 @@ static void draw_camera(const vally_boot_info *boot,const vally_graphics_theme *
     const vally_framebuffer_info *fb=&boot->framebuffer;
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,25,theme->accent);
-    draw_centered_text(boot,9,ui_text("CAMERA","FOTOCAMERA"),theme->background);
+    draw_centered_text(boot,9,ui_text("Camera","Fotocamera"),theme->background);
     int mode=camera_state();
     const char *label=camera_status==1?ui_text("PHOTO SAVED","FOTO SALVATA"):
         camera_status==2?ui_text("SAVE FAILED","SALVATAGGIO FALLITO"):
@@ -1398,7 +1398,7 @@ static void draw_window_chrome(const vally_boot_info *boot,const vally_graphics_
     static const char *titles[2][26]={
         {"","Appearance","System Information","","","About VallyOS","Settings","Task Manager","","Documents","Date and Time","","Network","Command Prompt","Audio Studio","Calendar","Calculator","Notepad","","","User Accounts","Change Password","System Logs","Web Browser","Camera","Updates"},
         {"","Aspetto","Informazioni di sistema","","","Info VallyOS","Impostazioni","Gestione attività","","Documenti","Data e ora","","Rete","Terminale","Studio audio","Calendario","Calcolatrice","Blocco note","","","Account utenti","Cambia password","Registri di sistema","Browser web","Fotocamera","Aggiornamenti"}};
-    framebuffer_fill_rect(boot,app_window_x+2,app_window_y+2,app_window_width-4,22,theme->mountain);
+    fill_round_rect(boot,app_window_x+2,app_window_y+2,app_window_width-4,22,6,theme->mountain);
     framebuffer_fill_rect(boot,app_window_x+7,app_window_y+6,13,13,theme->background);
     if(page==settings_child_page&&page!=1){
         framebuffer_draw_line(boot,app_window_x+10,app_window_y+12,app_window_x+17,app_window_y+12,theme->accent);
@@ -1432,19 +1432,19 @@ static void draw_window_chrome(const vally_boot_info *boot,const vally_graphics_
     framebuffer_draw_line(boot,(int)gx,(int)(gy+11),(int)(gx+11),(int)gy,theme->accent);
 }
 static void draw_window_frame(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
-    framebuffer_fill_rect(boot,app_window_x+4,app_window_y+5,app_window_width,app_window_height,0x00070b12);
-    framebuffer_fill_rect(boot,app_window_x,app_window_y,app_window_width,app_window_height,theme->accent);
-    framebuffer_fill_rect(boot,app_window_x+1,app_window_y+1,app_window_width-2,app_window_height-2,theme->background);
-    framebuffer_draw_line(boot,app_window_x+1,app_window_y+app_window_height-2,
-                          app_window_x+app_window_width-2,app_window_y+app_window_height-2,theme->sunlight);
+    fill_round_rect(boot,app_window_x+4,app_window_y+5,app_window_width,app_window_height,9,0x00070b12);
+    fill_round_rect(boot,app_window_x,app_window_y,app_window_width,app_window_height,9,theme->accent);
+    fill_round_rect(boot,app_window_x+1,app_window_y+1,app_window_width-2,app_window_height-2,8,theme->background);
+    framebuffer_draw_line(boot,app_window_x+10,app_window_y+app_window_height-2,
+                          app_window_x+app_window_width-11,app_window_y+app_window_height-2,theme->sunlight);
     draw_window_chrome(boot,theme,page);
 }
 static const char *window_short_name(vally_u32 page){
     switch(page){
-        case 1:return "THEME";case 2:return "PC";case 5:return "ABOUT";
-        case 6:return "SETTINGS";case 7:return "TASKS";case 9:return "NOTES";
-        case 10:return "CLOCK";case 12:return "NETWORK";case 13:return "PROMPT";
-        case 14:return "MEDIA";case 15:return "CAL";case 16:return "CALC";case 17:return "NOTEPAD";case 20:return "USERS";case 21:return "PASSWORD";case 22:return "LOGS";case 23:return "BROWSER";case 24:return "CAMERA";case 25:return "UPDATES";default:return "APP";
+        case 1:return "Theme";case 2:return "PC";case 5:return "About";
+        case 6:return "Settings";case 7:return "Tasks";case 9:return "Files";
+        case 10:return "Clock";case 12:return "Network";case 13:return "Terminal";
+        case 14:return "Audio";case 15:return "Calendar";case 16:return "Calc";case 17:return "Notepad";case 20:return "Users";case 21:return "Password";case 22:return "Logs";case 23:return "Browser";case 24:return "Camera";case 25:return "Updates";default:return "App";
     }
 }
 static void minimize_window(vally_u32 page,vally_u32 x,vally_u32 y,vally_u32 width,vally_u32 height){
@@ -1839,7 +1839,7 @@ static void draw_documents(const vally_boot_info *boot,const vally_graphics_them
     vally_u32 count=fs_list(directory,entries,32),rows=explorer_rows(fb->height),first=explorer_first(selected,fb->height);
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,26,theme->accent);
-    draw_centered_text(boot,9,directory[0]?directory:ui_text("THIS PC","QUESTO PC"),theme->background);
+    draw_centered_text(boot,9,directory[0]?directory:ui_text("This PC","Questo PC"),theme->background);
     if(directory[0])framebuffer_draw_text(boot,7,9,1,"<",theme->background);
     draw_centered_text(boot,38,fs_is_disk_backed()?ui_text("VALLYOS FILES","FILE VALLYOS"):ui_text("RAM ONLY","SOLO RAM"),theme->accent);
     for(vally_u32 row=0;row<rows&&first+row<count;++row){
