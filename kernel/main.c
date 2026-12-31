@@ -1576,6 +1576,63 @@ static void fill_round_rect(const vally_boot_info *boot,vally_u32 x,vally_u32 y,
         framebuffer_fill_circle(boot,(int)(x+width-radius-1),(int)(y+height-radius-1),(int)radius,color);
     }
 }
+static void draw_start_icon(const vally_boot_info *boot,const vally_graphics_theme *theme,
+                            vally_u32 x,vally_u32 y,vally_u32 kind,int selected){
+    vally_u32 plate=selected?theme->background:theme->accent;
+    vally_u32 ink=selected?theme->accent:theme->background;
+    fill_round_rect(boot,x,y,20,20,5,plate);
+    if(kind==0){
+        fill_round_rect(boot,x+5,y+3,10,14,2,ink);
+        for(vally_u32 r=0;r<3;++r)framebuffer_draw_line(boot,x+7,y+7+r*3,x+13,y+7+r*3,plate);
+    }else if(kind==1){
+        framebuffer_fill_rect(boot,x+3,y+7,14,10,ink);
+        framebuffer_fill_rect(boot,x+4,y+5,7,3,ink);
+        framebuffer_draw_line(boot,x+3,y+8,x+17,y+8,plate);
+    }else if(kind==2){
+        framebuffer_draw_circle(boot,x+10,y+10,5,ink);
+        framebuffer_fill_circle(boot,x+10,y+10,2,ink);
+        for(vally_u32 a=0;a<8;++a){
+            int dx=(a==0||a==4)?1:0,dy=(a==2||a==6)?1:0;
+            if(a==1||a==7)dx=1;if(a==3||a==5)dx=-1;
+            if(a==1||a==3)dy=-1;if(a==5||a==7)dy=1;
+            framebuffer_draw_line(boot,x+10+dx*6,y+10+dy*6,x+10+dx*8,y+10+dy*8,ink);
+        }
+    }else if(kind==3){
+        fill_round_rect(boot,x+3,y+4,14,13,2,ink);
+        framebuffer_fill_rect(boot,x+3,y+7,14,2,plate);
+        framebuffer_draw_line(boot,x+7,y+2,x+7,y+6,ink);
+        framebuffer_draw_line(boot,x+13,y+2,x+13,y+6,ink);
+        framebuffer_fill_rect(boot,x+6,y+11,2,2,plate);
+        framebuffer_fill_rect(boot,x+11,y+11,2,2,plate);
+    }else if(kind==4){
+        fill_round_rect(boot,x+4,y+2,12,16,2,ink);
+        framebuffer_fill_rect(boot,x+6,y+4,8,3,plate);
+        for(vally_u32 yy=0;yy<3;++yy)for(vally_u32 xx=0;xx<2;++xx)
+            framebuffer_fill_rect(boot,x+6+xx*5,y+9+yy*3,2,2,plate);
+    }else if(kind==5){
+        framebuffer_draw_circle(boot,x+10,y+10,7,ink);
+        framebuffer_draw_line(boot,x+3,y+10,x+17,y+10,ink);
+        framebuffer_draw_line(boot,x+10,y+3,x+10,y+17,ink);
+        framebuffer_draw_line(boot,x+6,y+4,x+6,y+16,ink);
+        framebuffer_draw_line(boot,x+14,y+4,x+14,y+16,ink);
+    }else if(kind==6){
+        framebuffer_draw_line(boot,x+7,y+4,x+15,y+10,ink);
+        framebuffer_draw_line(boot,x+15,y+10,x+7,y+16,ink);
+        framebuffer_draw_line(boot,x+7,y+16,x+7,y+4,ink);
+    }else if(kind==7){
+        framebuffer_draw_circle(boot,x+10,y+11,6,ink);
+        framebuffer_fill_rect(boot,x+9,y+2,3,9,plate);
+        framebuffer_draw_line(boot,x+10,y+3,x+10,y+10,ink);
+    }else if(kind==8){
+        for(vally_u32 yy=0;yy<2;++yy)for(vally_u32 xx=0;xx<2;++xx)
+            fill_round_rect(boot,x+5+xx*6,y+5+yy*6,4,4,1,ink);
+    }else{
+        fill_round_rect(boot,x+3,y+6,14,10,2,ink);
+        framebuffer_fill_circle(boot,x+10,y+11,3,plate);
+        framebuffer_draw_line(boot,x+6,y+6,x+8,y+4,ink);
+        framebuffer_draw_line(boot,x+8,y+4,x+13,y+4,ink);
+    }
+}
 static void draw_wallpaper(const vally_boot_info *boot,const vally_graphics_theme *theme){
     const vally_framebuffer_info *fb=&boot->framebuffer;
     if(fb->height<300||fb->width<500){framebuffer_clear(boot,theme->background);return;}
@@ -1694,9 +1751,8 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
                           app_index==7?(wide?ui_text("Power / Lock","Blocca / arresto"):ui_text("Back","Indietro")):
                           app_index==8?ui_text("More apps","Altre app"):app_index==9?ui_text("Camera","Fotocamera"):"";
         if(i==selected)framebuffer_fill_rect(boot,menu_x+10,row_y,panel_w-20,row_step-1,theme->accent);
-        vally_u32 icon_x=menu_x+17,icon_y=row_y+(row_step-18)/2;
-        framebuffer_fill_rect(boot,icon_x,icon_y,18,18,i==selected?theme->background:theme->accent);
-        framebuffer_draw_text(boot,icon_x+4,icon_y+2,2,glyphs[app_index],i==selected?theme->accent:theme->background);
+        vally_u32 icon_x=menu_x+17,icon_y=row_y+(row_step-20)/2;
+        draw_start_icon(boot,theme,icon_x,icon_y,app_index,i==selected);
         if(wide)framebuffer_draw_text(boot,menu_x+48,row_y+(row_step-14)/2,2,label,
                      i==selected?theme->background:theme->foreground);
         else draw_limited(boot,menu_x+32,row_y+(row_step-7)/2,panel_w-42,label,
@@ -2424,7 +2480,7 @@ static void explorer_copy(const char *dir,const char *name,vally_u32 mode){
 
 static int desktop_activate(vally_u32 index,vally_u32 *page,const vally_boot_info *boot,
                             char *directory,vally_u32 *selected,vally_u32 *status){
-    vally_fs_entry entries[32];vally_u32 count=fs_list("DESKTOP",entries,32);
+    vally_fs_entry entries[32];vally_u32 count=fs_list("DESKTOP",entries,16);
     if(index==count){
         copy_text(directory,"$TRASH",VALLY_FS_NAME_CAPACITY);*selected=0;
         focus_application(9,page,boot);*status=0;return 1;
