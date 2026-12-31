@@ -13,6 +13,7 @@
 #include "interrupts.h"
 #include "mouse.h"
 #include "fs.h"
+#include "partition.h"
 #include "ide_disk.h"
 #include "pcnet.h"
 #include "network.h"
@@ -2343,6 +2344,10 @@ void kernel_main(const vally_boot_info *boot_info) {
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_STORAGE);
     ide_available=(vally_u32)ide_disk_init();
     kernel_debug_marker(ide_available?"VALLY_IDE_PRESENT":"VALLY_IDE_MISSING");
+    vally_partition_scan_result partition_status=partition_scan();
+    kernel_debug_marker(partition_status==VALLY_PARTITION_SCAN_GPT?"VALLY_GPT_VALID":"VALLY_GPT_INVALID");
+    vally_partition data_partition;
+    kernel_debug_marker(partition_find_vally_data(&data_partition)?"VALLY_DATA_PARTITION_FOUND":"VALLY_DATA_PARTITION_MISSING");
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING PCNET",72);
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
