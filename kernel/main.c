@@ -2017,8 +2017,8 @@ static void draw_setup(const vally_boot_info *boot, const vally_graphics_theme *
     while (password[password_length]) ++password_length;
     while (confirmation[confirmation_length]) ++confirmation_length;
     framebuffer_clear(boot, theme->background);
-    vally_u32 card_width=fb->width<460?fb->width-16:444;
-    vally_u32 card_x=(fb->width-card_width)/2;
+    vally_u32 card_width=boot->framebuffer.width<460?boot->framebuffer.width-16:444;
+    vally_u32 card_x=(boot->framebuffer.width-card_width)/2;
     vally_u32 card_y=top>28?top-28:0;
     framebuffer_fill_rect(boot,card_x+4,card_y+5,card_width,170,0x00070b12);
     framebuffer_fill_rect(boot,card_x,card_y,card_width,170,theme->accent);
