@@ -82,6 +82,8 @@ static void minimize_window(vally_u32 page,vally_u32 x,vally_u32 y,vally_u32 wid
 static void remove_minimized_window(vally_u32 index);
 static const char *ui_text(const char *en,const char *it){return ui_language?it:en;}
 static vally_u32 append_value(char *text,vally_u32 pos,vally_u64 value);
+static void fill_round_rect(const vally_boot_info *boot,vally_u32 x,vally_u32 y,
+                            vally_u32 width,vally_u32 height,vally_u32 radius,vally_u32 color);
 static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page);
 static void draw_startup_splash(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *status,vally_u32 progress);
 
