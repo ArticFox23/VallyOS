@@ -2333,6 +2333,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING IDE DISK",68);
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_STORAGE);
     ide_available=(vally_u32)ide_disk_init();
+    kernel_debug_marker(ide_available?"VALLY_IDE_PRESENT":"VALLY_IDE_MISSING");
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING PCNET",72);
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_NETWORK);
@@ -2340,7 +2341,9 @@ void kernel_main(const vally_boot_info *boot_info) {
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING FILE SYSTEM",76);
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_STORAGE);
-    fs_init();context_load();
+    (void)fs_init();
+    kernel_debug_marker(fs_is_disk_backed()?"VALLY_FS_DISK_BACKED":"VALLY_FS_RAM_FALLBACK");
+    context_load();
     char update_saved=0;if(fs_read("","UPDATE.CFG",&update_saved,1)==1&&(unsigned char)update_saved<3)update_channel=(unsigned char)update_saved;
     if(fs_is_disk_backed())kernel_debug_marker("VALLY_VOFS_DISK_READY");
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
