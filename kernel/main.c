@@ -1562,6 +1562,7 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
                       (char)('0'+now.month/10),(char)('0'+now.month%10),0};
         framebuffer_draw_text(boot,fb->width-68,y+17,1,date,theme->foreground);
     }
+    framebuffer_draw_text(boot,fb->width-68,y+4,1,clock,theme->sunlight);
     framebuffer_draw_text(boot,fb->width-28,y+4,1,network_configured?"NET":"--",
                           network_configured?theme->sunlight:theme->foreground);
     framebuffer_draw_text(boot,fb->width-28,y+17,1,ui_language?"IT":"EN",theme->sunlight);
