@@ -86,10 +86,11 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
 static void draw_startup_splash(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *status,vally_u32 progress);
 
 static const vally_graphics_theme kernel_themes[] = {
-    { 0x00141f33, 0x00f1f3f5, 0x0038add0, 0x00916c46, 0x00f9b83f, 0x00ee6677 },
-    { 0x00f6f6f4, 0x00656565, 0x0038add0, 0x00916c46, 0x00f9b83f, 0x00d74747 },
-    { 0x00150f05, 0x00f9b83f, 0x00d49225, 0x00916c46, 0x00ffc24b, 0x00ee6677 },
-    { 0x00000000, 0x00ffffff, 0x0000ffff, 0x00ffffff, 0x00ffe04a, 0x00ff6666 }
+    /* Royal navy, parchment and restrained brass for the default VallyOS finish. */
+    { 0x00151b28, 0x00f2ebdd, 0x00c6a15b, 0x002a3547, 0x00d6b66c, 0x00ce776d },
+    { 0x00f5f0e6, 0x00312d28, 0x00866a36, 0x00e8dfd0, 0x00bc984e, 0x009a413a },
+    { 0x0016100d, 0x00eaddc6, 0x00b78c4b, 0x0035271d, 0x00d8af5a, 0x00ce776d },
+    { 0x00000000, 0x00ffffff, 0x00ffd166, 0x00ffffff, 0x00ffdb70, 0x00ff6b6b }
 };
 static const vally_boot_info *password_ui_boot;
 static const vally_graphics_theme *password_ui_theme;
@@ -104,7 +105,7 @@ static void password_progress(vally_u32 done,vally_u32 total){
     framebuffer_fill_rect(password_ui_boot,x,y,200*done/total,4,password_ui_theme->accent);
 }
 static const char *kernel_theme_names[] = {
-    "MIDNIGHT BLUE", "SOFT LIGHT", "WARM AMBER", "HIGH CONTRAST"
+    "ROYAL NAVY", "IVORY AND BRASS", "WALNUT GOLD", "HIGH CONTRAST"
 };
 #define KERNEL_THEME_COUNT VALLY_THEME_COUNT
 
@@ -1384,9 +1385,11 @@ static void draw_window_chrome(const vally_boot_info *boot,const vally_graphics_
     framebuffer_draw_line(boot,(int)gx,(int)(gy+11),(int)(gx+11),(int)gy,theme->accent);
 }
 static void draw_window_frame(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
-    framebuffer_fill_rect(boot,app_window_x+3,app_window_y+4,app_window_width,app_window_height,0x00091220);
+    framebuffer_fill_rect(boot,app_window_x+4,app_window_y+5,app_window_width,app_window_height,0x00070b12);
     framebuffer_fill_rect(boot,app_window_x,app_window_y,app_window_width,app_window_height,theme->accent);
     framebuffer_fill_rect(boot,app_window_x+1,app_window_y+1,app_window_width-2,app_window_height-2,theme->background);
+    framebuffer_draw_line(boot,app_window_x+1,app_window_y+app_window_height-2,
+                          app_window_x+app_window_width-2,app_window_y+app_window_height-2,theme->sunlight);
     draw_window_chrome(boot,theme,page);
 }
 static const char *window_short_name(vally_u32 page){
@@ -1482,15 +1485,15 @@ static int activate_taskbar_window(vally_u32 mouse_x,vally_u32 screen_width,vall
 static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 page){
     const vally_framebuffer_info *fb=&boot->framebuffer;
     vally_u32 y=fb->height-22;
-    framebuffer_fill_rect(boot,0,y,fb->width,22,theme->background);
-    framebuffer_fill_rect(boot,0,y,fb->width,1,theme->accent);
+    framebuffer_fill_rect(boot,0,y,fb->width,22,theme->mountain);
+    framebuffer_fill_rect(boot,0,y,fb->width,2,theme->accent);
     vally_system_time now={0};
     char clock[6]={'-','-',':','-','-',0};
     if(efi_get_time(&now)){
         clock[0]=(char)('0'+now.hour/10);clock[1]=(char)('0'+now.hour%10);
         clock[3]=(char)('0'+now.minute/10);clock[4]=(char)('0'+now.minute%10);
     }
-    framebuffer_draw_text(boot,10,y+2,1,clock,theme->foreground);
+    framebuffer_draw_text(boot,10,y+2,1,clock,theme->sunlight);
     if(efi_get_time(&now)){
         char date[6]={(char)('0'+now.day/10),(char)('0'+now.day%10),' ',
                       (char)('0'+now.month/10),(char)('0'+now.month%10),0};
@@ -1503,22 +1506,23 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
         next_x+=58;
     }
     for(vally_u32 i=0;i<visible_count&&next_x+58<fb->width-76;++i){
-        framebuffer_fill_rect(boot,next_x,y+3,54,16,theme->foreground);
-        framebuffer_fill_rect(boot,next_x+1,y+4,52,14,theme->background);
+        framebuffer_fill_rect(boot,next_x,y+3,54,16,theme->accent);
+        framebuffer_fill_rect(boot,next_x+1,y+4,52,14,theme->mountain);
         framebuffer_draw_text(boot,next_x+3,y+8,1,window_short_name(visible_pages[i]),theme->foreground);
         next_x+=58;
     }
     for(vally_u32 i=0;i<minimized_count&&next_x+58<fb->width-76;++i){
-        framebuffer_fill_rect(boot,next_x,y+3,54,16,theme->foreground);
-        framebuffer_fill_rect(boot,next_x+1,y+4,52,14,theme->background);
+        framebuffer_fill_rect(boot,next_x,y+3,54,16,theme->accent);
+        framebuffer_fill_rect(boot,next_x+1,y+4,52,14,theme->mountain);
         framebuffer_draw_text(boot,next_x+3,y+8,1,window_short_name(minimized_pages[i]),theme->foreground);
         next_x+=58;
     }
     framebuffer_fill_rect(boot,fb->width-68,y+2,60,18,theme->accent);
+    framebuffer_draw_line(boot,fb->width-67,y+3,fb->width-9,y+3,theme->sunlight);
     framebuffer_draw_text(boot,fb->width-56,y+8,1,ui_text("START","START"),theme->background);
-    framebuffer_draw_text(boot,44,y+8,1,keyboard_caps_lock_enabled()?"CAPS+":"CAPS-",keyboard_caps_lock_enabled()?theme->accent:theme->foreground);
+    framebuffer_draw_text(boot,44,y+8,1,keyboard_caps_lock_enabled()?"CAPS+":"CAPS-",
+                          keyboard_caps_lock_enabled()?theme->sunlight:theme->foreground);
 }
-
 static void draw_startup_splash(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *status,vally_u32 progress){
     const vally_framebuffer_info *fb=&boot->framebuffer;
     framebuffer_clear(boot,theme->background);
@@ -1550,23 +1554,28 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
     vally_u32 columns=fb->width>48?(fb->width-24)/120:1;
     if(!columns)columns=1;
     framebuffer_clear(boot,theme->background);
-    framebuffer_fill_rect(boot,0,0,fb->width,30,theme->accent);
-    framebuffer_draw_text(boot,14,11,1,"VALLYOS",theme->background);
+    framebuffer_fill_rect(boot,0,0,fb->width,34,theme->mountain);
+    framebuffer_fill_rect(boot,0,32,fb->width,2,theme->accent);
+    framebuffer_draw_text(boot,14,10,2,"VALLYOS",theme->sunlight);
+    if(fb->width>300)
+        draw_limited(boot,112,13,fb->width-126,"PRINCIPATO DI EISVERNA",theme->foreground);
+    framebuffer_fill_rect(boot,6,42,1,fb->height-68,theme->mountain);
+    framebuffer_fill_rect(boot,fb->width-7,42,1,fb->height-68,theme->mountain);
     for(vally_u32 i=0;i<count;++i){
         vally_u32 x=12+(i%columns)*120,y=42+(i/columns)*58;
         if(y+48>=fb->height-24)break;
-        if(i==selected_menu)framebuffer_fill_rect(boot,x,y,112,52,theme->accent);
-        framebuffer_fill_rect(boot,x+5,y+5,20,17,theme->sunlight);
-        if(entries[i].is_directory)framebuffer_fill_rect(boot,x+8,y+2,9,4,theme->sunlight);
-        framebuffer_draw_text(boot,x+12,y+10,1,entries[i].is_directory?"D":"F",theme->background);
+        framebuffer_fill_rect(boot,x,y,112,48,i==selected_menu?theme->accent:theme->mountain);
+        framebuffer_fill_rect(boot,x+1,y+1,110,46,i==selected_menu?theme->accent:theme->background);
+        framebuffer_fill_rect(boot,x+8,y+13,24,20,theme->sunlight);
+        if(entries[i].is_directory)framebuffer_fill_rect(boot,x+11,y+10,10,4,theme->sunlight);
+        framebuffer_draw_text(boot,x+16,y+20,1,entries[i].is_directory?"D":"F",theme->background);
         char label[17];vally_u32 n=0;
         while(n<16&&entries[i].name[n]){label[n]=entries[i].name[n];++n;}label[n]=0;
-        framebuffer_draw_text(boot,x+31,y+10,1,label,i==selected_menu?theme->background:theme->foreground);
+        framebuffer_draw_text(boot,x+39,y+20,1,label,i==selected_menu?theme->background:theme->foreground);
     }
     draw_taskbar(boot,theme,0);
     draw_mouse_cursor(boot,theme);
 }
-
 static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected,const char *username){
     const vally_framebuffer_info *fb=&boot->framebuffer;
     static const char *en[]={"NOTEPAD","FILE EXPLORER","SETTINGS","CALENDAR","CALCULATOR","WEB BROWSER","MEDIA PLAYER"};
@@ -1577,8 +1586,9 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
     vally_u32 menu_x=fb->width-panel_w-8,menu_y=fb->height-22-panel_h;
     framebuffer_fill_rect(boot,menu_x+3,menu_y+4,panel_w,panel_h,0x00091220);
     framebuffer_fill_rect(boot,menu_x,menu_y,panel_w,panel_h,theme->accent);
-    framebuffer_fill_rect(boot,menu_x+1,menu_y+1,panel_w-2,panel_h-2,theme->background);
-    draw_centered_text(boot,menu_y+5,ui_text("PINNED APPS","APP FISSATE"),theme->accent);
+    framebuffer_fill_rect(boot,menu_x+1,menu_y+1,panel_w-2,panel_h-2,theme->mountain);
+    framebuffer_fill_rect(boot,menu_x+2,menu_y+2,panel_w-4,panel_h-4,theme->background);
+    draw_centered_text(boot,menu_y+5,ui_text("PINNED APPS","APP FISSATE"),theme->sunlight);
     vally_u32 row_top=menu_y+(wide?36:19);
     for(vally_u32 i=0;i<item_count;++i){
         vally_u32 row_y=row_top+i*14,app_index=wide?(i==7?9:i==8?7:i):
@@ -2005,6 +2015,14 @@ static void draw_setup(const vally_boot_info *boot, const vally_graphics_theme *
     while (password[password_length]) ++password_length;
     while (confirmation[confirmation_length]) ++confirmation_length;
     framebuffer_clear(boot, theme->background);
+    vally_u32 card_width=fb->width<460?fb->width-16:444;
+    vally_u32 card_x=(fb->width-card_width)/2;
+    vally_u32 card_y=top>28?top-28:0;
+    framebuffer_fill_rect(boot,card_x+4,card_y+5,card_width,170,0x00070b12);
+    framebuffer_fill_rect(boot,card_x,card_y,card_width,170,theme->accent);
+    framebuffer_fill_rect(boot,card_x+1,card_y+1,card_width-2,168,theme->mountain);
+    framebuffer_fill_rect(boot,card_x+2,card_y+2,card_width-4,166,theme->background);
+    framebuffer_fill_rect(boot,card_x+2,card_y+2,card_width-4,2,theme->sunlight);
     draw_centered_text(boot, top, "CREATE YOUR USER", theme->accent);
     draw_field(boot, theme, top + 14, "USER NAME", username, 0, 0, field == 0);
     draw_field(boot, theme, top + 40, "PASSWORD", password, password_length, 1, field == 1);
@@ -2030,6 +2048,14 @@ static void draw_login(const vally_boot_info *boot, const vally_graphics_theme *
     vally_u32 field_width = 260;
     vally_u32 field_x = (fb->width - field_width) / 2;
     framebuffer_clear(boot, theme->background);
+    vally_u32 card_width=fb->width<460?fb->width-16:444;
+    vally_u32 card_x=(fb->width-card_width)/2;
+    vally_u32 card_y=top>28?top-28:0;
+    framebuffer_fill_rect(boot,card_x+4,card_y+5,card_width,154,0x00070b12);
+    framebuffer_fill_rect(boot,card_x,card_y,card_width,154,theme->accent);
+    framebuffer_fill_rect(boot,card_x+1,card_y+1,card_width-2,152,theme->mountain);
+    framebuffer_fill_rect(boot,card_x+2,card_y+2,card_width-4,150,theme->background);
+    framebuffer_fill_rect(boot,card_x+2,card_y+2,card_width-4,2,theme->sunlight);
     draw_centered_text(boot, top, "VALLYOS", theme->accent);
     draw_centered_text(boot, top + 18, username, theme->foreground);
     framebuffer_fill_rect(boot, fb->width / 2 - 80, top + 31, 160, 2, theme->accent);
