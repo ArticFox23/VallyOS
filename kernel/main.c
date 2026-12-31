@@ -3929,9 +3929,9 @@ void kernel_main(const vally_boot_info *boot_info) {
                     RENDER_ACTIVE_WINDOW();
                     continue;
                 }
-                vally_u32 app_index=boot_info->framebuffer.height>=226?(start_selected==7?9:start_selected==8?7:start_selected):
+                vally_u32 app_index=boot_info->framebuffer.height>=400?(start_selected==7?9:start_selected==8?7:start_selected):
                     start_menu_page?(start_selected<2?start_selected+5:start_selected==2?9:7):start_selected;
-                if(boot_info->framebuffer.height>=226&&app_index==7){
+                if(boot_info->framebuffer.height>=400&&app_index==7){
                     power_return_page=0;power_selected=0;page=11;
                     draw_power_options(boot_info,&kernel_themes[theme_index],power_selected);continue;
                 }
