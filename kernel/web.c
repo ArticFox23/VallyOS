@@ -452,7 +452,7 @@ int web_is_iso_url(const char *url){
 /* Download a bounded ISO image into owned pages. Only complete, recognizable
    ISO 9660 images are written. Redirects use the same HTTPS policy as browsing. */
 int web_download_iso(const char *url){
-    enum { CAP=16*1024*1024, HEADER_ALLOWANCE=65536 };
+    enum { CAP=64*1024*1024, HEADER_ALLOWANCE=65536 };
     const vally_u64 pages=(CAP+HEADER_ALLOWANCE)/4096;
     char working[WEB_URL_CAP];copy_string(working,url,sizeof(working));
     copy_string(status_text,"DOWNLOADING ISO",sizeof(status_text));
