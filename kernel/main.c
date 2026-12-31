@@ -54,7 +54,9 @@ static vally_u32 fs_context,fs_context_selected;
 static char fs_context_name[VALLY_FS_NAME_CAPACITY];
 static vally_u32 startup_timer_hz = VALLY_TIMER_HZ;
 static vally_u32 prompt_cursor,login_text_cursor,setup_text_cursor;
-static vally_u32 cursor_saved[8][8];
+#define MOUSE_CURSOR_WIDTH 20
+#define MOUSE_CURSOR_HEIGHT 28
+static vally_u32 cursor_saved[MOUSE_CURSOR_HEIGHT][MOUSE_CURSOR_WIDTH];
 static char notepad_content[4032],notepad_name[VALLY_FS_NAME_CAPACITY],notepad_directory[VALLY_FS_NAME_CAPACITY];
 static vally_u32 notepad_length,notepad_status=1,notepad_runtime_error,notepad_cursor,last_file_click_index=~0U,notepad_process;
 static char clipboard_name[VALLY_FS_NAME_CAPACITY],clipboard_dir[VALLY_FS_NAME_CAPACITY];
@@ -452,10 +454,28 @@ static void draw_clock_settings(const vally_boot_info *boot,const vally_graphics
     draw_centered_text(boot,fb->height-13,ui_text("LEFT RIGHT FIELD UP DOWN CHANGE ENTER SAVE","SX DX CAMPO SU GIU CAMBIA INVIO SALVA"),theme->background);
 }
 
+static int mouse_cursor_span(int y,int *left,int *right){
+    if(y<0||y>=MOUSE_CURSOR_HEIGHT)return 0;
+    if(y<=12){*left=1;*right=y+1;return 1;}
+    if(y==13){*left=1;*right=14;return 1;}
+    if(y==14){*left=1;*right=11;return 1;}
+    if(y==15){*left=2;*right=11;return 1;}
+    if(y<=20){*left=6;*right=11;return 1;}
+    if(y==21){*left=7;*right=12;return 1;}
+    if(y==22){*left=8;*right=13;return 1;}
+    if(y==23){*left=9;*right=14;return 1;}
+    if(y==24){*left=10;*right=15;return 1;}
+    if(y==25){*left=11;*right=16;return 1;}
+    if(y==26){*left=12;*right=17;return 1;}
+    *left=13;*right=18;return 1;
+}
+static int mouse_cursor_contains(int x,int y){
+    int left=0,right=0;return mouse_cursor_span(y,&left,&right)&&x>=left&&x<=right;
+}
 static void erase_mouse_cursor(const vally_boot_info *boot){
     if(!cursor_drawn)return;
     const vally_framebuffer_info *fb=&boot->framebuffer;
-    for(vally_u32 y=0;y<8;++y)for(vally_u32 x=0;x<8;++x){
+    for(vally_u32 y=0;y<MOUSE_CURSOR_HEIGHT;++y)for(vally_u32 x=0;x<MOUSE_CURSOR_WIDTH;++x){
         vally_u64 index=(vally_u64)(cursor_saved_y+y)*fb->pixels_per_scanline+cursor_saved_x+x;
         if(cursor_saved_x+x<fb->width&&cursor_saved_y+y<fb->height&&index<fb->buffer_size/4)
             framebuffer_put_pixel(boot,cursor_saved_x+x,cursor_saved_y+y,cursor_saved[y][x]);
@@ -463,18 +483,32 @@ static void erase_mouse_cursor(const vally_boot_info *boot){
     cursor_drawn=0;
 }
 static void draw_mouse_cursor(const vally_boot_info *boot,const vally_graphics_theme *theme){
+    (void)theme;
     if(!mouse_enabled)return;
     const vally_framebuffer_info *fb=&boot->framebuffer;
     erase_mouse_cursor(boot);
     cursor_saved_x=mouse_state.x;cursor_saved_y=mouse_state.y;
-    for(vally_u32 y=0;y<8;++y)for(vally_u32 x=0;x<8;++x){
+    for(vally_u32 y=0;y<MOUSE_CURSOR_HEIGHT;++y)for(vally_u32 x=0;x<MOUSE_CURSOR_WIDTH;++x){
         vally_u32 px=cursor_saved_x+x,py=cursor_saved_y+y;
         vally_u64 index=(vally_u64)py*fb->pixels_per_scanline+px;
-        if(px>=fb->width||py>=fb->height||index>=fb->buffer_size/4)continue;
-        cursor_saved[y][x]=framebuffer_get_pixel(boot,px,py);
-        if((y==0&&x<2)||(x==0&&y<7)||(x==1&&y==1)||(y==2&&x==2)||
-           (y==3&&x==3)||(y==4&&x==4)||(y==5&&x==5))
-            framebuffer_put_pixel(boot,px,py,theme->foreground);
+        if(px<fb->width&&py<fb->height&&index<fb->buffer_size/4)
+            cursor_saved[y][x]=framebuffer_get_pixel(boot,px,py);
+    }
+    /* Dark offset shadow, dark outline, and ivory center remain visible on any wallpaper. */
+    for(vally_u32 y=0;y<MOUSE_CURSOR_HEIGHT;++y)for(vally_u32 x=0;x<MOUSE_CURSOR_WIDTH;++x){
+        vally_u32 px=cursor_saved_x+x,py=cursor_saved_y+y;
+        if(px>=fb->width||py>=fb->height)continue;
+        int inside=mouse_cursor_contains((int)x,(int)y);
+        int shadow=mouse_cursor_contains((int)x-2,(int)y-2);
+        vally_u32 color=0;
+        if(shadow&&!inside)color=0x00101927;
+        if(inside){
+            int edge=!mouse_cursor_contains((int)x-1,(int)y)||!mouse_cursor_contains((int)x+1,(int)y)||
+                     !mouse_cursor_contains((int)x,(int)y-1)||!mouse_cursor_contains((int)x,(int)y+1);
+            color=edge?0x00101927:0x00fffdf7;
+            if(!edge&&x>5&&x<11&&y>5&&y<12)color=0x00d7b76c;
+        }
+        if(color)framebuffer_put_pixel(boot,px,py,color);
     }
     cursor_drawn=1;
 }
@@ -1666,15 +1700,27 @@ static void draw_wallpaper(const vally_boot_info *boot,const vally_graphics_them
     const unsigned short *image=wallpaper_index?vally_wallpaper_palace_rgb565:vally_wallpaper_rgb565;
     vally_u32 image_w=VALLY_WALLPAPER_WIDTH,image_h=VALLY_WALLPAPER_HEIGHT;
     vally_u32 draw_w=fb->width,draw_h=fb->height>30?fb->height-30:fb->height;
-    for(vally_u32 sy=0;sy<image_h;++sy){
-        vally_u32 y0=(vally_u64)sy*draw_h/image_h,y1=(vally_u64)(sy+1)*draw_h/image_h;
-        if(y1<=y0)y1=y0+1;
-        for(vally_u32 sx=0;sx<image_w;++sx){
-            vally_u32 x0=(vally_u64)sx*draw_w/image_w,x1=(vally_u64)(sx+1)*draw_w/image_w;
-            if(x1<=x0)x1=x0+1;
-            unsigned short p=image[sy*image_w+sx];
-            vally_u32 red=((p>>11)&31)*255/31,green=((p>>5)&63)*255/63,blue=(p&31)*255/31;
-            framebuffer_fill_rect(boot,x0,y0,x1-x0,y1-y0,(red<<16)|(green<<8)|blue);
+    for(vally_u32 y=0;y<draw_h;++y){
+        vally_u64 fy=draw_h>1?(vally_u64)y*(image_h-1)*256/(draw_h-1):0;
+        vally_u32 sy=(vally_u32)(fy>>8),sy1=sy+1<image_h?sy+1:sy,wy=(vally_u32)(fy&255);
+        for(vally_u32 x=0;x<draw_w;++x){
+            vally_u64 fx=draw_w>1?(vally_u64)x*(image_w-1)*256/(draw_w-1):0;
+            vally_u32 sx=(vally_u32)(fx>>8),sx1=sx+1<image_w?sx+1:sx,wx=(vally_u32)(fx&255);
+            unsigned short p00=image[sy*image_w+sx],p10=image[sy*image_w+sx1];
+            unsigned short p01=image[sy1*image_w+sx],p11=image[sy1*image_w+sx1];
+            vally_u32 r00=((p00>>11)&31)*255/31,r10=((p10>>11)&31)*255/31;
+            vally_u32 r01=((p01>>11)&31)*255/31,r11=((p11>>11)&31)*255/31;
+            vally_u32 g00=((p00>>5)&63)*255/63,g10=((p10>>5)&63)*255/63;
+            vally_u32 g01=((p01>>5)&63)*255/63,g11=((p11>>5)&63)*255/63;
+            vally_u32 b00=(p00&31)*255/31,b10=(p10&31)*255/31;
+            vally_u32 b01=(p01&31)*255/31,b11=(p11&31)*255/31;
+            vally_u32 top_r=(r00*(256-wx)+r10*wx)>>8,bot_r=(r01*(256-wx)+r11*wx)>>8;
+            vally_u32 top_g=(g00*(256-wx)+g10*wx)>>8,bot_g=(g01*(256-wx)+g11*wx)>>8;
+            vally_u32 top_b=(b00*(256-wx)+b10*wx)>>8,bot_b=(b01*(256-wx)+b11*wx)>>8;
+            vally_u32 red=(top_r*(256-wy)+bot_r*wy)>>8;
+            vally_u32 green=(top_g*(256-wy)+bot_g*wy)>>8;
+            vally_u32 blue=(top_b*(256-wy)+bot_b*wy)>>8;
+            framebuffer_put_pixel(boot,x,y,(red<<16)|(green<<8)|blue);
         }
     }
 }
