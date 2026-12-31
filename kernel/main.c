@@ -398,19 +398,20 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
     }else{
         for(vally_u32 g=0;g<5;++g){
             vally_u32 y=32+g*15;
-            if(g==group)framebuffer_fill_rect(boot,4,y,split>8?split-8:1,14,theme->accent);
+            if(g==group)fill_round_rect(boot,4,y,split>8?split-8:1,14,4,theme->mountain);
             draw_limited(boot,8,y+3,split>14?split-14:1,groups[lang][g],g==group?theme->background:theme->foreground);
         }
         draw_limited(boot,split+8,31,fb->width-split-16,groups[lang][group],theme->accent);
         vally_u32 first=settings_first(selected,fb->height),rows=settings_rows(fb->height,28);
         for(vally_u32 j=0;j<rows&&first+j<13&&settings_items[group][first+j]<22;++j){
             vally_u32 item=settings_items[group][first+j],y=48+j*28;
-            framebuffer_fill_rect(boot,split+4,y,fb->width-split-10,26,item==selected?theme->accent:theme->mountain);
-            if(item!=selected)framebuffer_fill_rect(boot,split+5,y+1,fb->width-split-12,24,theme->background);
-            if(item==selected)framebuffer_fill_rect(boot,split+4,y+3,3,20,theme->foreground);
+            fill_round_rect(boot,split+4,y,fb->width-split-10,26,5,
+                            item==selected?theme->mountain:theme->background);
+            if(item==selected)fill_round_rect(boot,split+4,y+4,3,18,1,theme->sunlight);
             vally_u32 c=item==selected?theme->background:theme->foreground;
-            draw_limited(boot,split+10,y+3,fb->width-split-20,labels[lang][item],c);
-            draw_limited(boot,split+10,y+14,fb->width-split-20,descriptions[lang][item],c);
+            draw_limited(boot,split+12,y+3,fb->width-split-22,labels[lang][item],c);
+            draw_limited(boot,split+12,y+14,fb->width-split-22,descriptions[lang][item],
+                         item==selected?theme->sunlight:c);
         }
     }
     framebuffer_fill_rect(boot,0,fb->height-18,fb->width,18,theme->accent);
@@ -495,21 +496,14 @@ static void draw_mouse_cursor(const vally_boot_info *boot,const vally_graphics_t
         if(px<fb->width&&py<fb->height&&index<fb->buffer_size/4)
             cursor_saved[y][x]=framebuffer_get_pixel(boot,px,py);
     }
-    /* Dark offset shadow, dark outline, and ivory center remain visible on any wallpaper. */
+    /* A clean ivory arrow with a dark outline; no offset trail or decoration. */
     for(vally_u32 y=0;y<MOUSE_CURSOR_HEIGHT;++y)for(vally_u32 x=0;x<MOUSE_CURSOR_WIDTH;++x){
         vally_u32 px=cursor_saved_x+x,py=cursor_saved_y+y;
         if(px>=fb->width||py>=fb->height)continue;
-        int inside=mouse_cursor_contains((int)x,(int)y);
-        int shadow=mouse_cursor_contains((int)x-2,(int)y-2);
-        vally_u32 color=0;
-        if(shadow&&!inside)color=0x00101927;
-        if(inside){
-            int edge=!mouse_cursor_contains((int)x-1,(int)y)||!mouse_cursor_contains((int)x+1,(int)y)||
-                     !mouse_cursor_contains((int)x,(int)y-1)||!mouse_cursor_contains((int)x,(int)y+1);
-            color=edge?0x00101927:0x00fffdf7;
-            if(!edge&&x>5&&x<11&&y>5&&y<12)color=0x00d7b76c;
-        }
-        if(color)framebuffer_put_pixel(boot,px,py,color);
+        if(!mouse_cursor_contains((int)x,(int)y))continue;
+        int edge=!mouse_cursor_contains((int)x-1,(int)y)||!mouse_cursor_contains((int)x+1,(int)y)||
+                 !mouse_cursor_contains((int)x,(int)y-1)||!mouse_cursor_contains((int)x,(int)y+1);
+        framebuffer_put_pixel(boot,px,py,edge?0x00101927:0x00fffdf7);
     }
     cursor_drawn=1;
 }
@@ -1563,12 +1557,14 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
         clock[0]=(char)('0'+now.hour/10);clock[1]=(char)('0'+now.hour%10);
         clock[3]=(char)('0'+now.minute/10);clock[4]=(char)('0'+now.minute%10);
     }
-    framebuffer_draw_text(boot,10,y+4,1,clock,theme->sunlight);
     if(efi_get_time(&now)){
-        char date[6]={(char)('0'+now.day/10),(char)('0'+now.day%10),' ',
+        char date[6]={(char)('0'+now.day/10),(char)('0'+now.day%10),'.',
                       (char)('0'+now.month/10),(char)('0'+now.month%10),0};
-        framebuffer_draw_text(boot,10,y+17,1,date,theme->foreground);
+        framebuffer_draw_text(boot,fb->width-68,y+17,1,date,theme->foreground);
     }
+    framebuffer_draw_text(boot,fb->width-28,y+4,1,network_configured?"NET":"--",
+                          network_configured?theme->sunlight:theme->foreground);
+    framebuffer_draw_text(boot,fb->width-28,y+17,1,ui_language?"IT":"EN",theme->sunlight);
     vally_u32 next_x=184;
     if(page){
         fill_round_rect(boot,next_x,y+3,58,23,6,theme->accent);
@@ -1588,12 +1584,7 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
         framebuffer_draw_text(boot,next_x+5,y+12,1,window_short_name(minimized_pages[i]),theme->foreground);
         next_x+=58;
     }
-    framebuffer_draw_text(boot,fb->width-64,y+7,1,keyboard_caps_lock_enabled()?"CAPS":"IT",
-                          keyboard_caps_lock_enabled()?theme->sunlight:theme->foreground);
-    framebuffer_draw_text(boot,fb->width-40,y+7,1,network_configured?"NET":"--",
-                          network_configured?theme->sunlight:theme->foreground);
-    framebuffer_draw_text(boot,fb->width-64,y+18,1,clock,theme->foreground);
-    framebuffer_draw_text(boot,fb->width-40,y+18,1,"EIS",theme->sunlight);
+    framebuffer_draw_text(boot,fb->width-68,y+4,1,clock,theme->sunlight);
 }
 static void draw_startup_splash(const vally_boot_info *boot,const vally_graphics_theme *theme,const char *status,vally_u32 progress){
     const vally_framebuffer_info *fb=&boot->framebuffer;
@@ -1821,7 +1812,7 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
     vally_u32 wide=fb->height>=400;
     vally_u32 panel_w=wide?320:204,panel_h=wide?286:132;
     vally_u32 item_count=wide?9:start_menu_page?4:6;
-    vally_u32 menu_x=fb->width-panel_w-8,menu_y=fb->height-30-panel_h;
+    vally_u32 menu_x=12,menu_y=fb->height-30-panel_h;
     fill_round_rect(boot,menu_x+4,menu_y+5,panel_w,panel_h,12,0x00070b12);
     fill_round_rect(boot,menu_x,menu_y,panel_w,panel_h,12,theme->accent);
     fill_round_rect(boot,menu_x+1,menu_y+1,panel_w-2,panel_h-2,11,theme->mountain);
