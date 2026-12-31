@@ -1221,6 +1221,8 @@ static void draw_update_center(const vally_boot_info *boot,const vally_graphics_
     const vally_framebuffer_info *fb=&boot->framebuffer;
     static const char *names[2][3]={{"Stable","Beta","Insider"},{"Stabile","Beta","Insider"}};
     static const char *branches[3]={"main","beta","deve"};
+    const char *status=web_status();
+    if(!status||!status[0])status=ui_text("Ready to check for updates.","Pronto a cercare aggiornamenti.");
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,32,theme->accent);
     draw_centered_text(boot,12,ui_text("VALLYOS UPDATE CENTER","CENTRO AGGIORNAMENTI VALLYOS"),theme->background);
@@ -1231,20 +1233,20 @@ static void draw_update_center(const vally_boot_info *boot,const vally_graphics_
     vally_u32 card_x=20,card_y=112,card_w=fb->width>40?fb->width-40:1;
     framebuffer_fill_rect(boot,card_x,card_y,card_w,76,theme->mountain);
     framebuffer_draw_text(boot,card_x+12,card_y+14,1,
-        ui_text("CHECK OPENS THE OFFICIAL GITHUB RELEASES IN THE BROWSER",
+        ui_text("CHECK OPENS OFFICIAL GITHUB RELEASES IN THE BROWSER",
                 "CONTROLLA LE RELEASE UFFICIALI DI GITHUB NEL BROWSER"),theme->foreground);
     framebuffer_draw_text(boot,card_x+12,card_y+34,1,
-        ui_text("Download and installation are not automatic yet.",
-                "Download e installazione automatici non sono ancora attivi."),theme->foreground);
+        ui_text("Stable ISO downloads directly. Beta and Insider open their release list.",
+                "Stable scarica direttamente. Beta e Insider aprono la lista release."),theme->foreground);
     framebuffer_draw_text(boot,card_x+12,card_y+54,1,
-        ui_text("Signed boot and rollback protection are required first.",
-                "Prima servono avvio firmato e protezione rollback."),theme->foreground);
+        ui_text("The downloaded ISO is saved in Documents; it does not install itself.",
+                "La ISO va in Documenti; non si installa da sola."),theme->foreground);
+    framebuffer_draw_text(boot,20,202,1,ui_text("STATUS","STATO"),theme->accent);
+    framebuffer_draw_text(boot,92,202,1,status,theme->foreground);
     vally_u32 by=fb->height>52?fb->height-46:8;
     framebuffer_fill_rect(boot,20,by,card_w,26,theme->accent);
-    draw_centered_text(boot,by+9,ui_text("CHECK RELEASES","CONTROLLA RELEASE"),theme->background);
-    draw_centered_text(boot,fb->height-12,
-        ui_text("LEFT/RIGHT CHANNEL   ENTER CHECK   ESC BACK",
-                "SX/DX CANALE   INVIO CONTROLLA   ESC INDIETRO"),theme->foreground);
+    draw_centered_text(boot,by+9,ui_text("ENTER: CHECK   D: DOWNLOAD   ESC: BACK",
+        "INVIO: CONTROLLA   D: SCARICA   ESC: INDIETRO"),theme->background);
 }
 static int is_window_app(vally_u32 page){
     return page==1||page==2||page==5||page==6||page==7||page==9||page==10||page==12||page==13||page==14||page==15||page==16||page==17||page==20||page==21||page==22||page==23||page==24||page==25;
@@ -2575,7 +2577,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 copy_text(browser_tab_urls[browser_tab_active],browser_address,sizeof(browser_tab_urls[0]));
                 browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;
                 browser_scroll=0;browser_editing=0;
-                if(page==23)RENDER_ACTIVE_WINDOW();
+                if(page==23||page==25)RENDER_ACTIVE_WINDOW();
             }
         }
         int audio_before=audio_state();audio_poll();
@@ -3461,6 +3463,20 @@ void kernel_main(const vally_boot_info *boot_info) {
             else if(key==VALLY_KEY_LEFT||key==VALLY_KEY_RIGHT){
                 update_channel=(update_channel+(key==VALLY_KEY_RIGHT?1:2))%3;
                 char saved=(char)update_channel;(void)fs_write("","UPDATE.CFG",&saved,1);
+            }else if(character=='d'||character=='D'){
+                if(update_channel==0){
+                    if(!web_worker_start(WEB_JOB_NAVIGATE,"https://github.com/ArticFox23/VallyOS/releases/latest/download/VallyOS.iso"))
+                        copy_text(prompt_output,ui_text("DOWNLOAD BUSY OR UNAVAILABLE","DOWNLOAD OCCUPATO O NON DISPONIBILE"),sizeof(prompt_output));
+                }else{
+                    const char *release_url=update_channel==1?
+                        "https://github.com/ArticFox23/VallyOS/releases?q=beta":
+                        "https://github.com/ArticFox23/VallyOS/releases?q=insider";
+                    copy_text(browser_address,release_url,sizeof(browser_address));
+                    browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;
+                    browser_editing=0;browser_scroll=0;
+                    copy_text(browser_tab_urls[browser_tab_active],browser_address,sizeof(browser_tab_urls[0]));
+                    if(web_worker_start(WEB_JOB_NAVIGATE,browser_address))page=23;
+                }
             }else if(key==VALLY_KEY_ENTER||character=='c'||character=='C'){
                 const char *release_url=update_channel==0?
                     "https://github.com/ArticFox23/VallyOS/releases/latest":
