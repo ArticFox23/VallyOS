@@ -7,14 +7,28 @@ Verifica incrementale dei canali main (Stable), beta e deve (Insider). I tre ram
 | Costituzione | Parziale | Accesso locale e impostazioni. Servono permessi per servizi e applicazioni, gestione delle chiavi e revisione indipendente della sicurezza. |
 | Core ibrido x86-64/UEFI | Parziale | Processi ring 3, preemption, VEX1, IPC con permessi per destinatario e registro servizi. Restano syscall generali, servizi separati e limiti dinamici. |
 | Memoria | Parziale | Allocatore di pagine, mapping per processo e protezione NX. Restano memoria virtuale generale e allocazione dinamica per processo. |
-| VGS | Parziale | Finestre, temi, menu contestuali per titolo e barra applicazioni, movimento ridotto e confronto dei pixel presentati. I menu consentono di configurare le azioni per browser e dispositivi multimediali. Restano compositing completo e ulteriori funzioni di accessibilità. |
+| VGS | Parziale | Finestre ridimensionabili, snap, titoli blu con superfici chiare, dock e Start, scorciatoie desktop, selezione visibile nelle impostazioni, wallpaper utente, tema e movimento ridotto. Restano compositing multi-finestra senza sfarfallio, notifiche, aree di sistema, animazioni robuste e accessibilità completa. |
 | VOFS | Parziale | VOFS2 con dati binari, cestino, versioni e copie cifrate VLT1 su richiesta. Restano cifratura del volume, compressione e lettura FAT32/exFAT/NTFS. |
-| Accessibilità e UX | Parziale | Tema ad alto contrasto, inglese/italiano e movimento ridotto. Prossimi passi: testo scalabile, focus sempre visibile, messaggi d'errore comprensibili e flussi coerenti mouse/tastiera, con priorità a scuola e persone anziane. |
+| Accessibilità e UX | Parziale | Inglese/italiano, movimento ridotto, wallpaper selezionabili e salvati, puntatore grande ad alto contrasto, evidenza distinta della selezione nelle impostazioni e Start ancorato al pulsante. Il font resta bitmap 5×7. Prossimi passi: font scalabile e antialias, scala UI, focus da tastiera in ogni app, lettore schermo e messaggi d'errore comprensibili. |
 | VEMS | Parziale | Profili del timer con riduzione durante inattività. Restano misure energetiche, gestione CPU, batteria e ibernazione. |
 | VUS | Parziale | Verifica di manifest ECDSA P-256 e SHA-256 e staging locale di candidati. La chiave pubblica è ancora da configurare. L'immagine EFI distribuita non è firmata, quindi Secure Boot va disattivato durante i test. Restano firma della catena di avvio, antirollback e installazione sicura. |
 | Boot Manager / VKI | Parziale | Avvio UEFI e macchina a stati per prova e ritorno allo slot confermato. Restano persistenza protetta e integrazione nel boot manager. |
 | Servizi e driver | Parziale | PCnet, rete, AC'97, HD Audio e OHCI con enumerazione delle porte root. Inventario xHCI in sola lettura e analisi dei descrittori UVC. Editor e calcolatrice usano processi ring 3. Restano streaming UVC, trasferimenti xHCI, hub, EHCI, Wi-Fi e isolamento dei driver. |
 | Assistente | Non implementato | Previsto opzionale e sotto controllo dell'utente. |
+
+## Avanzamento stimato e lavori orientati agli utenti
+
+Stima indicativa al 31 dicembre 2026: **25% complessivo**. È la media semplice delle 11 aree della tabella, stimate rispetto alle funzioni descritte nel dossier; misura copertura funzionale del prototipo, non qualità o prontezza per clienti. Le stime per area sono: Costituzione 15%, Core 25%, Memoria 30%, VGS 35%, VOFS 30%, Accessibilità/UX 40%, VEMS 20%, VUS 25%, Boot/VKI 30%, Driver/servizi 25%, Assistente 0%. Il lavoro di questo incremento ha migliorato VGS e UX; i driver e i servizi non cambiano, quindi l'avanzamento totale resta arrotondato al 25%.
+
+### Prossimi lavori importanti per chi usa il sistema
+
+1. **Testo e accessibilità:** aggiungere un font scalabile con antialias e dimensioni UI; rendere evidente il focus con mouse e tastiera in ogni app; completare navigazione da tastiera, contrasto e lettore schermo.
+2. **Impostazioni e stato del sistema:** rendere ogni voce una pagina con stato reale e azioni disponibili; separare notifiche, rete e audio in pannelli coerenti; non mostrare controlli per capacità non supportate.
+3. **Desktop e finestre:** verificare Start ancorato al proprio pulsante a ogni risoluzione; completare snap a metà/quadranti, ripristino geometria, minimizza e anteprima finestre senza ridisegni intermittenti.
+4. **File personali:** ricerca, cestino con svuota/ripristina, backup e ripristino guidati, montaggio dei supporti rimovibili e messaggi chiari quando lo storage è solo RAM.
+5. **Rete e browser:** configurazione Wi-Fi quando esiste il driver, stato di connessione spiegato, gestione certificati e orologio, timeout/cancel per pagine bloccate e cronologia separata per scheda.
+6. **Hardware e alimentazione:** volume e dispositivi audio, luminosità solo quando esposta dal firmware, batteria e sospensione/risveglio, stampanti e Bluetooth dopo i rispettivi driver.
+7. **Prima configurazione e supporto:** guida iniziale per utente, lingua, fuso e rete; diagnostica esportabile con anteprima e rimozione dei dati personali; modalità di recupero accessibile se un'app si blocca.
 
 ## Priorità
 
