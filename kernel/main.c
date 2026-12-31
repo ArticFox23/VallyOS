@@ -2355,9 +2355,11 @@ void kernel_main(const vally_boot_info *boot_info) {
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
     draw_startup_splash(boot_info,&kernel_themes[boot_info->theme_index],"INITIALIZING FILE SYSTEM",76);
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_STORAGE);
-    vally_u32 filesystem_ready=(vally_u32)fs_init();context_load();
-    kernel_debug_marker(filesystem_ready?"VALLY_FS_INIT_OK\n":"VALLY_FS_INIT_FAILED\n");
-    if(!fs_is_disk_backed())kernel_debug_marker("VALLY_FS_RAM_FALLBACK\n");
+    (void)fs_init();
+    vally_u32 fs_stage=fs_debug_status();
+    static const char *fs_markers[]={"VALLY_FS_STAGE_UNKNOWN","VALLY_FS_NO_SAFE_DISK","VALLY_FS_PARTITION_TOO_SMALL","VALLY_FS_SUPER_READ_FAILED","VALLY_FS_NONBLANK_UNKNOWN_DATA","VALLY_FS_SUPER_WRITE_FAILED","VALLY_FS_METADATA_WRITE_FAILED","VALLY_FS_METADATA_INVALID","VALLY_FS_V1_READY","VALLY_FS_V2_MIGRATION_FAILED","VALLY_FS_V2_MOUNT_FAILED","VALLY_FS_V2_READY"};
+    kernel_debug_marker(fs_markers[fs_stage<12?fs_stage:0]);
+    context_load();
     char update_saved=0;if(fs_read("","UPDATE.CFG",&update_saved,1)==1&&(unsigned char)update_saved<3)update_channel=(unsigned char)update_saved;
     if(fs_is_disk_backed())kernel_debug_marker("VALLY_VOFS_DISK_READY");
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
