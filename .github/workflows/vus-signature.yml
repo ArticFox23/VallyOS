@@ -1,0 +1,40 @@
+name: VUS signature round trip
+
+on:
+  push:
+    branches: [main, beta, deve]
+  pull_request:
+    branches: [main, beta, deve]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Install build and signature tools
+        run: sudo apt-get update && sudo apt-get install --yes clang lld make xorriso dosfstools mtools openssl
+
+      - name: Create ephemeral test key and compile with its public key
+        run: |
+          mkdir -p build
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:prime256v1 -out build/vus-test-private.pem
+          openssl pkey -in build/vus-test-private.pem -pubout -out build/vus-test-public.pem
+          python3 tools/vus_key_header.py build/vus-test-public.pem > kernel/update_key.h
+          make iso
+
+      - name: Sign and verify the built kernel image
+        run: |
+          python3 tools/vus_manifest.py sign build/EFI/VALLYOS/KERNEL.EFI build/vus-test-private.pem build/VallyOS-kernel 1
+          python3 tools/vus_manifest.py verify build/EFI/VALLYOS/KERNEL.EFI build/vus-test-public.pem build/VallyOS-kernel.vus build/VallyOS-kernel.sig --minimum 0
+          test "$(wc -c < build/VallyOS-kernel.vus)" -eq 44
+          test "$(wc -c < build/VallyOS-kernel.sig)" -eq 64
