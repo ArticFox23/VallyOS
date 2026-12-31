@@ -21,6 +21,7 @@
 #include "web_worker.h"
 #include "github_logs.h"
 #include "update_stage.h"
+#include "wallpaper_eisverna.h"
 
 #define GOP_PIXEL_RGB 0
 #define GOP_PIXEL_BGR 1
@@ -39,6 +40,7 @@ typedef struct {char command[160];char result[96];} vally_prompt_entry;
 static vally_prompt_entry prompt_history[PROMPT_HISTORY_LIMIT];
 static vally_u32 prompt_history_count,prompt_history_next,prompt_history_cursor=~0U;
 static vally_u32 ui_language, mouse_enabled, cursor_drawn, cursor_saved_x, cursor_saved_y;
+static vally_u32 wallpaper_index;
 static vally_u32 update_channel;
 static vally_u32 settings_child_page;
 static vally_u32 login_options_active, task_tab, ide_available, pcnet_available, network_configured, power_status;
@@ -1661,61 +1663,20 @@ static void draw_start_icon(const vally_boot_info *boot,const vally_graphics_the
 static void draw_wallpaper(const vally_boot_info *boot,const vally_graphics_theme *theme){
     const vally_framebuffer_info *fb=&boot->framebuffer;
     if(fb->height<300||fb->width<500){framebuffer_clear(boot,theme->background);return;}
-    vally_u32 horizon=fb->height*61/100;
-    /* A quiet warm-sky gradient keeps desktop labels readable over the scene. */
-    for(vally_u32 y=0;y<horizon;y+=4){
-        vally_u32 band=horizon-y<4?horizon-y:4;
-        vally_u32 mix=(horizon-y)*92/horizon;
-        framebuffer_fill_rect(boot,0,y,fb->width,band,ui_mix_color(theme->background,0x00c5ceda,mix));
+    const unsigned short *image=wallpaper_index?vally_wallpaper_palace_rgb565:vally_wallpaper_rgb565;
+    vally_u32 image_w=VALLY_WALLPAPER_WIDTH,image_h=VALLY_WALLPAPER_HEIGHT;
+    vally_u32 draw_w=fb->width,draw_h=fb->height>30?fb->height-30:fb->height;
+    for(vally_u32 sy=0;sy<image_h;++sy){
+        vally_u32 y0=(vally_u64)sy*draw_h/image_h,y1=(vally_u64)(sy+1)*draw_h/image_h;
+        if(y1<=y0)y1=y0+1;
+        for(vally_u32 sx=0;sx<image_w;++sx){
+            vally_u32 x0=(vally_u64)sx*draw_w/image_w,x1=(vally_u64)(sx+1)*draw_w/image_w;
+            if(x1<=x0)x1=x0+1;
+            unsigned short p=image[sy*image_w+sx];
+            vally_u32 red=((p>>11)&31)*255/31,green=((p>>5)&63)*255/63,blue=(p&31)*255/31;
+            framebuffer_fill_rect(boot,x0,y0,x1-x0,y1-y0,(red<<16)|(green<<8)|blue);
+        }
     }
-    vally_u32 sun_x=fb->width*72/100,sun_y=horizon-22;
-    vally_u32 sun_radius=fb->width>760?38:26;
-    framebuffer_fill_circle(boot,(int)sun_x,(int)sun_y,(int)sun_radius,theme->sunlight);
-    vally_u32 mid_color=ui_mix_color(theme->mountain,theme->background,330);
-    vally_u32 peak_a=fb->width*19/100,peak_b=fb->width*50/100,peak_c=fb->width*82/100;
-    vally_u32 range=fb->width*24/100,peak_h=fb->height*20/100;
-    for(vally_u32 x=0;x<fb->width;x+=4){
-        vally_u32 d0=x>peak_a?x-peak_a:peak_a-x,d1=x>peak_b?x-peak_b:peak_b-x,d2=x>peak_c?x-peak_c:peak_c-x;
-        vally_u32 h0=d0<range?(range-d0)*peak_h/range:0;
-        vally_u32 h1=d1<range?(range-d1)*(peak_h*8/10)/range:0;
-        vally_u32 h2=d2<range?(range-d2)*(peak_h*9/10)/range:0;
-        vally_u32 peak=h0>h1?h0:h1;if(h2>peak)peak=h2;
-        vally_u32 yy=horizon>peak?horizon-peak:0;
-        framebuffer_fill_rect(boot,x,yy,4,horizon-yy,mid_color);
-    }
-    vally_u32 lake=ui_mix_color(theme->background,theme->mountain,620);
-    framebuffer_fill_rect(boot,0,horizon,fb->width,fb->height-horizon,lake);
-    for(vally_u32 i=0;i<24;++i){
-        vally_u32 yy=horizon+10+i*7;
-        if(yy>=fb->height-30)break;
-        vally_u32 half=16+i*7,cx=sun_x;
-        vally_u32 left=cx>half?cx-half:0,right=cx+half<fb->width?cx+half:fb->width-1;
-        framebuffer_draw_line(boot,(int)left,(int)yy,(int)right,(int)yy,ui_mix_color(theme->sunlight,lake,760));
-    }
-    vally_u32 castle_x=fb->width*76/100,castle_base=horizon+3;
-    vally_u32 castle_color=ui_mix_color(theme->mountain,theme->background,130);
-    framebuffer_fill_rect(boot,castle_x,castle_base-76,100,76,castle_color);
-    framebuffer_fill_rect(boot,castle_x+12,castle_base-108,25,108,castle_color);
-    framebuffer_fill_rect(boot,castle_x+68,castle_base-93,22,93,castle_color);
-    framebuffer_draw_line(boot,(int)(castle_x+12),(int)(castle_base-108),(int)(castle_x+24),(int)(castle_base-124),theme->accent);
-    framebuffer_draw_line(boot,(int)(castle_x+24),(int)(castle_base-124),(int)(castle_x+37),(int)(castle_base-108),theme->accent);
-    framebuffer_draw_line(boot,(int)(castle_x+68),(int)(castle_base-93),(int)(castle_x+79),(int)(castle_base-108),theme->accent);
-    framebuffer_draw_line(boot,(int)(castle_x+79),(int)(castle_base-108),(int)(castle_x+91),(int)(castle_base-93),theme->accent);
-    for(vally_u32 wx=castle_x+10;wx<castle_x+96;wx+=18)
-        framebuffer_fill_rect(boot,wx,castle_base-57,5,8,theme->sunlight);
-    /* A compact Eisverna seal anchors the wallpaper without obscuring shortcuts. */
-    vally_u32 sx=fb->width/2,sy=fb->height*31/100;
-    framebuffer_draw_circle(boot,(int)sx,(int)sy,34,theme->accent);
-    framebuffer_draw_circle(boot,(int)sx,(int)sy,31,theme->background);
-    framebuffer_draw_line(boot,(int)(sx-20),(int)(sy-18),(int)sx,(int)(sy-27),theme->accent);
-    framebuffer_draw_line(boot,(int)sx,(int)(sy-27),(int)(sx+20),(int)(sy-18),theme->accent);
-    framebuffer_draw_line(boot,(int)(sx-20),(int)(sy-18),(int)(sx-16),(int)(sy+17),theme->accent);
-    framebuffer_draw_line(boot,(int)(sx+20),(int)(sy-18),(int)(sx+16),(int)(sy+17),theme->accent);
-    framebuffer_draw_line(boot,(int)(sx-16),(int)(sy+17),(int)sx,(int)(sy+29),theme->accent);
-    framebuffer_draw_line(boot,(int)(sx+16),(int)(sy+17),(int)sx,(int)(sy+29),theme->accent);
-    framebuffer_draw_text(boot,sx-6,sy-7,2,"V",theme->accent);
-    draw_centered_text(boot,sy+43,"VALLYOS",theme->mountain);
-    draw_centered_text(boot,sy+56,"PRINCIPATO DI EISVERNA",theme->mountain);
 }
 static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme *theme,vally_u32 selected_menu){
     cursor_drawn=0;
@@ -1737,6 +1698,8 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
     framebuffer_draw_text(boot,38,11,2,"VallyOS",theme->sunlight);
     if(fb->width>430)
         draw_limited(boot,142,15,fb->width-280,"Principato di Eisverna",theme->foreground);
+    if(fb->width>520)
+        framebuffer_draw_text(boot,fb->width-78,15,1,wallpaper_index?"W: PALACE":"W: LAKE",theme->sunlight);
     framebuffer_fill_rect(boot,6,46,1,fb->height-72,theme->mountain);
     framebuffer_fill_rect(boot,fb->width-7,46,1,fb->height-72,theme->mountain);
     static const char *shell_labels[4]={"Questo PC","Documenti","Download","Cestino"};
@@ -2603,6 +2566,9 @@ void kernel_main(const vally_boot_info *boot_info) {
     static const char *fs_markers[]={"VALLY_FS_STAGE_UNKNOWN","VALLY_FS_NO_SAFE_DISK","VALLY_FS_PARTITION_TOO_SMALL","VALLY_FS_SUPER_READ_FAILED","VALLY_FS_NONBLANK_UNKNOWN_DATA","VALLY_FS_SUPER_WRITE_FAILED","VALLY_FS_METADATA_WRITE_FAILED","VALLY_FS_METADATA_INVALID","VALLY_FS_V1_READY","VALLY_FS_V2_MIGRATION_FAILED","VALLY_FS_V2_MOUNT_FAILED","VALLY_FS_V2_READY"};
     kernel_debug_marker(fs_markers[fs_stage<12?fs_stage:0]);
     context_load();
+    char wallpaper_saved=0;
+    if(fs_read("","WALLPAPER.CFG",&wallpaper_saved,1)==1&&(unsigned char)wallpaper_saved<2)
+        wallpaper_index=(unsigned char)wallpaper_saved;
     char update_saved=0;if(fs_read("","UPDATE.CFG",&update_saved,1)==1&&(unsigned char)update_saved<3)update_channel=(unsigned char)update_saved;
     if(fs_is_disk_backed())kernel_debug_marker("VALLY_VOFS_DISK_READY");
     interrupts_set_crash_context(VALLY_CRASH_CONTEXT_KERNEL);
@@ -4218,6 +4184,10 @@ void kernel_main(const vally_boot_info *boot_info) {
                 if(selected_menu>=desktop_count)selected_menu=0;
                 desktop_activate(selected_menu,&page,boot_info,fs_current_directory,&fs_selected,&documents_status);
                 window_focus_changed=1;
+            }else if(character=='w'||character=='W'){
+                wallpaper_index^=1U;
+                char wallpaper_saved=(char)wallpaper_index;
+                (void)fs_write("","WALLPAPER.CFG",&wallpaper_saved,1);
             }else if(key==VALLY_KEY_OPTIONS){
                 settings_return_page=0;page=6;save_status=0;
             }else if(!character&&key==VALLY_KEY_NONE&&!mouse_updated){KERNEL_IDLE_HALT();continue;
