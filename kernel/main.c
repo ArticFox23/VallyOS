@@ -1554,13 +1554,32 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
     vally_u32 columns=fb->width>48?(fb->width-24)/120:1;
     if(!columns)columns=1;
     framebuffer_clear(boot,theme->background);
-    framebuffer_fill_rect(boot,0,0,fb->width,34,theme->mountain);
-    framebuffer_fill_rect(boot,0,32,fb->width,2,theme->accent);
-    framebuffer_draw_text(boot,14,10,2,"VALLYOS",theme->sunlight);
-    if(fb->width>300)
-        draw_limited(boot,112,13,fb->width-126,"PRINCIPATO DI EISVERNA",theme->foreground);
-    framebuffer_fill_rect(boot,6,42,1,fb->height-68,theme->mountain);
-    framebuffer_fill_rect(boot,fb->width-7,42,1,fb->height-68,theme->mountain);
+    framebuffer_fill_rect(boot,0,0,fb->width,38,theme->mountain);
+    framebuffer_fill_rect(boot,0,36,fb->width,2,theme->accent);
+    /* A small heraldic mark anchors the title without crowding the desktop. */
+    framebuffer_draw_line(boot,13,8,27,8,theme->sunlight);
+    framebuffer_draw_line(boot,13,8,13,20,theme->sunlight);
+    framebuffer_draw_line(boot,27,8,27,20,theme->sunlight);
+    framebuffer_draw_line(boot,13,20,20,28,theme->sunlight);
+    framebuffer_draw_line(boot,27,20,20,28,theme->sunlight);
+    framebuffer_draw_text(boot,17,13,1,"V",theme->sunlight);
+    framebuffer_draw_text(boot,38,11,2,"VALLYOS",theme->sunlight);
+    if(fb->width>430)
+        draw_limited(boot,142,15,fb->width-280,"PRINCIPATO DI EISVERNA",theme->foreground);
+    framebuffer_fill_rect(boot,6,46,1,fb->height-72,theme->mountain);
+    framebuffer_fill_rect(boot,fb->width-7,46,1,fb->height-72,theme->mountain);
+    if(!count&&fb->width>320&&fb->height>260){
+        vally_u32 cx=fb->width/2,cy=(fb->height-22)/2-42;
+        framebuffer_draw_line(boot,(int)(cx-29),(int)(cy-26),(int)(cx+29),(int)(cy-26),theme->sunlight);
+        framebuffer_draw_line(boot,(int)(cx-29),(int)(cy-26),(int)(cx-29),(int)(cy+8),theme->sunlight);
+        framebuffer_draw_line(boot,(int)(cx+29),(int)(cy-26),(int)(cx+29),(int)(cy+8),theme->sunlight);
+        framebuffer_draw_line(boot,(int)(cx-29),(int)(cy+8),(int)cx,(int)(cy+34),theme->sunlight);
+        framebuffer_draw_line(boot,(int)(cx+29),(int)(cy+8),(int)cx,(int)(cy+34),theme->sunlight);
+        framebuffer_draw_text(boot,cx-7,cy-8,2,"V",theme->sunlight);
+        framebuffer_draw_line(boot,(int)(cx-43),(int)(cy+43),(int)(cx+43),(int)(cy+43),theme->accent);
+        draw_centered_text(boot,cy+53,"VALLYOS",theme->foreground);
+        draw_centered_text(boot,cy+68,"PRINCIPATO DI EISVERNA",theme->accent);
+    }
     for(vally_u32 i=0;i<count;++i){
         vally_u32 x=12+(i%columns)*120,y=42+(i/columns)*58;
         if(y+48>=fb->height-24)break;
@@ -1589,9 +1608,10 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
     framebuffer_fill_rect(boot,menu_x,menu_y,panel_w,panel_h,theme->accent);
     framebuffer_fill_rect(boot,menu_x+1,menu_y+1,panel_w-2,panel_h-2,theme->mountain);
     framebuffer_fill_rect(boot,menu_x+2,menu_y+2,panel_w-4,panel_h-4,theme->background);
-    const char *heading=ui_text("PINNED APPS","APP FISSATE");
-    vally_u32 heading_len=0;while(heading[heading_len])++heading_len;
-    framebuffer_draw_text(boot,menu_x+(panel_w-heading_len*6)/2,menu_y+8,1,heading,theme->accent);
+    const char *heading=ui_text("FAVOURITE APPS","APP PREFERITE");
+    framebuffer_draw_text(boot,menu_x+14,menu_y+8,1,heading,theme->sunlight);
+    framebuffer_draw_text(boot,menu_x+panel_w-30,menu_y+8,1,"...",theme->foreground);
+    framebuffer_fill_rect(boot,menu_x+9,menu_y+21,panel_w-18,1,theme->accent);
     vally_u32 row_top=menu_y+(wide?42:26),row_step=wide?18:16;
     for(vally_u32 i=0;i<item_count;++i){
         vally_u32 row_y=row_top+i*row_step,app_index=wide?(i==7?9:i==8?7:i):
