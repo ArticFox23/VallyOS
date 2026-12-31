@@ -1612,6 +1612,8 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
         draw_limited(boot,menu_x+52,menu_y+27,panel_w-64,username,theme->background);
     }
 }
+static vally_u32 explorer_rows(vally_u32 height);
+static vally_u32 explorer_first(vally_u32 selected,vally_u32 height);
 static void draw_documents(const vally_boot_info *boot,const vally_graphics_theme *theme,
                             const char *directory,const char *draft,vally_u32 editing,vally_u32 status,vally_u32 selected){
     const vally_framebuffer_info *fb=&boot->framebuffer;
