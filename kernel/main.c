@@ -227,6 +227,8 @@ enum { CT_DESKTOP,CT_FILE,CT_TRASH_FILE,CT_WINDOW,CT_FOLDER_VIEW,CT_TITLE,CT_TAS
 static vally_u32 context_mask=4095,context_customizing,context_option,context_active;
 static vally_u32 reduced_motion;
 static vally_u32 taskbar_pin_mask=15;
+static const vally_u32 taskbar_app_pages[7]={9,17,23,6,15,16,14};
+static vally_u32 taskbar_pin_count(void);
 static vally_u32 context_app;
 static vally_u32 context_x,context_y,context_selected,context_count,context_actions[16],context_kind;
 static vally_u32 context_row,context_header;
@@ -387,7 +389,8 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
     static const char *groups[2][5]={
       {"Personalization","System","Accounts","Tools","Network"},
       {"Personalizza","Sistema","Account","Strumenti","Rete"}};
-    vally_u32 lang=ui_language?1:0,group=settings_group(selected),split=fb->width/3;
+    vally_u32 lang=ui_language?1:0,group=settings_group(selected),split=fb->width/3,active_theme=0;
+    for(vally_u32 i=0;i<KERNEL_THEME_COUNT;++i)if(theme==&kernel_themes[i])active_theme=i;
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,24,theme->accent);
     framebuffer_draw_text(boot,10,8,1,ui_text("SETTINGS","IMPOSTAZIONI"),theme->background);
@@ -419,18 +422,18 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
             if(item==0)text_width=text_width>84?text_width-84:1;
             draw_limited(boot,split+12,y+3,text_width,labels[lang][item],c);
             if(item==0&&lang==1&&item==selected){
-                draw_limited(boot,split+12,y+14,text_width,kernel_theme_names[theme_index],theme->sunlight);
+                draw_limited(boot,split+12,y+14,text_width,kernel_theme_names[active_theme],theme->sunlight);
                 for(vally_u32 sw=0;sw<KERNEL_THEME_COUNT;++sw){
                     vally_u32 sx=fb->width-78+sw*16;
                     fill_round_rect(boot,sx,y+6,13,13,3,kernel_themes[sw].mountain);
-                    if(sw==theme_index)framebuffer_draw_line(boot,sx+3,y+20,sx+10,y+20,theme->sunlight);
+                    if(sw==active_theme)framebuffer_draw_line(boot,sx+3,y+20,sx+10,y+20,theme->sunlight);
                 }
             }else if(item==0&&item==selected){
-                draw_limited(boot,split+12,y+14,text_width,kernel_theme_names[theme_index],theme->sunlight);
+                draw_limited(boot,split+12,y+14,text_width,kernel_theme_names[active_theme],theme->sunlight);
                 for(vally_u32 sw=0;sw<KERNEL_THEME_COUNT;++sw){
                     vally_u32 sx=fb->width-78+sw*16;
                     fill_round_rect(boot,sx,y+6,13,13,3,kernel_themes[sw].mountain);
-                    if(sw==theme_index)framebuffer_draw_line(boot,sx+3,y+20,sx+10,y+20,theme->sunlight);
+                    if(sw==active_theme)framebuffer_draw_line(boot,sx+3,y+20,sx+10,y+20,theme->sunlight);
                 }
             }else draw_limited(boot,split+12,y+14,text_width,descriptions[lang][item],item==selected?theme->sunlight:c);
         }
@@ -1522,7 +1525,7 @@ static int find_minimized_window(vally_u32 page){
     for(vally_u32 i=0;i<minimized_count;++i)if(minimized_pages[i]==page)return (int)i;
     return -1;
 }
-static const vally_u32 taskbar_app_pages[7]={9,17,23,6,15,16,14};
+
 static vally_u32 taskbar_icon_kind(vally_u32 app){
     return app==9?1:app==17?0:app==23?5:app==6?2:app==15?3:app==16?4:app==14?6:8;
 }
