@@ -1672,12 +1672,12 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
         clock[3]=(char)('0'+now.minute/10);clock[4]=(char)('0'+now.minute%10);
         char date[6]={(char)('0'+now.day/10),(char)('0'+now.day%10),'.',
                       (char)('0'+now.month/10),(char)('0'+now.month%10),0};
-        framebuffer_draw_text_aa(boot,fb->width-110,y+21,1,date,theme->foreground);
+        framebuffer_draw_text_aa(boot,fb->width-110,y+23,1,date,theme->foreground);
     }
-    framebuffer_draw_text_aa(boot,fb->width-110,y+5,1,clock,theme->sunlight);
-    framebuffer_draw_text(boot,fb->width-48,y+7,1,ui_text("Network","Rete"),
+    framebuffer_draw_text_aa(boot,fb->width-170,y+5,2,clock,theme->sunlight);
+    framebuffer_draw_text_aa(boot,fb->width-48,y+7,1,ui_text("Network","Rete"),
                           network_configured?theme->sunlight:theme->error);
-    framebuffer_draw_text(boot,fb->width-42,y+23,1,ui_language?"IT":"EN",theme->sunlight);
+    framebuffer_draw_text_aa(boot,fb->width-42,y+21,1,ui_language?"IT":"EN",theme->sunlight);
 
     vally_u32 next_x=pin_x+16;
     if(is_window_app(page)&&!taskbar_is_pinned(page)){
