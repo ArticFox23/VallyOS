@@ -1,4 +1,5 @@
 #include "boot_info.h"
+#include "royal_ui.h"
 #include "password.h"
 #include "process.h"
 #include "audio.h"
@@ -26,10 +27,8 @@
 
 #define GOP_PIXEL_RGB 0
 #define GOP_PIXEL_BGR 1
-#define VALLY_UI_SPACE 4U
-#define VALLY_UI_CARD_RADIUS 6U
-#define VALLY_UI_ROW_HEIGHT (VALLY_UI_SPACE * 14U)
-#define VALLY_UI_NAV_ROW (VALLY_UI_SPACE * 11U)
+#define VALLY_UI_ROW_HEIGHT (VALLY_UI_SPACE_UNIT * 14U)
+#define VALLY_UI_NAV_ROW (VALLY_UI_SPACE_UNIT * 11U)
 #define VALLY_ROYAL_NAVY 0x00172A46
 
 typedef struct {
