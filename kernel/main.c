@@ -379,7 +379,7 @@ static vally_u32 context_first(vally_u32 height){
 }
 static void draw_limited(const vally_boot_info *b,vally_u32 x,vally_u32 y,vally_u32 width,
                          const char *s,vally_u32 color){
-    char line[121];vally_u32 n=0,limit=width/6;if(limit>120)limit=120;
+    char line[121];vally_u32 n=0,limit=width/12;if(limit>120)limit=120;
     while(n<limit&&s[n]){line[n]=s[n];++n;}line[n]=0;
     framebuffer_draw_text_aa(b,x,y,1,line,color);
 }
@@ -1651,6 +1651,8 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
     for(vally_u32 slot=0;slot<pin_count;++slot,pin_x+=36){
         vally_u32 app=taskbar_app_pages[taskbar_pin_slot(slot)];
         int active=page==app,open=active;
+        int hovered=mouse_state.x>=pin_x&&mouse_state.x<pin_x+32&&mouse_state.y>=y+4&&mouse_state.y<y+36;
+        if(hovered&&!active)fill_round_rect(boot,pin_x-2,y+2,36,36,8,theme->accent);
         for(vally_u32 i=0;i<visible_count&&!open;++i)if(visible_pages[i]==app)open=1;
         for(vally_u32 i=0;i<minimized_count&&!open;++i)if(minimized_pages[i]==app)open=1;
         draw_start_icon_large(boot,theme,pin_x,y+4,taskbar_icon_kind(app),active);
@@ -1674,6 +1676,8 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
 
     vally_u32 next_x=pin_x+16;
     if(is_window_app(page)&&!taskbar_is_pinned(page)){
+        int hovered=mouse_state.x>=next_x&&mouse_state.x<next_x+32&&mouse_state.y>=y+4&&mouse_state.y<y+36;
+        if(hovered)fill_round_rect(boot,next_x-2,y+2,36,36,8,theme->accent);
         draw_start_icon_large(boot,theme,next_x,y+4,taskbar_icon_kind(page),1);
         framebuffer_fill_rect(boot,next_x+7,y+36,18,2,theme->sunlight);
         next_x+=40;
