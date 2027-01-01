@@ -1,5 +1,6 @@
 #include "boot_info.h"
 #include "password.h"
+#include "update_boot.h"
 #include "../boot/uefi/gop.h"
 
 #define EFI_BUFFER_TOO_SMALL 0x8000000000000005ULL
@@ -339,6 +340,8 @@ static void initialize_password_random(efi_system_table *st){
 
 efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
     runtime_services = system_table ? system_table->runtime_services : 0;
+    /* May start an installed update image; returns when the boot-media kernel should run. */
+    vus_chain_boot(image_handle, system_table);
     initialize_password_random(system_table);
     efi_graphics_output_protocol *gop = 0;
     efi_status status = efi_locate_gop(system_table, &gop);
@@ -367,6 +370,21 @@ efi_status EFIAPI efi_main(void *image_handle, efi_system_table *system_table) {
     kernel_main(&boot_info);
     halt_cpu();
     return 1;
+}
+
+static efi_guid update_state_guid = {
+    0x73564c56, 0x4f53, 0x4f53, {0x91,0x2a,0x56,0x41,0x4c,0x4c,0x59,0x0a}
+};
+static efi_char16 update_state_variable_name[] = L"VallyOSUpdateState";
+int efi_load_update_state(void *state,vally_u32 size){
+    if(!state||!size||!runtime_services||!runtime_services->get_variable)return 0;
+    usize stored=size;
+    efi_status status=runtime_services->get_variable(update_state_variable_name,&update_state_guid,0,&stored,state);
+    return status==0&&stored==size;
+}
+int efi_save_update_state(const void *state,vally_u32 size){
+    if(!state||!size||!runtime_services||!runtime_services->set_variable)return 0;
+    return runtime_services->set_variable(update_state_variable_name,&update_state_guid,EFI_VARIABLE_FLAGS,size,(void *)state)==0;
 }
 
 static efi_guid crash_guid = {

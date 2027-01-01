@@ -12,8 +12,11 @@ EFI_BOOT_IMAGE = $(BUILD_DIR)/efiboot.img
 EFI_DIR = $(BUILD_DIR)/EFI/BOOT
 KERNEL_EFI_DIR = $(BUILD_DIR)/EFI/VALLYOS
 
+# Monotonic build number compiled into the kernel; CI passes the run number.
+VALLY_BUILD_VERSION ?= 0
+
 CFLAGS = --target=x86_64-pc-win32-coff \
-         -ffreestanding $(EXTRA_CFLAGS) \
+         -ffreestanding -DVALLY_BUILD_VERSION=$(VALLY_BUILD_VERSION)U $(EXTRA_CFLAGS) \
          -fshort-wchar \
          -fno-stack-protector \
          -mno-red-zone \
@@ -28,7 +31,7 @@ BOOT_OBJECTS = $(BUILD_DIR)/boot.obj $(BUILD_DIR)/console.obj $(BUILD_DIR)/loade
 KERNEL_OBJECTS = $(BUILD_DIR)/camera.obj $(BUILD_DIR)/hda.obj $(BUILD_DIR)/audio.obj $(BUILD_DIR)/process.obj $(BUILD_DIR)/process_entry.obj $(BUILD_DIR)/kernel.obj $(BUILD_DIR)/interrupts.obj $(BUILD_DIR)/memory.obj $(BUILD_DIR)/memory_utils.obj $(BUILD_DIR)/ide_disk.obj $(BUILD_DIR)/partition.obj $(BUILD_DIR)/pcnet.obj $(BUILD_DIR)/network.obj $(BUILD_DIR)/framebuffer.obj $(BUILD_DIR)/keyboard.obj $(BUILD_DIR)/mouse.obj $(BUILD_DIR)/fs.obj $(BUILD_DIR)/kernel_entry.obj $(BUILD_DIR)/password.obj $(BUILD_DIR)/gop.obj $(BUILD_DIR)/ca_roots.obj $(BUILD_DIR)/tls.obj $(BUILD_DIR)/web.obj $(BUILD_DIR)/github_logs.obj $(BEARSSL_OBJECTS)
 KERNEL_OBJECTS += $(BUILD_DIR)/usb_ohci.obj $(BUILD_DIR)/vault.obj $(BUILD_DIR)/update.obj $(BUILD_DIR)/vems.obj
 KERNEL_OBJECTS += $(BUILD_DIR)/web_worker.obj $(BUILD_DIR)/web_switch.obj
-KERNEL_OBJECTS += $(BUILD_DIR)/usb_uvc.obj $(BUILD_DIR)/xhci.obj $(BUILD_DIR)/update_stage.obj
+KERNEL_OBJECTS += $(BUILD_DIR)/usb_uvc.obj $(BUILD_DIR)/xhci.obj $(BUILD_DIR)/update_stage.obj $(BUILD_DIR)/update_boot.obj $(BUILD_DIR)/update_client.obj
 BOOT_OUTPUT = $(EFI_DIR)/BOOTX64.EFI
 KERNEL_OUTPUT = $(KERNEL_EFI_DIR)/KERNEL.EFI
 BEARSSL_DIR = third_party/bearssl
@@ -113,7 +116,13 @@ $(BUILD_DIR)/usb_uvc.obj: $(KERNEL_DIR)/usb_uvc.c $(KERNEL_DIR)/usb_uvc.h | $(BU
 $(BUILD_DIR)/xhci.obj: $(KERNEL_DIR)/xhci.c $(KERNEL_DIR)/xhci.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
-$(BUILD_DIR)/update_stage.obj: $(KERNEL_DIR)/update_stage.c $(KERNEL_DIR)/update_stage.h $(KERNEL_DIR)/update_key.h $(KERNEL_DIR)/update.h | $(BUILD_DIR)
+$(BUILD_DIR)/update_stage.obj: $(KERNEL_DIR)/update_stage.c $(KERNEL_DIR)/update_stage.h $(KERNEL_DIR)/update_boot.h $(KERNEL_DIR)/update_key.h $(KERNEL_DIR)/update.h $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
+
+$(BUILD_DIR)/update_boot.obj: $(KERNEL_DIR)/update_boot.c $(KERNEL_DIR)/update_boot.h $(KERNEL_DIR)/update.h $(KERNEL_DIR)/update_key.h $(KERNEL_DIR)/fs.h $(KERNEL_DIR)/ide_disk.h $(KERNEL_DIR)/boot_info.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
+
+$(BUILD_DIR)/update_client.obj: $(KERNEL_DIR)/update_client.c $(KERNEL_DIR)/update_client.h $(KERNEL_DIR)/update_stage.h $(KERNEL_DIR)/update.h $(KERNEL_DIR)/web.h $(KERNEL_DIR)/memory.h $(KERNEL_DIR)/fs.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
 $(BUILD_DIR)/interrupts.obj: $(KERNEL_DIR)/interrupts.c $(KERNEL_DIR)/interrupts.h $(KERNEL_DIR)/framebuffer.h | $(BUILD_DIR)
@@ -170,7 +179,7 @@ $(BUILD_DIR)/mouse.obj: $(KERNEL_DIR)/mouse.c $(KERNEL_DIR)/mouse.h $(KERNEL_DIR
 $(BUILD_DIR)/fs.obj: $(KERNEL_DIR)/fs.c $(KERNEL_DIR)/fs.h $(KERNEL_DIR)/boot_info.h $(KERNEL_DIR)/ide_disk.h $(KERNEL_DIR)/partition.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
-$(BUILD_DIR)/kernel_entry.obj: $(KERNEL_DIR)/efi_entry.c $(KERNEL_DIR)/password.h $(KERNEL_DIR)/boot_info.h $(SOURCE_DIR)/gop.h $(SOURCE_DIR)/console.h | $(BUILD_DIR)
+$(BUILD_DIR)/kernel_entry.obj: $(KERNEL_DIR)/efi_entry.c $(KERNEL_DIR)/update_boot.h $(KERNEL_DIR)/update.h $(KERNEL_DIR)/password.h $(KERNEL_DIR)/boot_info.h $(SOURCE_DIR)/gop.h $(SOURCE_DIR)/console.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -I$(KERNEL_DIR) $< -o $@
 
 $(BOOT_OUTPUT): $(BOOT_OBJECTS) | $(EFI_DIR)

@@ -22,6 +22,9 @@
 #include "web_worker.h"
 #include "github_logs.h"
 #include "update_stage.h"
+#include "update_client.h"
+#include "update_boot.h"
+#include "update.h"
 #include "wallpaper_eisverna.h"
 #include "wallpaper_palace.h"
 
@@ -1315,32 +1318,50 @@ static void draw_update_center(const vally_boot_info *boot,const vally_graphics_
     const vally_framebuffer_info *fb=&boot->framebuffer;
     static const char *names[2][3]={{"Stable","Beta","Insider"},{"Stabile","Beta","Insider"}};
     static const char *branches[3]={"main","beta","deve"};
-    const char *status=web_status();
-    if(!status||!status[0])status=ui_text("Ready to check for updates.","Pronto a cercare aggiornamenti.");
+    vally_u32 state=update_client_state(),remote=update_client_remote_version();
+    char line[96];vally_u32 n;
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,32,theme->accent);
     draw_centered_text(boot,12,ui_text("VALLYOS UPDATE CENTER","CENTRO AGGIORNAMENTI VALLYOS"),theme->background);
-    framebuffer_draw_text(boot,20,45,1,ui_text("UPDATE CHANNEL","CANALE AGGIORNAMENTI"),theme->accent);
+    framebuffer_draw_text(boot,20,45,1,ui_text("UPDATE CHANNEL  (LEFT / RIGHT)","CANALE  (SINISTRA / DESTRA)"),theme->accent);
     framebuffer_draw_text_aa(boot,20,62,1,names[ui_language?1:0][channel%3],theme->foreground);
-    framebuffer_draw_text(boot,20,88,1,ui_text("PROJECT BRANCH","RAMO PROGETTO"),theme->foreground);
-    framebuffer_draw_text(boot,150,88,1,branches[channel%3],theme->accent);
-    vally_u32 card_x=20,card_y=112,card_w=fb->width>40?fb->width-40:1;
+    framebuffer_draw_text(boot,150,64,1,ui_text("BRANCH ","RAMO "),theme->foreground);
+    framebuffer_draw_text(boot,198,64,1,branches[channel%3],theme->accent);
+    line[0]=0;n=0;{const char *l=ui_text("THIS SYSTEM: BUILD ","QUESTO SISTEMA: BUILD ");while(*l)line[n++]=*l++;}
+    n=append_value(line,n,update_client_local_version());
+    {const char *l=vus_boot_slot()>=0?ui_text("  (INSTALLED UPDATE)","  (AGGIORNAMENTO INSTALLATO)"):ui_text("  (BOOT MEDIA)","  (SUPPORTO DI AVVIO)");while(*l)line[n++]=*l++;}
+    line[n]=0;framebuffer_draw_text(boot,20,88,1,line,theme->foreground);
+    vally_u32 card_x=20,card_y=108,card_w=fb->width>40?fb->width-40:1;
     framebuffer_fill_rect(boot,card_x,card_y,card_w,76,theme->mountain);
-    framebuffer_draw_text(boot,card_x+12,card_y+14,1,
-        ui_text("CHECK OPENS OFFICIAL GITHUB RELEASES IN THE BROWSER",
-                "CONTROLLA LE RELEASE UFFICIALI DI GITHUB NEL BROWSER"),theme->foreground);
-    framebuffer_draw_text(boot,card_x+12,card_y+34,1,
-        ui_text("Stable ISO downloads directly. Beta and Insider open their release list.",
-                "Stable scarica direttamente. Beta e Insider aprono la lista release."),theme->foreground);
+    const char *head,*detail;vally_u32 head_color=theme->foreground;
+    if(state==UPDATE_CHECKING){head=ui_text("CHECKING FOR UPDATES...","RICERCA AGGIORNAMENTI...");detail=ui_text("Contacting GitHub over HTTPS.","Connessione a GitHub via HTTPS.");}
+    else if(state==UPDATE_UP_TO_DATE){head=ui_text("VALLYOS IS UP TO DATE","VALLYOS E AGGIORNATO");detail=ui_text("No newer update on this channel.","Nessun aggiornamento piu recente su questo canale.");head_color=theme->accent;}
+    else if(state==UPDATE_AVAILABLE){
+        n=0;{const char *l=ui_text("NEW UPDATE: BUILD ","NUOVO AGGIORNAMENTO: BUILD ");while(*l)line[n++]=*l++;}
+        n=append_value(line,n,remote);line[n++]=' ';line[n++]='(';n=append_value(line,n,(update_client_remote_size()+1023)/1024);line[n++]=' ';line[n++]='K';line[n++]='B';line[n++]=')';line[n]=0;
+        head=line;head_color=theme->accent;detail=ui_text("Only the update is downloaded, not the whole ISO.","Si scarica solo l'aggiornamento, non tutta la ISO.");
+    }else if(state==UPDATE_DOWNLOADING){head=ui_text("DOWNLOADING UPDATE...","DOWNLOAD AGGIORNAMENTO...");detail=ui_text("It is checked against the official signature.","Viene verificato con la firma ufficiale.");}
+    else if(state==UPDATE_READY_RESTART){
+        n=0;{const char *l=ui_text("READY: BUILD ","PRONTO: BUILD ");while(*l)line[n++]=*l++;}
+        n=append_value(line,n,remote);{const char *l=ui_text(" WILL START AFTER RESTART"," PARTE AL RIAVVIO");while(*l)line[n++]=*l++;}line[n]=0;
+        head=line;head_color=theme->accent;detail=ui_text("Save your work first. Files and settings are kept.","Salva il lavoro prima. File e impostazioni restano.");
+    }else if(state==UPDATE_ERROR){head=ui_text("UPDATE NOT POSSIBLE","AGGIORNAMENTO NON POSSIBILE");detail=update_client_message();head_color=theme->error;}
+    else{head=ui_text("PRESS ENTER TO CHECK FOR UPDATES","PREMI INVIO PER CERCARE AGGIORNAMENTI");detail=ui_text("Updates are signed and verified before use.","Gli aggiornamenti sono firmati e verificati.");}
+    framebuffer_draw_text(boot,card_x+12,card_y+14,1,head,head_color);
+    framebuffer_draw_text(boot,card_x+12,card_y+34,1,detail,theme->foreground);
     framebuffer_draw_text(boot,card_x+12,card_y+54,1,
-        ui_text("The downloaded ISO is saved in Documents; it does not install itself.",
-                "La ISO va in Documenti; non si installa da sola."),theme->foreground);
-    framebuffer_draw_text(boot,20,202,1,ui_text("STATUS","STATO"),theme->accent);
-    framebuffer_draw_text(boot,92,202,1,status,theme->foreground);
-    vally_u32 by=fb->height>52?fb->height-46:8;
+        ui_text("If a new version does not start, VallyOS returns to the old one.",
+                "Se la nuova versione non parte, VallyOS torna alla vecchia."),theme->foreground);
+    framebuffer_draw_text(boot,20,196,1,ui_text("STATUS","STATO"),theme->accent);
+    framebuffer_draw_text(boot,92,196,1,update_client_message()[0]?update_client_message():ui_text("READY","PRONTO"),theme->foreground);
+    vally_u32 by=fb->height>64?fb->height-58:8;
+    const char *action=state==UPDATE_AVAILABLE?ui_text("ENTER: DOWNLOAD UPDATE","INVIO: SCARICA AGGIORNAMENTO"):
+                       state==UPDATE_READY_RESTART?ui_text("ENTER: RESTART AND INSTALL","INVIO: RIAVVIA E INSTALLA"):
+                       state==UPDATE_CHECKING||state==UPDATE_DOWNLOADING?ui_text("PLEASE WAIT   ESC: CANCEL","ATTENDI   ESC: ANNULLA"):
+                       ui_text("ENTER: CHECK FOR UPDATES","INVIO: CERCA AGGIORNAMENTI");
     framebuffer_fill_rect(boot,20,by,card_w,26,theme->accent);
-    draw_centered_text(boot,by+9,ui_text("ENTER: CHECK   D: DOWNLOAD   ESC: BACK",
-        "INVIO: CONTROLLA   D: SCARICA   ESC: INDIETRO"),theme->background);
+    draw_centered_text(boot,by+9,action,theme->background);
+    draw_centered_text(boot,fb->height-22,ui_text("I: FULL ISO RELEASES   ESC: BACK","I: RELEASE ISO COMPLETE   ESC: INDIETRO"),theme->foreground);
 }
 static int is_window_app(vally_u32 page){
     return page==1||page==2||page==5||page==6||page==7||page==9||page==10||page==12||page==13||page==14||page==15||page==16||page==17||page==20||page==21||page==22||page==23||page==24||page==25;
@@ -2853,6 +2874,7 @@ void kernel_main(const vally_boot_info *boot_info) {
     vally_u64 task_second = ~0ULL;
     vally_u64 free_pages = memory_available_pages();
     vally_u64 info_second = ~0ULL, desktop_second = ~0ULL;
+    vally_u64 update_second = ~0ULL;
     app_window_x=24;app_window_y=12;
     app_window_width=boot_info->framebuffer.width-48;
     app_window_height=boot_info->framebuffer.height-34;
@@ -2948,6 +2970,26 @@ void kernel_main(const vally_boot_info *boot_info) {
                    setup_confirmation, setup_field, setup_status, first_screen_ticks);
     password_ui_boot=boot_info;password_set_progress(password_progress);
     kernel_debug_marker("VALLYOS_UI_READY");
+    {
+        char version_marker[40]={0};vally_u32 marker_length=0;
+        { const char *label="VALLY_BUILD ";while(*label)version_marker[marker_length++]=*label++; }
+        marker_length=append_value(version_marker,marker_length,VALLY_BUILD_VERSION);
+        version_marker[marker_length++]='\n';version_marker[marker_length]=0;
+        kernel_debug_marker(version_marker);
+#ifdef VALLY_UPDATE_TEST_HANG
+        /* Test only: an update image that never finishes starting must be rolled back by the next boot. */
+        if(vus_boot_slot()>=0){kernel_debug_marker("VALLY_UPDATE_HANG\n");for(;;)__asm__ volatile("hlt");}
+#endif
+        /* A trial update that reached its first screen becomes the confirmed system. */
+        if(vus_confirm_boot())kernel_debug_marker("VALLY_UPDATE_CONFIRMED\n");
+#ifdef VALLY_UPDATE_SELFTEST
+        if(vus_boot_slot()<0&&!vus_staged_version()){
+            int staged=vus_stage_local();
+            kernel_debug_marker(staged==VUS_STAGE_OK?"VALLY_UPDATE_STAGED\n":"VALLY_UPDATE_STAGE_FAILED\n");
+            if(staged==VUS_STAGE_OK)efi_reset_system(0);
+        }
+#endif
+    }
 #ifdef VALLY_USB_SELFTEST
     if(usb_ohci_scan()&&usb_ohci_count())kernel_debug_marker("VALLY_USB_ENUM_OK");
     else kernel_debug_marker("VALLY_USB_ENUM_FAILED");
@@ -2996,6 +3038,8 @@ void kernel_main(const vally_boot_info *boot_info) {
                 (void)fs_append("","SYSTEM.LOG",github_upload_status==1?upload_ok:upload_fail,
                                 github_upload_status==1?sizeof(upload_ok)-1:sizeof(upload_fail)-1);
                 if(page==22)RENDER_ACTIVE_WINDOW();
+            }else if(completed_job==WEB_JOB_UPDATE_CHECK||completed_job==WEB_JOB_UPDATE_DOWNLOAD){
+                if(page==25)RENDER_ACTIVE_WINDOW();
             }else{
                 if(web_current_url()[0])copy_text(browser_address,web_current_url(),sizeof(browser_address));
                 copy_text(browser_tab_urls[browser_tab_active],browser_address,sizeof(browser_tab_urls[0]));
@@ -3003,6 +3047,10 @@ void kernel_main(const vally_boot_info *boot_info) {
                 browser_scroll=0;browser_editing=0;
                 if(page==23||page==25)RENDER_ACTIVE_WINDOW();
             }
+        }
+        if(page==25&&web_worker_busy()){
+            vally_u64 update_now=timer_milliseconds()/1000;
+            if(update_now!=update_second){update_second=update_now;RENDER_ACTIVE_WINDOW();}
         }
         int audio_before=audio_state();audio_poll();
 #ifdef VALLY_AUDIO_SELFTEST
@@ -3926,25 +3974,14 @@ void kernel_main(const vally_boot_info *boot_info) {
                 else github_upload_status=web_worker_start(WEB_JOB_LOGS,0)?4:2;
             }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         }else if(page==25){
-            if(key==VALLY_KEY_ESCAPE){page=6;}
+            vally_u32 update_state=update_client_state();
+            if(key==VALLY_KEY_ESCAPE){if(web_worker_busy())web_worker_cancel();else page=6;}
+            else if(web_worker_busy()){ /* wait for the network worker */ }
             else if(key==VALLY_KEY_LEFT||key==VALLY_KEY_RIGHT){
                 update_channel=(update_channel+(key==VALLY_KEY_RIGHT?1:2))%3;
                 char saved=(char)update_channel;(void)fs_write("","UPDATE.CFG",&saved,1);
-            }else if(character=='d'||character=='D'){
-                if(update_channel==0){
-                    if(!web_worker_start(WEB_JOB_NAVIGATE,"https://github.com/ArticFox23/VallyOS/releases/latest/download/VallyOS.iso"))
-                        copy_text(prompt_output,ui_text("DOWNLOAD BUSY OR UNAVAILABLE","DOWNLOAD OCCUPATO O NON DISPONIBILE"),sizeof(prompt_output));
-                }else{
-                    const char *release_url=update_channel==1?
-                        "https://github.com/ArticFox23/VallyOS/releases?q=beta":
-                        "https://github.com/ArticFox23/VallyOS/releases?q=insider";
-                    copy_text(browser_address,release_url,sizeof(browser_address));
-                    browser_cursor=0;while(browser_address[browser_cursor])++browser_cursor;
-                    browser_editing=0;browser_scroll=0;
-                    copy_text(browser_tab_urls[browser_tab_active],browser_address,sizeof(browser_tab_urls[0]));
-                    if(web_worker_start(WEB_JOB_NAVIGATE,browser_address))page=23;
-                }
-            }else if(key==VALLY_KEY_ENTER||character=='c'||character=='C'){
+                update_client_select_channel(update_channel);
+            }else if(character=='i'||character=='I'){
                 const char *release_url=update_channel==0?
                     "https://github.com/ArticFox23/VallyOS/releases/latest":
                     update_channel==1?"https://github.com/ArticFox23/VallyOS/releases?q=beta":
@@ -3954,6 +3991,26 @@ void kernel_main(const vally_boot_info *boot_info) {
                 browser_editing=0;browser_scroll=0;
                 copy_text(browser_tab_urls[browser_tab_active],browser_address,sizeof(browser_tab_urls[0]));
                 if(web_worker_start(WEB_JOB_NAVIGATE,browser_address))page=23;
+            }else if(key==VALLY_KEY_ENTER||character=='c'||character=='C'||character=='d'||character=='D'||character=='r'||character=='R'){
+                int want_check=character=='c'||character=='C';
+                int want_download=character=='d'||character=='D';
+                int want_restart=character=='r'||character=='R';
+                if(key==VALLY_KEY_ENTER){
+                    want_download=update_state==UPDATE_AVAILABLE;
+                    want_restart=update_state==UPDATE_READY_RESTART;
+                    want_check=!want_download&&!want_restart;
+                }
+                if(want_restart&&update_state==UPDATE_READY_RESTART){
+                    if(notepad_status==0)notepad_status=save_notepad_file()?1:2;
+                    efi_reset_system(0);
+                }else if(want_download&&update_state==UPDATE_AVAILABLE){
+                    update_client_select_channel(update_channel);
+                    web_worker_start(WEB_JOB_UPDATE_DOWNLOAD,0);
+                }else if(want_check){
+                    update_client_select_channel(update_channel);
+                    web_worker_start(WEB_JOB_UPDATE_CHECK,0);
+                }
+                RENDER_ACTIVE_WINDOW();
             }else if(!character&&key==VALLY_KEY_NONE){KERNEL_IDLE_HALT();continue;}
         }else if(page==23){
             if(key==VALLY_KEY_ESCAPE&&web_worker_busy()){web_worker_cancel();}
@@ -4250,7 +4307,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                 else if(selected_setting==18){page=13;}
                 else if(selected_setting==19){page=17;}
                 else if(selected_setting==20){page=5;}
-                else if(selected_setting==21){page=25;}
+                else if(selected_setting==21){page=25;update_client_select_channel(update_channel);}
                 else{fs_current_directory[0]=0;fs_selected=0;documents_status=0;page=9;}
                 if(page!=6&&page!=1)settings_child_page=page;
             } else {

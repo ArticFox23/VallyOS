@@ -87,6 +87,8 @@ int efi_save_performance(vally_u32 profile);
 int efi_get_time(vally_system_time *time);
 int efi_set_time(const vally_system_time *time);
 void efi_reset_system(vally_u32 reset_type);
+int efi_load_update_state(void *state,vally_u32 size);
+int efi_save_update_state(const void *state,vally_u32 size);
 int efi_suspend_system(void);
 int efi_save_crash_record(const vally_crash_record *record);
 int efi_load_crash_record(vally_crash_record *record);
