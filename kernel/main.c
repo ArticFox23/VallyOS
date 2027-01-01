@@ -1287,7 +1287,7 @@ static void draw_update_center(const vally_boot_info *boot,const vally_graphics_
     framebuffer_fill_rect(boot,0,0,fb->width,32,theme->accent);
     draw_centered_text(boot,12,ui_text("VALLYOS UPDATE CENTER","CENTRO AGGIORNAMENTI VALLYOS"),theme->background);
     framebuffer_draw_text(boot,20,45,1,ui_text("UPDATE CHANNEL","CANALE AGGIORNAMENTI"),theme->accent);
-    framebuffer_draw_text(boot,20,62,2,names[ui_language?1:0][channel%3],theme->foreground);
+    framebuffer_draw_text_aa(boot,20,62,1,names[ui_language?1:0][channel%3],theme->foreground);
     framebuffer_draw_text(boot,20,88,1,ui_text("PROJECT BRANCH","RAMO PROGETTO"),theme->foreground);
     framebuffer_draw_text(boot,150,88,1,branches[channel%3],theme->accent);
     vally_u32 card_x=20,card_y=112,card_w=fb->width>40?fb->width-40:1;
@@ -1861,7 +1861,7 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
     framebuffer_draw_line(boot,35,9,35,32,theme->sunlight);
     framebuffer_draw_line(boot,12,32,35,32,theme->sunlight);
     framebuffer_draw_text(boot,19,17,1,"V",theme->sunlight);
-    framebuffer_draw_text(boot,44,12,2,"VALLYOS",theme->background);
+    framebuffer_draw_text_aa(boot,44,12,1,"VALLYOS",theme->background);
     if(fb->width>500)
         draw_limited(boot,142,18,fb->width-430,"PRINCIPATO DI EISVERNA",theme->foreground);
     const char *account=(username&&username[0])?username:ui_text("Guest","Ospite");
@@ -1921,7 +1921,7 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
         if(i==selected)framebuffer_fill_rect(boot,menu_x+10,row_y,panel_w-20,row_step-1,theme->accent);
         vally_u32 icon_x=menu_x+17,icon_y=row_y+(row_step-20)/2;
         draw_start_icon(boot,theme,icon_x,icon_y,app_index,i==selected);
-        if(wide)framebuffer_draw_text(boot,menu_x+48,row_y+(row_step-14)/2,2,label,
+        if(wide)framebuffer_draw_text_aa(boot,menu_x+48,row_y+(row_step-14)/2,1,label,
                      i==selected?theme->background:theme->foreground);
         else draw_limited(boot,menu_x+32,row_y+(row_step-7)/2,panel_w-42,label,
                      i==selected?theme->background:theme->foreground);
