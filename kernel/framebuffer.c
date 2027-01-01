@@ -1,6 +1,65 @@
 #include "framebuffer.h"
 #include "memory.h"
 
+static const vally_u8 framebuffer_font[68][7] = {
+        {14,17,17,31,17,17,17},
+        {30,17,17,30,17,17,30},
+        {14,17,16,16,16,17,14},
+        {30,17,17,17,17,17,30},
+        {31,16,16,30,16,16,31},
+        {31,16,16,30,16,16,16},
+        {14,17,16,23,17,17,15},
+        {17,17,17,31,17,17,17},
+        {14,4,4,4,4,4,14},
+        {7,2,2,2,2,18,12},
+        {17,18,20,24,20,18,17},
+        {16,16,16,16,16,16,31},
+        {17,27,21,21,17,17,17},
+        {17,25,25,21,19,19,17},
+        {14,17,17,17,17,17,14},
+        {30,17,17,30,16,16,16},
+        {14,17,17,17,21,18,13},
+        {30,17,17,30,20,18,17},
+        {15,16,16,14,1,1,30},
+        {31,4,4,4,4,4,4},
+        {17,17,17,17,17,17,14},
+        {17,17,17,17,10,10,4},
+        {17,17,17,21,21,21,10},
+        {17,17,10,4,10,17,17},
+        {17,17,10,4,4,4,4},
+        {31,1,2,4,8,16,31},
+        {14,17,19,21,25,17,14},
+        {4,12,4,4,4,4,14},
+        {14,17,1,2,4,8,31},
+        {30,1,1,14,1,1,30},
+        {2,6,10,18,31,2,2},
+        {31,16,16,30,1,1,30},
+        {14,16,16,30,17,17,14},
+        {31,1,2,4,8,8,8},
+        {14,17,17,14,17,17,14},
+        {14,17,17,15,1,1,14},
+        {0,0,0,0,0,12,12},{0,0,0,0,0,12,8},{0,12,12,0,12,12,0},{0,12,12,0,12,8,16},
+        {4,4,4,4,4,0,4},{14,17,1,2,4,0,4},{0,4,4,31,4,4,0},{0,0,0,31,0,0,0},
+        {0,0,31,0,31,0,0},{0,17,10,31,10,17,0},{1,1,2,4,8,16,16},{2,4,8,8,8,4,2},
+        {8,4,2,2,2,4,8},{0,0,0,0,0,0,31},{14,8,8,8,8,8,14},{14,2,2,2,2,2,14},
+        {4,4,2,0,0,0,0},{10,10,5,0,0,0,0},{14,17,23,21,23,16,14},{10,31,10,10,31,10,0},
+        {4,15,20,14,5,30,4},{24,25,2,4,8,19,3},{4,10,17,0,0,0,0},{12,18,20,8,21,18,13},
+        {2,4,4,8,4,4,2},{8,4,4,2,4,4,8},{2,4,8,16,8,4,2},{8,4,2,1,2,4,8},
+        {4,4,4,4,4,4,4},{0,0,9,22,0,0,0},{8,4,0,0,0,0,0},{16,16,8,4,2,1,1}
+    };
+static const vally_u8 framebuffer_lower_font[26][7]={
+            {0,0,14,1,15,17,15},{16,16,30,17,17,17,30},{0,0,14,16,16,17,14},
+            {1,1,15,17,17,17,15},{0,0,14,17,31,16,14},{6,8,8,30,8,8,8},
+            {0,15,17,17,15,1,14},{16,16,30,17,17,17,17},{4,0,12,4,4,4,14},
+            {2,0,6,2,2,18,12},{16,16,18,20,24,20,18},{12,4,4,4,4,4,14},
+            {0,0,26,21,21,21,21},{0,0,30,17,17,17,17},{0,0,14,17,17,17,14},
+            {0,30,17,17,30,16,16},{0,15,17,17,15,1,1},{0,0,22,25,16,16,16},
+            {0,0,15,16,14,1,30},{8,8,30,8,8,9,6},{0,0,17,17,17,19,13},
+            {0,0,17,17,17,10,4},{0,0,17,17,21,21,10},{0,0,17,10,4,10,17},
+            {0,17,17,17,15,1,14},{0,0,31,2,4,8,31}
+        };
+static const char framebuffer_text_punctuation[]=".,:;!?+-=*/()_[]'\"@#$%^&{}<>|~`\\";
+
 #define GOP_PIXEL_RGB 0
 #define GOP_PIXEL_BGR 1
 
@@ -95,77 +154,22 @@ void framebuffer_fill_rect(const vally_boot_info *boot, vally_u32 x, vally_u32 y
 
 void framebuffer_draw_text(const vally_boot_info *boot, vally_u32 x, vally_u32 y,
                             vally_u32 scale, const char *text, vally_u32 color) {
-    static const vally_u8 font[68][7] = {
-        {14,17,17,31,17,17,17},
-        {30,17,17,30,17,17,30},
-        {14,17,16,16,16,17,14},
-        {30,17,17,17,17,17,30},
-        {31,16,16,30,16,16,31},
-        {31,16,16,30,16,16,16},
-        {14,17,16,23,17,17,15},
-        {17,17,17,31,17,17,17},
-        {14,4,4,4,4,4,14},
-        {7,2,2,2,2,18,12},
-        {17,18,20,24,20,18,17},
-        {16,16,16,16,16,16,31},
-        {17,27,21,21,17,17,17},
-        {17,25,25,21,19,19,17},
-        {14,17,17,17,17,17,14},
-        {30,17,17,30,16,16,16},
-        {14,17,17,17,21,18,13},
-        {30,17,17,30,20,18,17},
-        {15,16,16,14,1,1,30},
-        {31,4,4,4,4,4,4},
-        {17,17,17,17,17,17,14},
-        {17,17,17,17,10,10,4},
-        {17,17,17,21,21,21,10},
-        {17,17,10,4,10,17,17},
-        {17,17,10,4,4,4,4},
-        {31,1,2,4,8,16,31},
-        {14,17,19,21,25,17,14},
-        {4,12,4,4,4,4,14},
-        {14,17,1,2,4,8,31},
-        {30,1,1,14,1,1,30},
-        {2,6,10,18,31,2,2},
-        {31,16,16,30,1,1,30},
-        {14,16,16,30,17,17,14},
-        {31,1,2,4,8,8,8},
-        {14,17,17,14,17,17,14},
-        {14,17,17,15,1,1,14},
-        {0,0,0,0,0,12,12},{0,0,0,0,0,12,8},{0,12,12,0,12,12,0},{0,12,12,0,12,8,16},
-        {4,4,4,4,4,0,4},{14,17,1,2,4,0,4},{0,4,4,31,4,4,0},{0,0,0,31,0,0,0},
-        {0,0,31,0,31,0,0},{0,17,10,31,10,17,0},{1,1,2,4,8,16,16},{2,4,8,8,8,4,2},
-        {8,4,2,2,2,4,8},{0,0,0,0,0,0,31},{14,8,8,8,8,8,14},{14,2,2,2,2,2,14},
-        {4,4,2,0,0,0,0},{10,10,5,0,0,0,0},{14,17,23,21,23,16,14},{10,31,10,10,31,10,0},
-        {4,15,20,14,5,30,4},{24,25,2,4,8,19,3},{4,10,17,0,0,0,0},{12,18,20,8,21,18,13},
-        {2,4,4,8,4,4,2},{8,4,4,2,4,4,8},{2,4,8,16,8,4,2},{8,4,2,1,2,4,8},
-        {4,4,4,4,4,4,4},{0,0,9,22,0,0,0},{8,4,0,0,0,0,0},{16,16,8,4,2,1,1}
-    };
+    
 
     if (!boot || !text || scale == 0) return;
     for (vally_u32 i = 0; text[i]; ++i) {
         char ch = text[i];
-        static const vally_u8 lower_font[26][7]={
-            {0,0,14,1,15,17,15},{16,16,30,17,17,17,30},{0,0,14,16,16,17,14},
-            {1,1,15,17,17,17,15},{0,0,14,17,31,16,14},{6,8,8,30,8,8,8},
-            {0,15,17,17,15,1,14},{16,16,30,17,17,17,17},{4,0,12,4,4,4,14},
-            {2,0,6,2,2,18,12},{16,16,18,20,24,20,18},{12,4,4,4,4,4,14},
-            {0,0,26,21,21,21,21},{0,0,30,17,17,17,17},{0,0,14,17,17,17,14},
-            {0,30,17,17,30,16,16},{0,15,17,17,15,1,1},{0,0,22,25,16,16,16},
-            {0,0,15,16,14,1,30},{8,8,30,8,8,9,6},{0,0,17,17,17,19,13},
-            {0,0,17,17,17,10,4},{0,0,17,17,21,21,10},{0,0,17,10,4,10,17},
-            {0,17,17,17,15,1,14},{0,0,31,2,4,8,31}
-        };
-        static const char punctuation[]=".,:;!?+-=*/()_[]'\"@#$%^&{}<>|~`\\";
+        
+        
         const vally_u8 *glyph=0;
-        if(ch>='a'&&ch<='z')glyph=lower_font[ch-'a'];
+        if(ch>='a'&&ch<='z')glyph=framebuffer_lower_font[ch-'a'];
         else{
             int glyph_index = ch >= 'A' && ch <= 'Z' ? ch - 'A' :
                               ch >= '0' && ch <= '9' ? 26 + ch - '0' : -1;
             if(glyph_index<0)
-                for(vally_u32 symbol=0;punctuation[symbol];++symbol)
-                    if(ch==punctuation[symbol]){glyph_index=36+(int)symbol;break;}
-            if(glyph_index>=0)glyph=font[glyph_index];
+                for(vally_u32 symbol=0;framebuffer_text_punctuation[symbol];++symbol)
+                    if(ch==framebuffer_text_punctuation[symbol]){glyph_index=36+(int)symbol;break;}
+            if(glyph_index>=0)glyph=framebuffer_font[glyph_index];
         }
         if (glyph) {
             for (vally_u32 row = 0; row < 7; ++row)
@@ -173,6 +177,56 @@ void framebuffer_draw_text(const vally_boot_info *boot, vally_u32 x, vally_u32 y
                     if (glyph[row] & (1u << (4 - col)))
                         framebuffer_fill_rect(boot, x + i * 6 * scale + col * scale,
                                               y + row * scale, scale, scale, color);
+        }
+    }
+}
+
+static int framebuffer_text_floor_256(int value){
+    return value>=0?value/256:-((-value+255)/256);
+}
+static vally_u32 framebuffer_font_mask(const vally_u8 *glyph,int x,int y){
+    if(x<0||x>=5||y<0||y>=7)return 0;
+    return (glyph[y]&(1u<<(4-x)))?255:0;
+}
+static vally_u32 framebuffer_font_sample(const vally_u8 *glyph,int x_fp,int y_fp){
+    int x0=framebuffer_text_floor_256(x_fp),y0=framebuffer_text_floor_256(y_fp);
+    vally_u32 fx=(vally_u32)(x_fp-x0*256),fy=(vally_u32)(y_fp-y0*256);
+    vally_u32 a=framebuffer_font_mask(glyph,x0,y0);
+    vally_u32 b=framebuffer_font_mask(glyph,x0+1,y0);
+    vally_u32 c=framebuffer_font_mask(glyph,x0,y0+1);
+    vally_u32 d=framebuffer_font_mask(glyph,x0+1,y0+1);
+    vally_u32 top=(a*(256-fx)+b*fx)>>8;
+    vally_u32 bottom=(c*(256-fx)+d*fx)>>8;
+    return (top*(256-fy)+bottom*fy)>>8;
+}
+void framebuffer_draw_text_aa(const vally_boot_info *boot,vally_u32 x,vally_u32 y,
+                              vally_u32 scale,const char *text,vally_u32 color){
+    if(!boot||!text||!scale)return;
+    for(vally_u32 i=0;text[i];++i){
+        char ch=text[i];
+        const vally_u8 *glyph=0;
+        if(ch>='a'&&ch<='z')glyph=framebuffer_lower_font[ch-'a'];
+        else{
+            int index=ch>='A'&&ch<='Z'?ch-'A':ch>='0'&&ch<='9'?26+ch-'0':-1;
+            if(index<0)for(vally_u32 symbol=0;framebuffer_text_punctuation[symbol];++symbol)
+                if(ch==framebuffer_text_punctuation[symbol]){index=36+(int)symbol;break;}
+            if(index>=0&&index<68)glyph=framebuffer_font[index];
+        }
+        if(!glyph)continue;
+        for(vally_u32 py=0;py<14*scale;++py){
+            int source_y=(int)(((vally_u64)py*256+128)/(2*scale))-128;
+            for(vally_u32 px=0;px<10*scale;++px){
+                int source_x=(int)(((vally_u64)px*256+128)/(2*scale))-128;
+                vally_u32 coverage=framebuffer_font_sample(glyph,source_x,source_y);
+                if(!coverage)continue;
+                vally_u32 dx=x+i*12*scale+px,dy=y+py;
+                vally_u32 under=framebuffer_get_pixel(boot,dx,dy);
+                vally_u32 inverse=255-coverage;
+                vally_u32 red=(((color>>16)&255)*coverage+((under>>16)&255)*inverse+127)/255;
+                vally_u32 green=(((color>>8)&255)*coverage+((under>>8)&255)*inverse+127)/255;
+                vally_u32 blue=((color&255)*coverage+(under&255)*inverse+127)/255;
+                framebuffer_put_pixel(boot,dx,dy,(red<<16)|(green<<8)|blue);
+            }
         }
     }
 }
