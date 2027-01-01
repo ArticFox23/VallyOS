@@ -389,6 +389,8 @@ static void draw_limited(const vally_boot_info *b,vally_u32 x,vally_u32 y,vally_
 static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme *theme,
                           vally_u32 selected,vally_u32 save_status,vally_u32 region,vally_u32 profile){
     const vally_framebuffer_info *fb=&boot->framebuffer;
+    vally_u32 local_mouse_x=mouse_state.x>=app_window_x?mouse_state.x-app_window_x:~0U;
+    vally_u32 local_mouse_y=mouse_state.y>=app_window_y+VALLY_TOPBAR_HEIGHT?mouse_state.y-app_window_y-VALLY_TOPBAR_HEIGHT:~0U;
     static const char *labels[2][22]={
       {"Appearance","Language","Date and time","Region","Performance","Users","System information","Logs","Task manager","Network","Files","Context menus","Camera","Audio studio","Reduced motion","Web browser","Calculator","Calendar","Terminal","Notepad","About VallyOS","Updates"},
       {"Aspetto","Lingua","Data e ora","Regione","Prestazioni","Utenti","Informazioni sistema","Registri","Gestione attivita","Rete","File","Menu contestuali","Fotocamera","Studio audio","Movimento ridotto","Browser web","Calcolatrice","Calendario","Terminale","Blocco note","Info VallyOS","Aggiornamenti"}};
@@ -425,7 +427,7 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
     }else{
         for(vally_u32 g=0;g<5;++g){
             vally_u32 y=42+g*VALLY_UI_NAV_ROW;
-            int hovered=mouse_state.x>=8&&mouse_state.x<nav_w-8&&mouse_state.y>=y&&mouse_state.y<y+35;
+            int hovered=local_mouse_x>=8&&local_mouse_x<nav_w-8&&local_mouse_y>=y&&local_mouse_y<y+35;
             if(g==group)fill_round_rect(boot,8,y,nav_w>16?nav_w-16:1,35,VALLY_UI_RADIUS_CARD,theme->accent);
             else if(hovered)fill_round_rect(boot,8,y,nav_w>16?nav_w-16:1,35,VALLY_UI_RADIUS_CARD,theme->sunlight);
             vally_u32 c=g==group?theme->foreground:hovered?theme->background:theme->background;
@@ -444,7 +446,7 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
             vally_u32 item=settings_items[group][first+j],y=82+j*VALLY_UI_ROW_HEIGHT;
             vally_u32 card_x=nav_w+10,card_w=fb->width>card_x+10?fb->width-card_x-10:1;
             int active=item==selected;
-            int hovered=mouse_state.x>=card_x&&mouse_state.x<card_x+card_w&&mouse_state.y>=y&&mouse_state.y<y+50;
+            int hovered=local_mouse_x>=card_x&&local_mouse_x<card_x+card_w&&local_mouse_y>=y&&local_mouse_y<y+50;
             if(active)fill_round_rect(boot,card_x,y,card_w,50,6,theme->mountain);
             else if(hovered)fill_round_rect(boot,card_x,y,card_w,50,6,theme->sunlight);
             else framebuffer_draw_line(boot,(int)card_x,(int)(y+51),(int)(card_x+card_w),(int)(y+51),theme->mountain);
