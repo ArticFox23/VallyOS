@@ -476,23 +476,18 @@ static void draw_clock_settings(const vally_boot_info *boot,const vally_graphics
     draw_centered_text(boot,fb->height-13,ui_text("LEFT RIGHT FIELD UP DOWN CHANGE ENTER SAVE","SX DX CAMPO SU GIU CAMBIA INVIO SALVA"),theme->background);
 }
 
-static int mouse_cursor_span(int y,int *left,int *right){
-    if(y<0||y>=MOUSE_CURSOR_HEIGHT)return 0;
-    if(y<=12){*left=1;*right=y+1;return 1;}
-    if(y==13){*left=1;*right=14;return 1;}
-    if(y==14){*left=1;*right=11;return 1;}
-    if(y==15){*left=2;*right=11;return 1;}
-    if(y<=20){*left=6;*right=11;return 1;}
-    if(y==21){*left=7;*right=12;return 1;}
-    if(y==22){*left=8;*right=13;return 1;}
-    if(y==23){*left=9;*right=14;return 1;}
-    if(y==24){*left=10;*right=15;return 1;}
-    if(y==25){*left=11;*right=16;return 1;}
-    if(y==26){*left=12;*right=17;return 1;}
-    *left=13;*right=18;return 1;
-}
 static int mouse_cursor_contains(int x,int y){
-    int left=0,right=0;return mouse_cursor_span(y,&left,&right)&&x>=left&&x<=right;
+    static const signed char px[7]={1,1,6,10,14,10,18};
+    static const signed char py[7]={1,21,16,25,23,14,14};
+    int inside=0;
+    for(int i=0,j=6;i<7;j=i++){
+        int yi=py[i],yj=py[j],xi=px[i],xj=px[j];
+        if((yi>y)!=(yj>y)){
+            int cross_x=xi+(xj-xi)*(y-yi)/(yj-yi);
+            if(x<cross_x)inside=!inside;
+        }
+    }
+    return inside;
 }
 static void erase_mouse_cursor(const vally_boot_info *boot){
     if(!cursor_drawn)return;
