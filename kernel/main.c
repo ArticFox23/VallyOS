@@ -1466,9 +1466,8 @@ static void draw_window_chrome(const vally_boot_info *boot,const vally_graphics_
     if(page<26){
         const char *title=titles[ui_language?1:0][page];vally_u32 title_len=0;
         while(title[title_len])++title_len;
-        vally_u32 title_scale=app_window_width>100&&title_len<=(app_window_width-100)/12?2:1;
-        framebuffer_draw_text(boot,app_window_x+27,app_window_y+(title_scale==2?5:10),
-                              title_scale,title,theme->background);
+        if(title_len>(app_window_width>100?(app_window_width-100)/12:0))title_len=0;
+        if(title_len)framebuffer_draw_text_aa(boot,app_window_x+27,app_window_y+5,1,title,theme->background);
     }
     vally_u32 minx=app_window_x+app_window_width-63;
     vally_u32 mx=app_window_x+app_window_width-43,cx=app_window_x+app_window_width-23;
