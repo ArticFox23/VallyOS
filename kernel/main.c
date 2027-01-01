@@ -381,7 +381,7 @@ static void draw_limited(const vally_boot_info *b,vally_u32 x,vally_u32 y,vally_
                          const char *s,vally_u32 color){
     char line[121];vally_u32 n=0,limit=width/6;if(limit>120)limit=120;
     while(n<limit&&s[n]){line[n]=s[n];++n;}line[n]=0;
-    framebuffer_draw_text(b,x,y,1,line,color);
+    framebuffer_draw_text_aa(b,x,y,1,line,color);
 }
 static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme *theme,
                           vally_u32 selected,vally_u32 save_status,vally_u32 region,vally_u32 profile){
