@@ -410,7 +410,7 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
     for(vally_u32 i=0;i<KERNEL_THEME_COUNT;++i)if(theme==&kernel_themes[i])active_theme=i;
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,26,theme->foreground);
-    framebuffer_draw_text(boot,12,9,1,ui_text("SETTINGS","IMPOSTAZIONI"),theme->background);
+    framebuffer_draw_text_aa(boot,12,6,1,ui_text("SETTINGS","IMPOSTAZIONI"),theme->background);
     framebuffer_fill_rect(boot,0,26,nav_w,fb->height-26,theme->mountain);
     if(context_customizing&&selected==11){
         draw_limited(boot,nav_w+16,40,fb->width-nav_w-24,
@@ -430,11 +430,11 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
             if(g==group)fill_round_rect(boot,8,y,nav_w>16?nav_w-16:1,35,6,theme->accent);
             else if(hovered)fill_round_rect(boot,8,y,nav_w>16?nav_w-16:1,35,6,theme->sunlight);
             vally_u32 c=g==group?theme->foreground:hovered?theme->background:theme->background;
-            framebuffer_draw_text(boot,18,y+14,1,groups[lang][g],c);
+            framebuffer_draw_text_aa(boot,18,y+10,1,groups[lang][g],c);
         }
         vally_u32 content_x=nav_w+18;
         vally_u32 content_w=fb->width>content_x+16?fb->width-content_x-16:1;
-        draw_limited(boot,content_x,39,content_w,groups[lang][group],theme->foreground);
+        framebuffer_draw_text_aa(boot,content_x,37,1,groups[lang][group],theme->foreground);
         draw_limited(boot,content_x,55,content_w,group_help[lang][group],theme->mountain);
         framebuffer_draw_line(boot,(int)content_x,71,(int)(fb->width-12),71,theme->mountain);
         vally_u32 rows=fb->height>110?(fb->height-110)/VALLY_UI_ROW_HEIGHT:1;
