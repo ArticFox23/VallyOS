@@ -1565,6 +1565,11 @@ static int taskbar_save_pins(void){
     char value=(char)taskbar_pin_mask;
     return fs_write("","TASKBAR.CFG",&value,1)==1;
 }
+static int taskbar_is_pinned(vally_u32 app){
+    for(vally_u32 slot=0;slot<taskbar_pin_count();++slot)
+        if(taskbar_app_pages[taskbar_pin_slot(slot)]==app)return 1;
+    return 0;
+}
 static int activate_taskbar_window(vally_u32 mouse_x,vally_u32 screen_width,const vally_boot_info *boot,vally_u32 *page,vally_u32 *x,vally_u32 *y,vally_u32 *width,vally_u32 *height){
     vally_u32 slot_x=60;
     for(vally_u32 slot=0;slot<taskbar_pin_count();++slot,slot_x+=36){
@@ -1576,14 +1581,20 @@ static int activate_taskbar_window(vally_u32 mouse_x,vally_u32 screen_width,cons
         }
     }
     vally_u32 tab_x=60+taskbar_pin_count()*36+16;
-    if(is_window_app(*page)){if(mouse_x>=tab_x&&mouse_x<tab_x+36)return 1;tab_x+=40;}
-    for(vally_u32 i=0;i<visible_count;++i,tab_x+=40){
+    if(is_window_app(*page)&&!taskbar_is_pinned(*page)){if(mouse_x>=tab_x&&mouse_x<tab_x+36)return 1;tab_x+=40;}
+    for(vally_u32 i=0;i<visible_count;++i){
+        vally_u32 app=visible_pages[i];
+        if(app==*page||taskbar_is_pinned(app))continue;
         if(tab_x+36>=screen_width-92)break;
         if(mouse_x>=tab_x&&mouse_x<tab_x+36){visible_swap_active(i,page,x,y,width,height);return 1;}
+        tab_x+=40;
     }
-    for(vally_u32 i=0;i<minimized_count;++i,tab_x+=40){
+    for(vally_u32 i=0;i<minimized_count;++i){
+        vally_u32 app=minimized_pages[i];
+        if(app==*page||taskbar_is_pinned(app))continue;
         if(tab_x+36>=screen_width-92)break;
         if(mouse_x>=tab_x&&mouse_x<tab_x+36){activate_minimized_window(i,page);return 1;}
+        tab_x+=40;
     }
     return 0;
 }
@@ -1592,14 +1603,20 @@ static vally_u32 taskbar_page_at(vally_u32 mouse_x,vally_u32 page,vally_u32 scre
     for(vally_u32 slot=0;slot<taskbar_pin_count();++slot,x+=36)
         if(mouse_x>=x&&mouse_x<x+32)return taskbar_app_pages[taskbar_pin_slot(slot)];
     x=60+taskbar_pin_count()*36+16;
-    if(is_window_app(page)){if(mouse_x>=x&&mouse_x<x+36)return page;x+=40;}
-    for(vally_u32 i=0;i<visible_count;++i,x+=40){
+    if(is_window_app(page)&&!taskbar_is_pinned(page)){if(mouse_x>=x&&mouse_x<x+36)return page;x+=40;}
+    for(vally_u32 i=0;i<visible_count;++i){
+        vally_u32 app=visible_pages[i];
+        if(app==page||taskbar_is_pinned(app))continue;
         if(x+36>=screen_width-92)break;
-        if(mouse_x>=x&&mouse_x<x+36)return visible_pages[i];
+        if(mouse_x>=x&&mouse_x<x+36)return app;
+        x+=40;
     }
-    for(vally_u32 i=0;i<minimized_count;++i,x+=40){
+    for(vally_u32 i=0;i<minimized_count;++i){
+        vally_u32 app=minimized_pages[i];
+        if(app==page||taskbar_is_pinned(app))continue;
         if(x+36>=screen_width-92)break;
-        if(mouse_x>=x&&mouse_x<x+36)return minimized_pages[i];
+        if(mouse_x>=x&&mouse_x<x+36)return app;
+        x+=40;
     }
     return 0;
 }
@@ -1614,14 +1631,18 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
     framebuffer_fill_rect(boot,31,y+10,7,7,theme->background);
     framebuffer_fill_rect(boot,20,y+21,7,7,theme->background);
     framebuffer_fill_rect(boot,31,y+21,7,7,theme->background);
+
     vally_u32 pin_count=taskbar_pin_count(),pin_x=60;
     for(vally_u32 slot=0;slot<pin_count;++slot,pin_x+=36){
         vally_u32 app=taskbar_app_pages[taskbar_pin_slot(slot)];
-        int active=page==app;
+        int active=page==app,open=active;
+        for(vally_u32 i=0;i<visible_count&&!open;++i)if(visible_pages[i]==app)open=1;
+        for(vally_u32 i=0;i<minimized_count&&!open;++i)if(minimized_pages[i]==app)open=1;
         draw_start_icon_large(boot,theme,pin_x,y+4,taskbar_icon_kind(app),active);
         if(active)framebuffer_fill_rect(boot,pin_x+7,y+36,18,2,theme->sunlight);
+        else if(open)framebuffer_fill_circle(boot,(int)(pin_x+16),(int)(y+37),2,theme->sunlight);
     }
-    framebuffer_draw_line(boot,pin_x+5,y+7,pin_x+5,y+33,theme->accent);
+    framebuffer_draw_line(boot,(int)pin_x+5,(int)y+7,(int)pin_x+5,(int)y+33,theme->accent);
     vally_system_time now={0};
     char clock[6]={'-','-',':','-','-',0};
     if(efi_get_time(&now)){
@@ -1629,26 +1650,33 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
         clock[3]=(char)('0'+now.minute/10);clock[4]=(char)('0'+now.minute%10);
         char date[6]={(char)('0'+now.day/10),(char)('0'+now.day%10),'.',
                       (char)('0'+now.month/10),(char)('0'+now.month%10),0};
-        framebuffer_draw_text(boot,fb->width-80,y+23,1,date,theme->foreground);
+        framebuffer_draw_text_aa(boot,fb->width-110,y+21,1,date,theme->foreground);
     }
-    framebuffer_draw_text(boot,fb->width-80,y+7,1,clock,theme->sunlight);
-    framebuffer_draw_text(boot,fb->width-42,y+7,1,network_configured?"Online":"Offline",
-                          network_configured?theme->sunlight:theme->foreground);
+    framebuffer_draw_text_aa(boot,fb->width-110,y+5,1,clock,theme->sunlight);
+    framebuffer_draw_text(boot,fb->width-48,y+7,1,ui_text("Network","Rete"),
+                          network_configured?theme->sunlight:theme->error);
     framebuffer_draw_text(boot,fb->width-42,y+23,1,ui_language?"IT":"EN",theme->sunlight);
+
     vally_u32 next_x=pin_x+16;
-    if(page){
-        fill_round_rect(boot,next_x,y+4,36,32,8,theme->accent);
-        draw_start_icon_large(boot,theme,next_x+2,y+4,taskbar_icon_kind(page),1);
+    if(is_window_app(page)&&!taskbar_is_pinned(page)){
+        draw_start_icon_large(boot,theme,next_x,y+4,taskbar_icon_kind(page),1);
+        framebuffer_fill_rect(boot,next_x+7,y+36,18,2,theme->sunlight);
         next_x+=40;
     }
-    for(vally_u32 i=0;i<visible_count&&next_x+36<fb->width-92;++i){
-        fill_round_rect(boot,next_x,y+4,36,32,8,theme->accent);
-        draw_start_icon_large(boot,theme,next_x+2,y+4,taskbar_icon_kind(visible_pages[i]),0);
+    for(vally_u32 i=0;i<visible_count;++i){
+        vally_u32 app=visible_pages[i];
+        if(app==page||taskbar_is_pinned(app))continue;
+        if(next_x+36>=fb->width-92)break;
+        draw_start_icon_large(boot,theme,next_x,y+4,taskbar_icon_kind(app),0);
+        framebuffer_fill_circle(boot,(int)(next_x+16),(int)(y+37),2,theme->sunlight);
         next_x+=40;
     }
-    for(vally_u32 i=0;i<minimized_count&&next_x+36<fb->width-92;++i){
-        fill_round_rect(boot,next_x,y+4,36,32,8,theme->accent);
-        draw_start_icon_large(boot,theme,next_x+2,y+4,taskbar_icon_kind(minimized_pages[i]),0);
+    for(vally_u32 i=0;i<minimized_count;++i){
+        vally_u32 app=minimized_pages[i];
+        if(app==page||taskbar_is_pinned(app))continue;
+        if(next_x+36>=fb->width-92)break;
+        draw_start_icon_large(boot,theme,next_x,y+4,taskbar_icon_kind(app),0);
+        framebuffer_fill_circle(boot,(int)(next_x+16),(int)(y+37),2,theme->sunlight);
         next_x+=40;
     }
 }
