@@ -23,7 +23,7 @@ jobs:
       - name: Run storage and filesystem checks
         run: make test
       - name: Build ISO
-        run: make iso
+        run: make iso VALLY_BUILD_VERSION=${{ github.run_number }}
       - name: Verify UEFI El Torito image
         run: xorriso -indev build/VallyOS.iso -report_el_torito plain
       - name: Boot the ISO with OVMF before publishing
@@ -110,6 +110,51 @@ jobs:
             args+=(--latest)
           fi
           gh release create "${args[@]}"
+      - name: Sign in-system update package
+        id: update_package
+        env:
+          VUS_SIGNING_KEY: ${{ secrets.VUS_SIGNING_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$VUS_SIGNING_KEY" ]]; then
+            echo "VUS_SIGNING_KEY secret is not set: no signed update package is published (see docs/updates.md)." >> "$GITHUB_STEP_SUMMARY"
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$VUS_SIGNING_KEY" > build/vus-private.pem
+          openssl pkey -in build/vus-private.pem -pubout -out build/vus-public.pem
+          python3 tools/vus_key_header.py build/vus-public.pem > build/vus-key-from-secret.h
+          if ! diff -q build/vus-key-from-secret.h kernel/update_key.h > /dev/null; then
+            echo "::error::kernel/update_key.h does not match the VUS_SIGNING_KEY secret, so the ISO could not verify this update."
+            exit 1
+          fi
+          mkdir -p build/update-package
+          python3 tools/vus_manifest.py sign build/EFI/VALLYOS/KERNEL.EFI build/vus-private.pem build/update-package/UPDATE "${{ github.run_number }}"
+          cp build/EFI/VALLYOS/KERNEL.EFI build/update-package/UPDATE.EFI
+          mv build/update-package/UPDATE.vus build/update-package/UPDATE.VUS
+          mv build/update-package/UPDATE.sig build/update-package/UPDATE.SIG
+          rm -f build/vus-private.pem
+          ls -l build/update-package
+          echo "available=true" >> "$GITHUB_OUTPUT"
+
+      - name: Publish signed in-system update
+        if: steps.current.outputs.publish == 'true' && steps.update_package.outputs.available == 'true' && steps.channel.outputs.name != 'manual'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="update-${{ steps.channel.outputs.name }}"
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            gh release create "$tag" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "VallyOS ${{ steps.channel.outputs.name }} in-system updates" \
+              --notes "Rolling signed update package read by Settings > Updates. Not meant to be downloaded by hand; use the ISO release for a fresh install."
+          fi
+          # Image and signature first, manifest last: clients read the manifest first.
+          gh release upload "$tag" build/update-package/UPDATE.EFI build/update-package/UPDATE.SIG build/update-package/UPDATE.VUS --clobber
+
       - name: Keep one release per channel
         if: steps.current.outputs.publish == 'true'
         env:
@@ -121,6 +166,7 @@ jobs:
           keep_beta=$(printf '%s\n' "$all_tags" | grep '^beta-' | head -n 1 || true)
           keep_insider=$(printf '%s\n' "$all_tags" | grep '^insider-' | head -n 1 || true)
           for tag in $all_tags; do
+            if [[ "$tag" == update-* ]]; then continue; fi
             if [[ "$tag" == "$keep_stable" || "$tag" == "$keep_beta" || "$tag" == "$keep_insider" ]]; then continue; fi
             gh release delete "$tag" --yes || true
             gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${tag}" >/dev/null || true

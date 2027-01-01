@@ -522,6 +522,55 @@ int web_download_iso(const char *url){
 finished:
     memory_free_pages(allocation,pages);return ok;
 }
+int web_fetch_binary(const char *url,unsigned char *data,vally_u32 capacity,vally_u32 *out_size){
+    enum { HEADER_ALLOWANCE=65536 };
+    char working[WEB_URL_CAP];
+    if(!url||!data||!out_size||!starts_ci(url,"https://")){copy_string(status_text,"UPDATE NEEDS HTTPS",sizeof(status_text));return 0;}
+    copy_string(working,url,sizeof(working));
+    for(unsigned redirects=0;redirects<5;++redirects){
+        char host[WEB_HOST_CAP],path[WEB_PATH_CAP];vally_u32 length=0,header=0,ip=0;
+        if(!url_parse(working,host,sizeof(host),path,sizeof(path)))break;
+        if(!parse_ipv4(host,&ip)&&!network_dns_resolve(host,&ip)){
+            copy_string(status_text,"DNS LOOKUP FAILED - CHECK NETWORK",sizeof(status_text));return 0;
+        }
+        int result=tls_https_get(ip,host,path,data,capacity+HEADER_ALLOWANCE,&length);
+        if(web_worker_checkpoint()){copy_string(status_text,"CANCELLED",sizeof(status_text));return 0;}
+        if(!result||!find_header_end(data,length,&header)||header>HEADER_ALLOWANCE||length<12){
+            copy_string(status_text,"HTTPS DOWNLOAD FAILED",sizeof(status_text));return 0;
+        }
+        vally_u32 code=0;for(unsigned i=9;i<12;++i)if(data[i]>='0'&&data[i]<='9')code=code*10+data[i]-'0';
+        vally_u32 pos=0,expected=0;int have_length=0,chunked=0;
+        char location[WEB_URL_CAP]={0};
+        while(pos+1<header){
+            vally_u32 end=pos;while(end+1<header&&!(data[end]=='\r'&&data[end+1]=='\n'))++end;
+            if(end==pos)break;
+            if(end-pos>=9&&starts_ci((const char *)data+pos,"Location:")){
+                vally_u32 a=pos+9;while(a<end&&data[a]==' ')++a;
+                if(end-a>=sizeof(location))break;
+                for(vally_u32 i=0;i<end-a;++i)location[i]=(char)data[a+i];
+            }else if(end-pos>=15&&starts_ci((const char *)data+pos,"Content-Length:")){
+                vally_u32 a=pos+15;while(a<end&&data[a]==' ')++a;
+                int valid=0;expected=parse_decimal(data+a,end-a,&valid);have_length=valid;
+            }else if(end-pos>=18&&starts_ci((const char *)data+pos,"Transfer-Encoding:"))chunked=1;
+            pos=end+2;
+        }
+        if(code>=300&&code<400){
+            char next[WEB_URL_CAP];if(!location[0]||!resolve_link(working,location,next,sizeof(next)))break;
+            copy_string(working,next,sizeof(working));continue;
+        }
+        if(code==404){copy_string(status_text,"NO UPDATE PUBLISHED FOR THIS CHANNEL",sizeof(status_text));return 0;}
+        vally_u32 size=length-header;
+        if(code!=200||chunked||size>capacity||(have_length?size!=expected:result!=1)){
+            copy_string(status_text,"UPDATE RESPONSE INCOMPLETE OR TOO LARGE",sizeof(status_text));return 0;
+        }
+        for(vally_u32 i=0;i<size;++i){
+            if(!(i&65535U)&&web_worker_checkpoint()){copy_string(status_text,"CANCELLED",sizeof(status_text));return 0;}
+            data[i]=data[header+i];
+        }
+        *out_size=size;return 1;
+    }
+    copy_string(status_text,"TOO MANY REDIRECTS",sizeof(status_text));return 0;
+}
 /* A failed navigation must never leave the previous document under a new URL. */
 static void show_load_error(void){
     if(equal_ci(status_text,"CONNECTING HTTPS"))copy_string(status_text,"HTTPS LOAD FAILED",sizeof(status_text));
