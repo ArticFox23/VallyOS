@@ -558,7 +558,7 @@ static void draw_power_options(const vally_boot_info *boot,const vally_graphics_
     for(vally_u32 i=0;i<3;++i){
         vally_u32 row_y=y+28+i*18;
         if(i==selected)framebuffer_fill_rect(boot,x+18,row_y,224,16,theme->accent);
-        draw_centered_text(boot,row_y+4,items[i],theme->foreground);
+        draw_centered_text(boot,row_y+4,items[i],i==selected?theme->background:theme->foreground);
     }
     draw_centered_text(boot,y+72,power_status?ui_text("POWER REQUEST FAILED - INPUT RESTORED","ARRESTO NON RIUSCITO - INPUT ATTIVO"):ui_text("ESC CANCEL","ESC ANNULLA"),power_status?theme->error:theme->foreground);
     draw_centered_text(boot,y+91,ui_text("ESC CANCEL","ESC ANNULLA"),theme->foreground);
@@ -581,7 +581,7 @@ static void draw_quick_settings(const vally_boot_info *boot,const vally_graphics
     for(vally_u32 i=0;i<3;++i){
         vally_u32 row_y=y+31+i*20;
         if(i==selected)framebuffer_fill_rect(boot,x+10,row_y,width-20,17,theme->accent);
-        draw_centered_text(boot,row_y+5,rows[i],theme->foreground);
+        draw_centered_text(boot,row_y+5,rows[i],i==selected?theme->background:theme->foreground);
     }
     if(status)draw_centered_text(boot,y+94,ui_text("SETTING SAVED","IMPOSTAZIONE SALVATA"),theme->foreground);
     draw_centered_text(boot,y+108,ui_text("ESC CLOSE","ESC CHIUDI"),theme->foreground);
