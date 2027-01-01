@@ -367,7 +367,8 @@ static vally_u32 settings_rows(vally_u32 height,vally_u32 row){
     return height>78?(height-78)/row:1;
 }
 static vally_u32 settings_first(vally_u32 selected,vally_u32 height){
-    vally_u32 g=settings_group(selected),i=0,rows=settings_rows(height,28);
+    vally_u32 g=settings_group(selected),i=0;
+    vally_u32 rows=height>110?(height-110)/56:1;
     if(!rows)rows=1;
     while(i<13&&settings_items[g][i]<22&&settings_items[g][i]!=selected)++i;
     return i>=rows?i-rows+1:0;
@@ -388,63 +389,76 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
     static const char *labels[2][22]={
       {"Appearance","Language","Date and time","Region","Performance","Users","System information","Logs","Task manager","Network","Files","Context menus","Camera","Audio studio","Reduced motion","Web browser","Calculator","Calendar","Terminal","Notepad","About VallyOS","Updates"},
       {"Aspetto","Lingua","Data e ora","Regione","Prestazioni","Utenti","Informazioni sistema","Registri","Gestione attivita","Rete","File","Menu contestuali","Fotocamera","Studio audio","Movimento ridotto","Browser web","Calcolatrice","Calendario","Terminale","Blocco note","Info VallyOS","Aggiornamenti"}};
-    const char *descriptions[2][22]={
+    static const char *descriptions[2][22]={
       {"Theme and colors","Interface language","System clock","Time zone","Timer profile","Local accounts","Hardware and version","Diagnostic events","Windows and processes","Connection status","Browse stored files","Right click actions","Camera preview","Record and play sound",reduced_motion?"Animations off":"Animations on","Browse secure pages","Arithmetic","Events and dates","System commands","Edit text","Project information","Select channel and check GitHub releases"},
       {"Tema e colori","Lingua interfaccia","Orologio di sistema","Fuso orario","Profilo timer","Account locali","Hardware e versione","Eventi diagnostici","Finestre e processi","Stato connessione","Esplora archivio","Azioni clic destro","Anteprima fotocamera","Registra e riproduci",reduced_motion?"Animazioni disattivate":"Animazioni attive","Naviga pagine sicure","Operazioni aritmetiche","Eventi e date","Comandi di sistema","Modifica testo","Informazioni progetto","Scegli canale e controlla le release GitHub"}};
     static const char *groups[2][5]={
       {"Personalization","System","Accounts","Tools","Network"},
       {"Personalizza","Sistema","Account","Strumenti","Rete"}};
-    vally_u32 lang=ui_language?1:0,group=settings_group(selected),split=fb->width/3,active_theme=0;
+    static const char *group_help[2][5]={
+      {"Choose the look and feel of VALLYOS","Display, time and performance","Local users and sign-in","Built-in apps and diagnostics","Connection and network options"},
+      {"Scegli l'aspetto di VALLYOS","Schermo, ora e prestazioni","Utenti locali e accesso","App integrate e diagnostica","Connessione e rete"}};
+    vally_u32 lang=ui_language?1:0,group=settings_group(selected),active_theme=0;
+    vally_u32 nav_w=fb->width/3;
+    if(nav_w<132)nav_w=fb->width/3;
+    if(nav_w>210)nav_w=210;
+    if(nav_w<1)nav_w=1;
     for(vally_u32 i=0;i<KERNEL_THEME_COUNT;++i)if(theme==&kernel_themes[i])active_theme=i;
     framebuffer_clear(boot,theme->background);
-    framebuffer_fill_rect(boot,0,0,fb->width,24,theme->accent);
-    framebuffer_draw_text(boot,10,8,1,ui_text("SETTINGS","IMPOSTAZIONI"),theme->background);
+    framebuffer_fill_rect(boot,0,0,fb->width,26,theme->foreground);
+    framebuffer_draw_text(boot,12,9,1,ui_text("SETTINGS","IMPOSTAZIONI"),theme->background);
+    framebuffer_fill_rect(boot,0,26,nav_w,fb->height-26,theme->mountain);
     if(context_customizing&&selected==11){
-        draw_limited(boot,10,31,fb->width-20,ui_text("Choose visible actions","Scegli le azioni visibili"),theme->foreground);
-        vally_u32 first=context_first(fb->height),rows=settings_rows(fb->height,18);
+        draw_limited(boot,nav_w+16,40,fb->width-nav_w-24,
+                     ui_text("Choose visible actions","Scegli le azioni visibili"),theme->foreground);
+        vally_u32 first=context_first(fb->height),rows=settings_rows(fb->height,22);
         for(vally_u32 j=0;j<rows&&first+j<12;++j){
-            vally_u32 k=first+j,y=48+j*18;
-            if(k==context_option)framebuffer_fill_rect(boot,8,y,fb->width-16,16,theme->accent);
+            vally_u32 k=first+j,y=76+j*22;
+            if(k==context_option)fill_round_rect(boot,nav_w+10,y,fb->width-nav_w-20,20,5,theme->mountain);
             vally_u32 c=k==context_option?theme->background:theme->foreground;
-            framebuffer_draw_text(boot,14,y+4,1,(context_mask&(1U<<k))?"[X]":"[ ]",c);
-            draw_limited(boot,40,y+4,fb->width-48,context_options[lang][k],c);
+            framebuffer_draw_text(boot,nav_w+18,y+6,1,(context_mask&(1U<<k))?"[X]":"[ ]",c);
+            draw_limited(boot,nav_w+46,y+6,fb->width-nav_w-56,context_options[lang][k],c);
         }
     }else{
         for(vally_u32 g=0;g<5;++g){
-            vally_u32 y=32+g*15;
-            if(g==group)fill_round_rect(boot,4,y,split>8?split-8:1,14,4,theme->mountain);
-            draw_limited(boot,8,y+3,split>14?split-14:1,groups[lang][g],g==group?theme->background:theme->foreground);
+            vally_u32 y=42+g*43;
+            if(g==group)fill_round_rect(boot,8,y,nav_w>16?nav_w-16:1,35,6,theme->accent);
+            vally_u32 c=g==group?theme->foreground:theme->background;
+            framebuffer_draw_text(boot,18,y+14,1,groups[lang][g],c);
         }
-        draw_limited(boot,split+8,31,fb->width-split-16,groups[lang][group],theme->accent);
-        vally_u32 first=settings_first(selected,fb->height),rows=settings_rows(fb->height,28);
+        vally_u32 content_x=nav_w+18;
+        vally_u32 content_w=fb->width>content_x+16?fb->width-content_x-16:1;
+        draw_limited(boot,content_x,39,content_w,groups[lang][group],theme->foreground);
+        draw_limited(boot,content_x,55,content_w,group_help[lang][group],theme->mountain);
+        framebuffer_draw_line(boot,(int)content_x,71,(int)(fb->width-12),71,theme->mountain);
+        vally_u32 rows=fb->height>110?(fb->height-110)/56:1;
+        vally_u32 first=0,index=0;
+        while(index<13&&settings_items[group][index]<22&&settings_items[group][index]!=selected)++index;
+        if(index>=rows)first=index-rows+1;
         for(vally_u32 j=0;j<rows&&first+j<13&&settings_items[group][first+j]<22;++j){
-            vally_u32 item=settings_items[group][first+j],y=48+j*28;
-            fill_round_rect(boot,split+4,y,fb->width-split-10,26,5,
-                            item==selected?theme->mountain:theme->background);
-            if(item==selected)fill_round_rect(boot,split+4,y+4,3,18,1,theme->sunlight);
-            vally_u32 c=item==selected?theme->background:theme->foreground;
-            vally_u32 text_width=fb->width-split-22;
-            if(item==0)text_width=text_width>84?text_width-84:1;
-            draw_limited(boot,split+12,y+3,text_width,labels[lang][item],c);
-            if(item==0&&lang==1&&item==selected){
-                draw_limited(boot,split+12,y+14,text_width,kernel_theme_names[active_theme],theme->sunlight);
+            vally_u32 item=settings_items[group][first+j],y=82+j*56;
+            vally_u32 card_x=nav_w+10,card_w=fb->width>card_x+10?fb->width-card_x-10:1;
+            int active=item==selected;
+            if(active)fill_round_rect(boot,card_x,y,card_w,50,6,theme->mountain);
+            else framebuffer_draw_line(boot,(int)card_x,(int)(y+51),(int)(card_x+card_w),(int)(y+51),theme->mountain);
+            if(active)fill_round_rect(boot,card_x,y+8,3,34,1,theme->accent);
+            vally_u32 text_w=card_w>22?card_w-22:1;
+            if(item==0)text_w=text_w>84?text_w-84:1;
+            vally_u32 title_color=active?theme->background:theme->foreground;
+            vally_u32 detail_color=active?theme->sunlight:theme->mountain;
+            draw_limited(boot,card_x+12,y+9,text_w,labels[lang][item],title_color);
+            if(item==0&&active){
+                draw_limited(boot,card_x+12,y+29,text_w,kernel_theme_names[active_theme],theme->sunlight);
                 for(vally_u32 sw=0;sw<KERNEL_THEME_COUNT;++sw){
                     vally_u32 sx=fb->width-78+sw*16;
-                    fill_round_rect(boot,sx,y+6,13,13,3,kernel_themes[sw].mountain);
-                    if(sw==active_theme)framebuffer_draw_line(boot,sx+3,y+20,sx+10,y+20,theme->sunlight);
+                    fill_round_rect(boot,sx,y+18,13,13,4,kernel_themes[sw].mountain);
+                    if(sw==active_theme)framebuffer_draw_line(boot,(int)sx+2,(int)y+33,(int)sx+11,(int)y+33,theme->sunlight);
                 }
-            }else if(item==0&&item==selected){
-                draw_limited(boot,split+12,y+14,text_width,kernel_theme_names[active_theme],theme->sunlight);
-                for(vally_u32 sw=0;sw<KERNEL_THEME_COUNT;++sw){
-                    vally_u32 sx=fb->width-78+sw*16;
-                    fill_round_rect(boot,sx,y+6,13,13,3,kernel_themes[sw].mountain);
-                    if(sw==active_theme)framebuffer_draw_line(boot,sx+3,y+20,sx+10,y+20,theme->sunlight);
-                }
-            }else draw_limited(boot,split+12,y+14,text_width,descriptions[lang][item],item==selected?theme->sunlight:c);
+            }else draw_limited(boot,card_x+12,y+29,text_w,descriptions[lang][item],detail_color);
         }
     }
     if(save_status==2)
-        draw_limited(boot,10,fb->height-14,fb->width-20,
+        draw_limited(boot,nav_w+12,fb->height-14,fb->width-nav_w-20,
                      ui_text("Could not save this setting","Impossibile salvare questa impostazione"),theme->error);
     (void)region;(void)profile;
 }
@@ -3480,12 +3494,14 @@ void kernel_main(const vally_boot_info *boot_info) {
                              mouse_state.y>=app_window_y+57&&mouse_state.y<app_window_y+app_window_height-18){
                         vally_u32 cx=mouse_state.x-app_window_x,cy=mouse_state.y-(app_window_y+25);
                         vally_u32 group=settings_group(selected_setting);
-                        if(cx<app_window_view.framebuffer.width/3){
-                            vally_u32 g=(cy-30)/15;if(g<5)selected_setting=settings_items[g][0];
+                        vally_u32 nav_w=app_window_view.framebuffer.width/3;
+                        if(nav_w>210)nav_w=210;
+                        if(cx<nav_w){
+                            vally_u32 g=cy>=42?(cy-42)/43:5;if(g<5)selected_setting=settings_items[g][0];
                             save_status=0;RENDER_ACTIVE_WINDOW();
                         }else{
-                            if(cy>=48){
-                                vally_u32 j=settings_first(selected_setting,app_window_view.framebuffer.height)+(cy-48)/28;
+                            if(cy>=82){
+                                vally_u32 j=settings_first(selected_setting,app_window_view.framebuffer.height)+(cy-82)/56;
                                 if(j<13&&settings_items[group][j]<22){
                                     selected_setting=settings_items[group][j];
                                     if(selected_setting==0&&mouse_state.x-app_window_x>=app_window_view.framebuffer.width-80){
