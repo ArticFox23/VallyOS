@@ -442,17 +442,28 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
             if(active)fill_round_rect(boot,card_x,y,card_w,50,6,theme->mountain);
             else framebuffer_draw_line(boot,(int)card_x,(int)(y+51),(int)(card_x+card_w),(int)(y+51),theme->mountain);
             if(active)fill_round_rect(boot,card_x,y+8,3,34,1,theme->accent);
-            vally_u32 text_w=card_w>22?card_w-22:1;
-            if(item==0)text_w=text_w>84?text_w-84:1;
+            const char *state=ui_text("Open","Apri");
+            static const char *profiles[3][2]={{"Performance","Prestazioni"},{"Balanced","Bilanciato"},{"Power save","Risparmio"}};
+            if(item==0)state=kernel_theme_names[active_theme];
+            else if(item==1)state=ui_language?ui_text("Italiano","Italiano"):ui_text("English","English");
+            else if(item==3)state=region==0?"UTC":region==1?ui_text("Rome CET","Roma CET"):ui_text("New York EST","New York EST");
+            else if(item==4)state=profiles[profile<3?profile:1][lang];
+            else if(item==9)state=network_configured?ui_text("DHCP ready","DHCP attivo"):ui_text("Not set","Non attiva");
+            else if(item==11)state=ui_text("Configure","Configura");
+            else if(item==14)state=reduced_motion?ui_text("On","Attivo"):ui_text("Off","Disattivo");
+            vally_u32 state_x=fb->width>96?fb->width-96:0;
+            vally_u32 text_w=state_x>card_x+24?state_x-card_x-24:1;
             vally_u32 title_color=active?theme->background:theme->foreground;
             vally_u32 detail_color=active?theme->sunlight:theme->mountain;
             draw_limited(boot,card_x+12,y+9,text_w,labels[lang][item],title_color);
+            fill_round_rect(boot,state_x,y+8,82,20,6,active?theme->background:theme->mountain);
+            draw_limited(boot,state_x+7,y+14,68,state,active?theme->foreground:theme->background);
             if(item==0&&active){
                 draw_limited(boot,card_x+12,y+29,text_w,kernel_theme_names[active_theme],theme->sunlight);
                 for(vally_u32 sw=0;sw<KERNEL_THEME_COUNT;++sw){
                     vally_u32 sx=fb->width-78+sw*16;
-                    fill_round_rect(boot,sx,y+18,13,13,4,kernel_themes[sw].mountain);
-                    if(sw==active_theme)framebuffer_draw_line(boot,(int)sx+2,(int)y+33,(int)sx+11,(int)y+33,theme->sunlight);
+                    fill_round_rect(boot,sx,y+30,13,13,4,kernel_themes[sw].mountain);
+                    if(sw==active_theme)framebuffer_draw_line(boot,(int)sx+2,(int)y+45,(int)sx+11,(int)y+45,theme->sunlight);
                 }
             }else draw_limited(boot,card_x+12,y+29,text_w,descriptions[lang][item],detail_color);
         }
@@ -460,7 +471,7 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
     if(save_status==2)
         draw_limited(boot,nav_w+12,fb->height-14,fb->width-nav_w-20,
                      ui_text("Could not save this setting","Impossibile salvare questa impostazione"),theme->error);
-    (void)region;(void)profile;
+
 }
 
 static vally_u32 month_days(vally_u32 year,vally_u32 month){
