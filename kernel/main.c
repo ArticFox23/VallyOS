@@ -26,6 +26,10 @@
 
 #define GOP_PIXEL_RGB 0
 #define GOP_PIXEL_BGR 1
+#define VALLY_UI_SPACE 4U
+#define VALLY_UI_CARD_RADIUS 6U
+#define VALLY_UI_ROW_HEIGHT (VALLY_UI_SPACE * 14U)
+#define VALLY_UI_NAV_ROW (VALLY_UI_SPACE * 11U)
 #define VALLY_ROYAL_NAVY 0x00172A46
 
 typedef struct {
@@ -421,7 +425,7 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
         }
     }else{
         for(vally_u32 g=0;g<5;++g){
-            vally_u32 y=42+g*43;
+            vally_u32 y=42+g*VALLY_UI_NAV_ROW;
             int hovered=mouse_state.x>=8&&mouse_state.x<nav_w-8&&mouse_state.y>=y&&mouse_state.y<y+35;
             if(g==group)fill_round_rect(boot,8,y,nav_w>16?nav_w-16:1,35,6,theme->accent);
             else if(hovered)fill_round_rect(boot,8,y,nav_w>16?nav_w-16:1,35,6,theme->sunlight);
@@ -433,12 +437,12 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
         draw_limited(boot,content_x,39,content_w,groups[lang][group],theme->foreground);
         draw_limited(boot,content_x,55,content_w,group_help[lang][group],theme->mountain);
         framebuffer_draw_line(boot,(int)content_x,71,(int)(fb->width-12),71,theme->mountain);
-        vally_u32 rows=fb->height>110?(fb->height-110)/56:1;
+        vally_u32 rows=fb->height>110?(fb->height-110)/VALLY_UI_ROW_HEIGHT:1;
         vally_u32 first=0,index=0;
         while(index<13&&settings_items[group][index]<22&&settings_items[group][index]!=selected)++index;
         if(index>=rows)first=index-rows+1;
         for(vally_u32 j=0;j<rows&&first+j<13&&settings_items[group][first+j]<22;++j){
-            vally_u32 item=settings_items[group][first+j],y=82+j*56;
+            vally_u32 item=settings_items[group][first+j],y=82+j*VALLY_UI_ROW_HEIGHT;
             vally_u32 card_x=nav_w+10,card_w=fb->width>card_x+10?fb->width-card_x-10:1;
             int active=item==selected;
             int hovered=mouse_state.x>=card_x&&mouse_state.x<card_x+card_w&&mouse_state.y>=y&&mouse_state.y<y+50;
@@ -1686,6 +1690,8 @@ static void draw_taskbar(const vally_boot_info *boot,const vally_graphics_theme 
         vally_u32 app=visible_pages[i];
         if(app==page||taskbar_is_pinned(app))continue;
         if(next_x+36>=fb->width-92)break;
+        int hovered=mouse_state.x>=next_x&&mouse_state.x<next_x+32&&mouse_state.y>=y+4&&mouse_state.y<y+36;
+        if(hovered)fill_round_rect(boot,next_x-2,y+2,36,36,8,theme->accent);
         draw_start_icon_large(boot,theme,next_x,y+4,taskbar_icon_kind(app),0);
         framebuffer_fill_circle(boot,(int)(next_x+16),(int)(y+37),2,theme->sunlight);
         next_x+=40;
