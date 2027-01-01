@@ -1683,8 +1683,8 @@ static void fill_round_rect(const vally_boot_info *boot,vally_u32 x,vally_u32 y,
 }
 static void draw_start_icon(const vally_boot_info *boot,const vally_graphics_theme *theme,
                             vally_u32 x,vally_u32 y,vally_u32 kind,int selected){
-    vally_u32 plate=selected?theme->background:theme->accent;
-    vally_u32 ink=selected?theme->accent:theme->background;
+    vally_u32 plate=selected?theme->accent:theme->mountain;
+    vally_u32 ink=selected?theme->background:theme->sunlight;
     fill_round_rect(boot,x,y,20,20,5,plate);
     if(kind==0){
         fill_round_rect(boot,x+5,y+3,10,14,2,ink);
