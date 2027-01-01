@@ -558,7 +558,7 @@ static void draw_power_options(const vally_boot_info *boot,const vally_graphics_
     for(vally_u32 i=0;i<3;++i){
         vally_u32 row_y=y+28+i*18;
         if(i==selected)framebuffer_fill_rect(boot,x+18,row_y,224,16,theme->accent);
-        draw_centered_text(boot,row_y+4,items[i],i==selected?theme->background:theme->foreground);
+        draw_centered_text(boot,row_y+4,items[i],theme->foreground);
     }
     draw_centered_text(boot,y+72,power_status?ui_text("POWER REQUEST FAILED - INPUT RESTORED","ARRESTO NON RIUSCITO - INPUT ATTIVO"):ui_text("ESC CANCEL","ESC ANNULLA"),power_status?theme->error:theme->foreground);
     draw_centered_text(boot,y+91,ui_text("ESC CANCEL","ESC ANNULLA"),theme->foreground);
@@ -581,7 +581,7 @@ static void draw_quick_settings(const vally_boot_info *boot,const vally_graphics
     for(vally_u32 i=0;i<3;++i){
         vally_u32 row_y=y+31+i*20;
         if(i==selected)framebuffer_fill_rect(boot,x+10,row_y,width-20,17,theme->accent);
-        draw_centered_text(boot,row_y+5,rows[i],i==selected?theme->background:theme->foreground);
+        draw_centered_text(boot,row_y+5,rows[i],theme->foreground);
     }
     if(status)draw_centered_text(boot,y+94,ui_text("SETTING SAVED","IMPOSTAZIONE SALVATA"),theme->foreground);
     draw_centered_text(boot,y+108,ui_text("ESC CLOSE","ESC CHIUDI"),theme->foreground);
@@ -1698,7 +1698,7 @@ static void fill_round_rect(const vally_boot_info *boot,vally_u32 x,vally_u32 y,
 static void draw_start_icon(const vally_boot_info *boot,const vally_graphics_theme *theme,
                             vally_u32 x,vally_u32 y,vally_u32 kind,int selected){
     vally_u32 plate=selected?theme->accent:theme->mountain;
-    vally_u32 ink=selected?theme->background:theme->sunlight;
+    vally_u32 ink=selected?theme->foreground:theme->sunlight;
     fill_round_rect(boot,x,y,20,20,5,plate);
     if(kind==0){
         fill_round_rect(boot,x+5,y+3,10,14,2,ink);
@@ -1914,16 +1914,17 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
     static const char *en[]={"Notepad","File Explorer","Settings","Calendar","Calculator","Web Browser","Media Player"};
     static const char *it[]={"Blocco note","Esplora file","Impostazioni","Calendario","Calcolatrice","Browser web","Lettore multimediale"};
     vally_u32 wide=fb->height>=400;
-    vally_u32 panel_w=wide?320:204,panel_h=wide?286:132;
+    vally_u32 panel_w=wide?(fb->width>344?320:fb->width>32?fb->width-24:fb->width):(fb->width>228?204:fb->width>32?fb->width-24:fb->width),panel_h=wide?286:132;
     vally_u32 item_count=wide?9:start_menu_page?4:6;
     vally_u32 menu_x=12,menu_y=fb->height-VALLY_TASKBAR_HEIGHT-panel_h;
     fill_round_rect(boot,menu_x+4,menu_y+5,panel_w,panel_h,12,0x00070b12);
     fill_round_rect(boot,menu_x,menu_y,panel_w,panel_h,12,theme->accent);
     fill_round_rect(boot,menu_x+1,menu_y+1,panel_w-2,panel_h-2,11,theme->mountain);
     fill_round_rect(boot,menu_x+3,menu_y+3,panel_w-6,panel_h-6,10,theme->background);
+    fill_round_rect(boot,menu_x+4,menu_y+4,panel_w-8,26,8,theme->foreground);
     const char *heading=ui_text("Favourite apps","App preferite");
-    framebuffer_draw_text(boot,menu_x+16,menu_y+10,wide?2:1,heading,theme->sunlight);
-    framebuffer_draw_text(boot,menu_x+panel_w-31,menu_y+10,1,"...",theme->foreground);
+    framebuffer_draw_text(boot,menu_x+16,menu_y+10,wide?2:1,heading,theme->background);
+    framebuffer_draw_text(boot,menu_x+panel_w-31,menu_y+10,1,"...",theme->sunlight);
     framebuffer_fill_rect(boot,menu_x+12,menu_y+30,panel_w-24,1,theme->accent);
     vally_u32 row_top=menu_y+(wide?64:26),row_step=wide?23:16;
     for(vally_u32 i=0;i<item_count;++i){
@@ -1932,7 +1933,7 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
         const char *label=app_index<7?(ui_language?it[app_index]:en[app_index]):
                           app_index==7?(wide?ui_text("Power / Lock","Blocca / arresto"):ui_text("Back","Indietro")):
                           app_index==8?ui_text("More apps","Altre app"):app_index==9?ui_text("Camera","Fotocamera"):"";
-        if(i==selected)framebuffer_fill_rect(boot,menu_x+10,row_y,panel_w-20,row_step-1,theme->accent);
+        if(i==selected)fill_round_rect(boot,menu_x+10,row_y,panel_w-20,row_step-1,5,theme->accent);
         vally_u32 icon_x=menu_x+17,icon_y=row_y+(row_step-20)/2;
         draw_start_icon(boot,theme,icon_x,icon_y,app_index,i==selected);
         if(wide)framebuffer_draw_text_aa(boot,menu_x+48,row_y+(row_step-14)/2,1,label,
@@ -1943,8 +1944,8 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
     if(wide){
         fill_round_rect(boot,menu_x+12,menu_y+36,panel_w-24,22,8,theme->mountain);
         framebuffer_draw_circle(boot,(int)(menu_x+27),(int)(menu_y+47),6,theme->sunlight);
-        framebuffer_draw_text(boot,menu_x+43,menu_y+39,1,ui_text("ACCOUNT","ACCOUNT"),theme->sunlight);
-        draw_limited(boot,menu_x+101,menu_y+39,panel_w-117,username,theme->foreground);
+        framebuffer_draw_text(boot,menu_x+43,menu_y+39,1,ui_text("ACCOUNT","ACCOUNT"),theme->background);
+        draw_limited(boot,menu_x+101,menu_y+39,panel_w-117,username,theme->background);
     }
 }
 static vally_u32 explorer_rows(vally_u32 height);
@@ -3290,7 +3291,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     }
                 }else if(page==8){
                     vally_u32 wide=boot_info->framebuffer.height>=400;
-                    vally_u32 panel_w=wide?320:204,panel_h=wide?286:132;
+                    vally_u32 panel_w=wide?(boot_info->framebuffer.width>344?320:boot_info->framebuffer.width>32?boot_info->framebuffer.width-24:boot_info->framebuffer.width):(boot_info->framebuffer.width>228?204:boot_info->framebuffer.width>32?boot_info->framebuffer.width-24:boot_info->framebuffer.width),panel_h=wide?286:132;
                     vally_u32 menu_y=boot_info->framebuffer.height-VALLY_TASKBAR_HEIGHT-panel_h;
                     vally_u32 menu_x=12;
                     vally_u32 row_top=menu_y+(wide?64:26),row_step=wide?23:16;
