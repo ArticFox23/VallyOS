@@ -1798,7 +1798,10 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
     draw_wallpaper(boot,theme);
     framebuffer_fill_rect(boot,0,0,fb->width,42,VALLY_ROYAL_NAVY);
     framebuffer_fill_rect(boot,0,40,fb->width,2,theme->accent);
-    framebuffer_draw_rect(boot,12,9,24,24,theme->sunlight);
+    framebuffer_draw_line(boot,12,9,35,9,theme->sunlight);
+    framebuffer_draw_line(boot,12,9,12,32,theme->sunlight);
+    framebuffer_draw_line(boot,35,9,35,32,theme->sunlight);
+    framebuffer_draw_line(boot,12,32,35,32,theme->sunlight);
     framebuffer_draw_text(boot,19,17,1,"V",theme->sunlight);
     framebuffer_draw_text(boot,44,12,2,"VALLYOS",theme->background);
     if(fb->width>500)
