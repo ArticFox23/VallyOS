@@ -1,0 +1,25 @@
+name: Update install and rollback test
+
+on:
+  push:
+    branches: [main, beta, deve]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld make qemu-system-x86 ovmf gdisk dosfstools mtools xorriso openssl python3
+      - name: Install, confirm, reject tampered and roll back an update under QEMU
+        run: bash tests/update_boot_test.sh

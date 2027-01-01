@@ -2,6 +2,7 @@
 #include "web.h"
 #include "interrupts.h"
 #include "github_logs.h"
+#include "update_client.h"
 
 /* A cooperative kernel worker. It shares the kernel address space and owns
    the network while a request is active. No network operation runs on a
@@ -25,13 +26,17 @@ static void worker_main(void){
         else if(operation==WEB_JOB_FORWARD)success=web_forward();
         else if(operation==WEB_JOB_RELOAD)success=web_reload();
         else if(operation==WEB_JOB_LOGS)success=github_logs_upload();
+        else if(operation==WEB_JOB_UPDATE_CHECK)success=update_client_check();
+        else if(operation==WEB_JOB_UPDATE_DOWNLOAD)success=update_client_download();
         busy=0;result_ready=operation;
         yield_worker();
     }
 }
 int web_worker_start(int op,const char *url){
-    if(busy||op<WEB_JOB_NAVIGATE||op>WEB_JOB_LOGS)return 0;
+    if(busy||op<WEB_JOB_NAVIGATE||op>WEB_JOB_UPDATE_DOWNLOAD)return 0;
     if(op==WEB_JOB_NAVIGATE&&(!url||!url[0]))return 0;
+    if(op==WEB_JOB_UPDATE_CHECK)update_client_begin_check();
+    if(op==WEB_JOB_UPDATE_DOWNLOAD)update_client_begin_download();
     unsigned n=0;if(url)while(url[n]&&n+1<sizeof(target)){target[n]=url[n];++n;}
     if(url&&url[n])return 0;
     target[n]=0;
