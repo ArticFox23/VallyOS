@@ -3322,6 +3322,24 @@ void kernel_main(const vally_boot_info *boot_info) {
                         quick_return_page=page;quick_selected=0;quick_status=0;quick_original_theme=theme_index;login_options_active=1;page=18;
                         draw_quick_settings(boot_info,&kernel_themes[theme_index],theme_index,quick_selected,quick_status);
                     }
+                }else if(page==6){
+                    vally_u32 local_x=mouse_state.x>=app_window_x?mouse_state.x-app_window_x:~0U;
+                    vally_u32 local_y=mouse_state.y>=app_window_y+VALLY_TOPBAR_HEIGHT?mouse_state.y-app_window_y-VALLY_TOPBAR_HEIGHT:~0U;
+                    vally_u32 nav_w=app_window_view.framebuffer.width/3;
+                    if(nav_w>210)nav_w=210;
+                    if(local_x< nav_w && local_y>=42 && local_y<42+5*VALLY_UI_NAV_ROW){
+                        vally_u32 group=(local_y-42)/VALLY_UI_NAV_ROW;
+                        if(group<5){selected_setting=settings_items[group][0];save_status=0;RENDER_ACTIVE_WINDOW();}
+                    }else if(local_x>=nav_w+10 && local_y>=82){
+                        vally_u32 row=(local_y-82)/VALLY_UI_ROW_HEIGHT;
+                        vally_u32 rows=app_window_view.framebuffer.height>110?(app_window_view.framebuffer.height-110)/VALLY_UI_ROW_HEIGHT:1;
+                        vally_u32 first=0,index=0,group=settings_group(selected_setting);
+                        while(index<13&&settings_items[group][index]<22&&settings_items[group][index]!=selected_setting)++index;
+                        if(index>=rows)first=index-rows+1;
+                        if(row<rows&&first+row<13&&settings_items[group][first+row]<22){
+                            selected_setting=settings_items[group][first+row];save_status=0;key=VALLY_KEY_ENTER;
+                        }
+                    }
                 }else if(page==0){
                     if(mouse_state.y<42&&mouse_state.x>=boot_info->framebuffer.width-48){
                         focus_application(6,&page,boot_info);window_focus_changed=1;RENDER_ACTIVE_WINDOW();
