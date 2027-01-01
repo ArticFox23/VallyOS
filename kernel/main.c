@@ -105,7 +105,7 @@ static void draw_startup_splash(const vally_boot_info *boot,const vally_graphics
 
 static const vally_graphics_theme kernel_themes[] = {
     /* Eisverna: ivory desktop, deep institutional blue and satin gold. */
-    { 0x00e9e7e2, 0x001b2638, 0x00b89555, 0x002d3b52, 0x00d7b76c, 0x00a94442 },
+    { VALLY_UI_COLOR_IVORY, VALLY_UI_COLOR_CHARCOAL, VALLY_UI_COLOR_GOLD, VALLY_UI_COLOR_BLUE, VALLY_UI_COLOR_GOLD, 0x00a94442 },
     { 0x00f5f0e6, 0x00312d28, 0x00866a36, 0x00e8dfd0, 0x00bc984e, 0x009a413a },
     { 0x0016100d, 0x00eaddc6, 0x00b78c4b, 0x0035271d, 0x00d8af5a, 0x00ce776d },
     { 0x00000000, 0x00ffffff, 0x00ffd166, 0x00ffffff, 0x00ffdb70, 0x00ff6b6b }
@@ -408,7 +408,7 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
     if(nav_w<1)nav_w=1;
     for(vally_u32 i=0;i<KERNEL_THEME_COUNT;++i)if(theme==&kernel_themes[i])active_theme=i;
     framebuffer_clear(boot,theme->background);
-    framebuffer_fill_rect(boot,0,0,fb->width,26,theme->foreground);
+    framebuffer_fill_rect(boot,0,0,fb->width,26,theme->mountain);
     framebuffer_draw_text_aa(boot,12,6,1,ui_text("SETTINGS","IMPOSTAZIONI"),theme->background);
     framebuffer_fill_rect(boot,0,26,nav_w,fb->height-26,theme->mountain);
     if(context_customizing&&selected==11){
@@ -426,8 +426,8 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
         for(vally_u32 g=0;g<5;++g){
             vally_u32 y=42+g*VALLY_UI_NAV_ROW;
             int hovered=mouse_state.x>=8&&mouse_state.x<nav_w-8&&mouse_state.y>=y&&mouse_state.y<y+35;
-            if(g==group)fill_round_rect(boot,8,y,nav_w>16?nav_w-16:1,35,6,theme->accent);
-            else if(hovered)fill_round_rect(boot,8,y,nav_w>16?nav_w-16:1,35,6,theme->sunlight);
+            if(g==group)fill_round_rect(boot,8,y,nav_w>16?nav_w-16:1,35,VALLY_UI_RADIUS_CARD,theme->accent);
+            else if(hovered)fill_round_rect(boot,8,y,nav_w>16?nav_w-16:1,35,VALLY_UI_RADIUS_CARD,theme->sunlight);
             vally_u32 c=g==group?theme->foreground:hovered?theme->background:theme->background;
             framebuffer_draw_text_aa(boot,18,y+10,1,groups[lang][g],c);
         }
