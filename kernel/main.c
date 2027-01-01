@@ -422,8 +422,10 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
     }else{
         for(vally_u32 g=0;g<5;++g){
             vally_u32 y=42+g*43;
+            int hovered=mouse_state.x>=8&&mouse_state.x<nav_w-8&&mouse_state.y>=y&&mouse_state.y<y+35;
             if(g==group)fill_round_rect(boot,8,y,nav_w>16?nav_w-16:1,35,6,theme->accent);
-            vally_u32 c=g==group?theme->foreground:theme->background;
+            else if(hovered)fill_round_rect(boot,8,y,nav_w>16?nav_w-16:1,35,6,theme->sunlight);
+            vally_u32 c=g==group?theme->foreground:hovered?theme->background:theme->background;
             framebuffer_draw_text(boot,18,y+14,1,groups[lang][g],c);
         }
         vally_u32 content_x=nav_w+18;
@@ -439,7 +441,9 @@ static void draw_settings(const vally_boot_info *boot,const vally_graphics_theme
             vally_u32 item=settings_items[group][first+j],y=82+j*56;
             vally_u32 card_x=nav_w+10,card_w=fb->width>card_x+10?fb->width-card_x-10:1;
             int active=item==selected;
+            int hovered=mouse_state.x>=card_x&&mouse_state.x<card_x+card_w&&mouse_state.y>=y&&mouse_state.y<y+50;
             if(active)fill_round_rect(boot,card_x,y,card_w,50,6,theme->mountain);
+            else if(hovered)fill_round_rect(boot,card_x,y,card_w,50,6,theme->sunlight);
             else framebuffer_draw_line(boot,(int)card_x,(int)(y+51),(int)(card_x+card_w),(int)(y+51),theme->mountain);
             if(active)fill_round_rect(boot,card_x,y+8,3,34,1,theme->accent);
             const char *state=ui_text("Open","Apri");
