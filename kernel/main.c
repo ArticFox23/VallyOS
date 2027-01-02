@@ -1,5 +1,6 @@
 #include "boot_info.h"
 #include "royal_ui.h"
+#include "ui_scale.h"
 #include "password.h"
 #include "process.h"
 #include "audio.h"
@@ -1742,12 +1743,12 @@ static void draw_startup_splash(const vally_boot_info *boot,const vally_graphics
 }
 
 static int desktop_hit_test(const vally_framebuffer_info *fb,vally_u32 x,vally_u32 y){
-    if(y<50||y>=fb->height-VALLY_TASKBAR_HEIGHT||x<10)return -1;
-    vally_u32 cell=92,columns=fb->width>20?(fb->width-20)/cell:1;
-    if(!columns)columns=1;
-    vally_u32 col=(x-10)/cell,row=(y-50)/82;
-    if(col>=columns||x>=10+col*cell+76||y>=50+row*82+72)return -1;
-    return (int)(row*columns+col);
+    vally_desktop_grid grid=vally_ui_desktop_grid(fb->width,VALLY_UI_SCALE_DEFAULT);
+    if(fb->height<=VALLY_TASKBAR_HEIGHT||y<grid.top||y>=fb->height-VALLY_TASKBAR_HEIGHT||x<grid.left)return -1;
+    vally_u32 col=(x-grid.left)/grid.cell_width,row=(y-grid.top)/grid.cell_height;
+    if(col>=grid.columns||(x-grid.left)%grid.cell_width>=grid.hit_width||
+       (y-grid.top)%grid.cell_height>=grid.hit_height)return -1;
+    return (int)(row*grid.columns+col);
 }
 static vally_u32 ui_mix_color(vally_u32 a,vally_u32 b,vally_u32 amount){
     vally_u32 r=(((a>>16)&255)*(1000-amount)+((b>>16)&255)*amount)/1000;
@@ -1939,8 +1940,8 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
     const vally_framebuffer_info *fb=&boot->framebuffer;
     static vally_fs_entry entries[16];
     vally_u32 count=fs_list("DESKTOP",entries,16);
-    vally_u32 columns=fb->width>20?(fb->width-20)/92:1;
-    if(!columns)columns=1;
+    vally_desktop_grid grid=vally_ui_desktop_grid(fb->width,VALLY_UI_SCALE_DEFAULT);
+    vally_u32 columns=grid.columns;
     draw_wallpaper(boot,theme);
     framebuffer_fill_rect(boot,0,0,fb->width,42,VALLY_ROYAL_NAVY);
     framebuffer_fill_rect(boot,0,40,fb->width,2,theme->accent);
@@ -1959,7 +1960,7 @@ static void draw_desktop(const vally_boot_info *boot,const vally_graphics_theme 
     static const char *shell_labels[4]={"Questo PC","Documenti","Download","Cestino"};
     vally_u32 total=count+4;
     for(vally_u32 item=0;item<total;++item){
-        vally_u32 x=10+(item%columns)*92,y=50+(item/columns)*82;
+        vally_u32 x=grid.left+(item%columns)*grid.cell_width,y=grid.top+(item/columns)*grid.cell_height;
         if(y+72>=fb->height-VALLY_TASKBAR_HEIGHT)break;
         int active=item==selected_menu;
         vally_u32 ix=x+21,iy=y+2;
