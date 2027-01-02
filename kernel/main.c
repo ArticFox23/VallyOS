@@ -1743,12 +1743,9 @@ static void draw_startup_splash(const vally_boot_info *boot,const vally_graphics
 }
 
 static int desktop_hit_test(const vally_framebuffer_info *fb,vally_u32 x,vally_u32 y){
+    if(fb->height<=VALLY_TASKBAR_HEIGHT)return -1;
     vally_desktop_grid grid=vally_ui_desktop_grid(fb->width,VALLY_UI_SCALE_DEFAULT);
-    if(fb->height<=VALLY_TASKBAR_HEIGHT||y<grid.top||y>=fb->height-VALLY_TASKBAR_HEIGHT||x<grid.left)return -1;
-    vally_u32 col=(x-grid.left)/grid.cell_width,row=(y-grid.top)/grid.cell_height;
-    if(col>=grid.columns||(x-grid.left)%grid.cell_width>=grid.hit_width||
-       (y-grid.top)%grid.cell_height>=grid.hit_height)return -1;
-    return (int)(row*grid.columns+col);
+    return vally_ui_desktop_hit(&grid,fb->width,fb->height-VALLY_TASKBAR_HEIGHT,x,y);
 }
 static vally_u32 ui_mix_color(vally_u32 a,vally_u32 b,vally_u32 amount){
     vally_u32 r=(((a>>16)&255)*(1000-amount)+((b>>16)&255)*amount)/1000;
