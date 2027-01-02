@@ -1988,7 +1988,7 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
     static const char *en[]={"Notepad","File Explorer","Settings","Calendar","Calculator","Web Browser","Media Player"};
     static const char *it[]={"Blocco note","Esplora file","Impostazioni","Calendario","Calcolatrice","Browser web","Lettore multimediale"};
     vally_u32 wide=fb->height>=400;
-    vally_u32 panel_w=wide?(fb->width>344?320:fb->width>32?fb->width-24:fb->width):(fb->width>228?204:fb->width>32?fb->width-24:fb->width),panel_h=wide?286:132;
+    vally_u32 panel_w=wide?(fb->width>344?320:fb->width>32?fb->width-24:fb->width):(fb->width>228?204:fb->width>32?fb->width-24:fb->width),panel_h=wide?286:164;
     vally_u32 item_count=wide?9:start_menu_page?4:6;
     vally_u32 menu_x=12,menu_y=fb->height-VALLY_TASKBAR_HEIGHT-panel_h;
     fill_round_rect(boot,menu_x+4,menu_y+5,panel_w,panel_h,12,0x00070b12);
@@ -1997,10 +1997,10 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
     fill_round_rect(boot,menu_x+3,menu_y+3,panel_w-6,panel_h-6,10,theme->background);
     fill_round_rect(boot,menu_x+4,menu_y+4,panel_w-8,26,8,theme->foreground);
     const char *heading=ui_text("Favourite apps","App preferite");
-    framebuffer_draw_text(boot,menu_x+16,menu_y+10,wide?2:1,heading,theme->background);
+    framebuffer_draw_text_aa(boot,menu_x+16,menu_y+6,1,heading,theme->background);
     framebuffer_draw_text(boot,menu_x+panel_w-31,menu_y+10,1,"...",theme->sunlight);
     framebuffer_fill_rect(boot,menu_x+12,menu_y+30,panel_w-24,1,theme->accent);
-    vally_u32 row_top=menu_y+(wide?64:26),row_step=wide?23:16;
+    vally_u32 row_top=menu_y+(wide?64:32),row_step=wide?23:20;
     for(vally_u32 i=0;i<item_count;++i){
         vally_u32 row_y=row_top+i*row_step,app_index=wide?(i==7?9:i==8?7:i):
             start_menu_page?(i<2?i+5:i==2?9:7):(i<5?i:8);
@@ -2012,7 +2012,7 @@ static void draw_start_menu(const vally_boot_info *boot,const vally_graphics_the
         draw_start_icon(boot,theme,icon_x,icon_y,app_index,i==selected);
         if(wide)framebuffer_draw_text_aa(boot,menu_x+48,row_y+(row_step-14)/2,1,label,
                      i==selected?theme->background:theme->foreground);
-        else draw_limited(boot,menu_x+32,row_y+(row_step-7)/2,panel_w-42,label,
+        else draw_limited(boot,menu_x+44,row_y+(row_step-14)/2,panel_w-54,label,
                      i==selected?theme->background:theme->foreground);
     }
     if(wide){
@@ -3413,7 +3413,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     vally_u32 panel_w=wide?(boot_info->framebuffer.width>344?320:boot_info->framebuffer.width>32?boot_info->framebuffer.width-24:boot_info->framebuffer.width):(boot_info->framebuffer.width>228?204:boot_info->framebuffer.width>32?boot_info->framebuffer.width-24:boot_info->framebuffer.width),panel_h=wide?286:132;
                     vally_u32 menu_y=boot_info->framebuffer.height-VALLY_TASKBAR_HEIGHT-panel_h;
                     vally_u32 menu_x=12;
-                    vally_u32 row_top=menu_y+(wide?64:26),row_step=wide?23:16;
+                    vally_u32 row_top=menu_y+(wide?64:32),row_step=wide?23:20;
                     if(mouse_state.x>=menu_x&&mouse_state.x<menu_x+panel_w&&mouse_state.y>=row_top&&mouse_state.y<row_top+(wide?9:start_menu_page?4:6)*row_step){
                         start_selected=(mouse_state.y-row_top)/row_step;
                         key=VALLY_KEY_ENTER;
