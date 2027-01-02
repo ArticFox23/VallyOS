@@ -11,6 +11,11 @@ int main(void){
         for(unsigned p=0;p<sizeof(scales)/sizeof(scales[0]);++p){
             vally_u32 width=sizes[s][0],bottom=sizes[s][1]-vally_ui_pixels(40,scales[p]);
             vally_desktop_grid g=vally_ui_desktop_grid(width,scales[p]);
+            for(vally_u32 pixel=0;pixel<width;++pixel){
+                vally_u32 unit=vally_ui_logical_at_pixel(pixel,scales[p]);
+                assert(vally_ui_pixels(unit,scales[p])<=pixel);
+                assert(vally_ui_pixels(unit+1,scales[p])>pixel);
+            }
             assert(g.columns&&g.cell_width&&g.cell_height);
             assert(g.hit_width<=g.cell_width&&g.hit_height<=g.cell_height);
             assert(vally_ui_desktop_hit(&g,width,bottom,g.left,g.top)==0);
