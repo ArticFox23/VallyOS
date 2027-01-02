@@ -22,11 +22,14 @@ precedente. File e impostazioni non vengono toccati.
 
 ## Configurazione una tantum (serve a te, proprietario del repository)
 Senza chiave gli aggiornamenti restano disattivati e la schermata lo dice.
-1. `tools/vus_generate_key.sh` crea la coppia di chiavi e scrive la chiave **pubblica** in `kernel/update_key.h`.
-2. Fai commit di `kernel/update_key.h` su `main`, `beta` e `deve`.
-3. Aggiungi la chiave **privata** come secret `VUS_SIGNING_KEY` (`gh secret set VUS_SIGNING_KEY < vus-private.pem`),
-   poi cancella la copia locale e conservane un backup. Non va mai nel repository (`*.pem` e ignorato).
-4. Scarica e usa una ISO costruita **dopo** il passo 2: una ISO precedente non contiene la chiave.
+1. Esegui `tools/vus_generate_key.sh`. Crea la chiave e prova a salvarla come secret GitHub `VUS_SIGNING_KEY`;
+   se non puo (normale dentro un Codespace) stampa la chiave da incollare in GitHub >
+   Settings > Secrets and variables > Actions > New repository secret.
+2. Fai partire un build su `main`, `beta` e `deve` (basta un commit qualsiasi o "Re-run jobs"). La CI ricava da sola la chiave
+   pubblica dal secret, la compila nella ISO, firma il pacchetto e lo pubblica nella release `update-<canale>`.
+   Non serve fare commit di nessun file di chiave.
+3. Cancella la copia locale della chiave privata dopo averne conservato un backup. Non va mai nel repository (`*.pem` e ignorato).
+4. Usa una ISO costruita **dopo** il passo 2: una ISO precedente non contiene la chiave.
 
 ## Limiti attuali
 * Il kernel sul supporto di avvio (ISO) resta quello che fa da "boot manager": se la ISO e vecchia ma l'aggiornamento e

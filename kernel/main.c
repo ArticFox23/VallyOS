@@ -1320,6 +1320,9 @@ static void draw_update_center(const vally_boot_info *boot,const vally_graphics_
     static const char *names[2][3]={{"Stable","Beta","Insider"},{"Stabile","Beta","Insider"}};
     static const char *branches[3]={"main","beta","deve"};
     vally_u32 state=update_client_state(),remote=update_client_remote_version();
+    /* Text on the card must stay readable whatever the theme: pick by the card colour's brightness. */
+    vally_u32 mountain=theme->mountain,brightness=(((mountain>>16)&255)*30+((mountain>>8)&255)*59+(mountain&255)*11)/100;
+    vally_u32 card_text=brightness<140?theme->background:theme->foreground;
     char line[96];vally_u32 n;
     framebuffer_clear(boot,theme->background);
     framebuffer_fill_rect(boot,0,0,fb->width,32,theme->accent);
@@ -1346,13 +1349,13 @@ static void draw_update_center(const vally_boot_info *boot,const vally_graphics_
         n=0;{const char *l=ui_text("READY: BUILD ","PRONTO: BUILD ");while(*l)line[n++]=*l++;}
         n=append_value(line,n,remote);{const char *l=ui_text(" WILL START AFTER RESTART"," PARTE AL RIAVVIO");while(*l)line[n++]=*l++;}line[n]=0;
         head=line;head_color=theme->accent;detail=ui_text("Save your work first. Files and settings are kept.","Salva il lavoro prima. File e impostazioni restano.");
-    }else if(state==UPDATE_ERROR){head=ui_text("UPDATE NOT POSSIBLE","AGGIORNAMENTO NON POSSIBILE");detail=update_client_message();head_color=theme->error;}
+    }else if(state==UPDATE_ERROR){head=ui_text("UPDATE NOT POSSIBLE","AGGIORNAMENTO NON POSSIBILE");detail=vus_key_available()?update_client_message():ui_text("Owner: add the VUS_SIGNING_KEY secret on GitHub, then build a new ISO.","Proprietario: aggiungi il secret VUS_SIGNING_KEY su GitHub e rifai la ISO.");head_color=theme->error;}
     else{head=ui_text("PRESS ENTER TO CHECK FOR UPDATES","PREMI INVIO PER CERCARE AGGIORNAMENTI");detail=ui_text("Updates are signed and verified before use.","Gli aggiornamenti sono firmati e verificati.");}
-    framebuffer_draw_text(boot,card_x+12,card_y+14,1,head,head_color);
-    framebuffer_draw_text(boot,card_x+12,card_y+34,1,detail,theme->foreground);
+    framebuffer_draw_text(boot,card_x+12,card_y+14,1,head,head_color==theme->foreground?card_text:head_color);
+    framebuffer_draw_text(boot,card_x+12,card_y+34,1,detail,card_text);
     framebuffer_draw_text(boot,card_x+12,card_y+54,1,
         ui_text("If a new version does not start, VallyOS returns to the old one.",
-                "Se la nuova versione non parte, VallyOS torna alla vecchia."),theme->foreground);
+                "Se la nuova versione non parte, VallyOS torna alla vecchia."),card_text);
     framebuffer_draw_text(boot,20,196,1,ui_text("STATUS","STATO"),theme->accent);
     framebuffer_draw_text(boot,92,196,1,update_client_message()[0]?update_client_message():ui_text("READY","PRONTO"),theme->foreground);
     vally_u32 by=fb->height>64?fb->height-58:8;
@@ -2569,7 +2572,7 @@ static const char *ui_page_name(vally_u32 page){
     static const char *names[]={"DESKTOP","APPEARANCE","SYSTEM_INFO","LOGIN","USER_SETUP","ABOUT",
         "SETTINGS","TASK_MANAGER","START_MENU","DOCUMENTS","DATE_TIME","POWER_MENU","NETWORK",
         "COMMAND_PROMPT","MEDIA_PLAYER","CALENDAR","CALCULATOR","NOTEPAD","QUICK_SETTINGS",
-        "USER_SELECT","USER_MANAGER","PASSWORD_CHANGE","SYSTEM_LOGS","WEB_BROWSER"};
+        "USER_SELECT","USER_MANAGER","PASSWORD_CHANGE","SYSTEM_LOGS","WEB_BROWSER","CAMERA","UPDATES"};
     return page<sizeof(names)/sizeof(names[0])?names[page]:"UNKNOWN";
 }
 static char pending_ui_log[4096];

@@ -22,6 +22,24 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang lld make xorriso dosfstools mtools qemu-system-x86 ovmf
       - name: Run storage and filesystem checks
         run: make test
+      - name: Provision update signing key
+        id: update_key
+        env:
+          VUS_SIGNING_KEY: ${{ secrets.VUS_SIGNING_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$VUS_SIGNING_KEY" ]]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$VUS_SIGNING_KEY" > "$RUNNER_TEMP/vus-private.pem"
+          openssl pkey -in "$RUNNER_TEMP/vus-private.pem" -pubout -out "$RUNNER_TEMP/vus-public.pem"
+          # The public half is compiled into this build only; nothing needs committing.
+          python3 tools/vus_key_header.py "$RUNNER_TEMP/vus-public.pem" > kernel/update_key.h
+          echo "available=true" >> "$GITHUB_OUTPUT"
+
       - name: Build ISO
         run: make iso VALLY_BUILD_VERSION=${{ github.run_number }}
       - name: Verify UEFI El Torito image
@@ -117,25 +135,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "$VUS_SIGNING_KEY" ]]; then
-            echo "VUS_SIGNING_KEY secret is not set: no signed update package is published (see docs/updates.md)." >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${{ steps.update_key.outputs.available }}" != "true" ]]; then
+            echo "The VUS_SIGNING_KEY secret is not set: this ISO cannot install updates and no update package is published (see docs/updates.md)." >> "$GITHUB_STEP_SUMMARY"
             echo "available=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          umask 077
-          printf '%s\n' "$VUS_SIGNING_KEY" > build/vus-private.pem
-          openssl pkey -in build/vus-private.pem -pubout -out build/vus-public.pem
-          python3 tools/vus_key_header.py build/vus-public.pem > build/vus-key-from-secret.h
-          if ! diff -q build/vus-key-from-secret.h kernel/update_key.h > /dev/null; then
-            echo "::error::kernel/update_key.h does not match the VUS_SIGNING_KEY secret, so the ISO could not verify this update."
-            exit 1
-          fi
           mkdir -p build/update-package
-          python3 tools/vus_manifest.py sign build/EFI/VALLYOS/KERNEL.EFI build/vus-private.pem build/update-package/UPDATE "${{ github.run_number }}"
+          python3 tools/vus_manifest.py sign build/EFI/VALLYOS/KERNEL.EFI "$RUNNER_TEMP/vus-private.pem" build/update-package/UPDATE "${{ github.run_number }}"
           cp build/EFI/VALLYOS/KERNEL.EFI build/update-package/UPDATE.EFI
           mv build/update-package/UPDATE.vus build/update-package/UPDATE.VUS
           mv build/update-package/UPDATE.sig build/update-package/UPDATE.SIG
-          rm -f build/vus-private.pem
+          rm -f "$RUNNER_TEMP/vus-private.pem"
           ls -l build/update-package
           echo "available=true" >> "$GITHUB_OUTPUT"
 
