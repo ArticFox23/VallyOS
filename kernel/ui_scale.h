@@ -30,4 +30,16 @@ static inline vally_desktop_grid vally_ui_desktop_grid(vally_u32 width,vally_u32
     if(!grid.columns)grid.columns=1;
     return grid;
 }
+/* Return a cell index only inside its clickable rectangle. */
+static inline int vally_ui_desktop_hit(const vally_desktop_grid *grid,
+                                       vally_u32 width,vally_u32 bottom,
+                                       vally_u32 x,vally_u32 y){
+    if(!grid||!grid->cell_width||!grid->cell_height||!grid->columns||
+       x>=width||x<grid->left||y<grid->top||y>=bottom)return -1;
+    vally_u32 col=(x-grid->left)/grid->cell_width,row=(y-grid->top)/grid->cell_height;
+    if(col>=grid->columns||(x-grid->left)%grid->cell_width>=grid->hit_width||
+       (y-grid->top)%grid->cell_height>=grid->hit_height)return -1;
+    vally_u64 index=(vally_u64)row*grid->columns+col;
+    return index>0x7fffffffULL?-1:(int)index;
+}
 #endif
