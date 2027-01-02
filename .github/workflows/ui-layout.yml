@@ -1,0 +1,19 @@
+name: UI layout geometry
+on:
+  push:
+    branches: [deve]
+    paths:
+      - kernel/ui_scale.h
+      - kernel/boot_info.h
+      - tests/ui_scale.c
+      - .github/workflows/ui-layout.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  geometry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Check logical layout geometry
+        run: cc -std=c11 -Wall -Wextra -Werror -Ikernel tests/ui_scale.c -o /tmp/ui-scale && /tmp/ui-scale
