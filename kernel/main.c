@@ -3410,7 +3410,7 @@ void kernel_main(const vally_boot_info *boot_info) {
                     }
                 }else if(page==8){
                     vally_u32 wide=boot_info->framebuffer.height>=400;
-                    vally_u32 panel_w=wide?(boot_info->framebuffer.width>344?320:boot_info->framebuffer.width>32?boot_info->framebuffer.width-24:boot_info->framebuffer.width):(boot_info->framebuffer.width>228?204:boot_info->framebuffer.width>32?boot_info->framebuffer.width-24:boot_info->framebuffer.width),panel_h=wide?286:132;
+                    vally_u32 panel_w=wide?(boot_info->framebuffer.width>344?320:boot_info->framebuffer.width>32?boot_info->framebuffer.width-24:boot_info->framebuffer.width):(boot_info->framebuffer.width>228?204:boot_info->framebuffer.width>32?boot_info->framebuffer.width-24:boot_info->framebuffer.width),panel_h=wide?286:164;
                     vally_u32 menu_y=boot_info->framebuffer.height-VALLY_TASKBAR_HEIGHT-panel_h;
                     vally_u32 menu_x=12;
                     vally_u32 row_top=menu_y+(wide?64:32),row_step=wide?23:20;
