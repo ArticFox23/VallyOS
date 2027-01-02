@@ -14,6 +14,13 @@ static inline vally_u32 vally_ui_pixels(vally_u32 units,vally_u32 percent){
     vally_u64 value=((vally_u64)units*percent+50U)/100U;
     return value>0xffffffffULL?0xffffffffU:(vally_u32)value;
 }
+/* Map a physical pixel back to the last logical edge at or before it.
+   At scales below 100%, multiple logical edges can share a pixel. */
+static inline vally_u32 vally_ui_logical_at_pixel(vally_u32 pixel,vally_u32 percent){
+    if(!vally_ui_scale_supported(percent))percent=VALLY_UI_SCALE_DEFAULT;
+    vally_u64 value=((vally_u64)pixel*100U+49U)/percent;
+    return value>0xffffffffULL?0xffffffffU:(vally_u32)value;
+}
 typedef struct {
     vally_u32 left,top,cell_width,cell_height,hit_width,hit_height,columns;
 } vally_desktop_grid;
